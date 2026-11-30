@@ -789,7 +789,7 @@
             </div>
         </div>
 
-        <form action="<?= $baseUrl ?>/admin/dropship/save-pricing" method="POST" style="margin: 0;">
+        <form id="formSavePricing" action="<?= $baseUrl ?>/admin/dropship/save-pricing" method="POST" onsubmit="handleSavePricing(event)" style="margin: 0;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: flex-end;">
@@ -1691,6 +1691,67 @@
             warning(message, duration) { return this.show(message, 'warning', duration); }
             info(message, duration) { return this.show(message, 'info', duration); }
 
+            confirm(message, options = {}) {
+                return new Promise((resolve) => {
+                    const title = options.title || 'Confirmação';
+                    const confirmText = options.confirmText || 'Confirmar';
+                    const cancelText = options.cancelText || 'Cancelar';
+                    const type = options.type || 'warning'; // 'warning' | 'danger' | 'info'
+                    const confirmColor = type === 'danger'
+                        ? 'linear-gradient(135deg, #ef4444, #dc2626)'
+                        : 'linear-gradient(135deg, #f59e0b, #d97706)';
+                    const icon = type === 'danger' ? '⚠️' : (options.icon || '❓');
+
+                    const overlay = document.createElement('div');
+                    overlay.id = 'ds-confirm-overlay';
+                    overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(3, 7, 18, 0.82); backdrop-filter: blur(8px); z-index: 1000000; display: flex; align-items: center; justify-content: center; padding: 16px; opacity: 0; transition: opacity 0.2s ease;';
+
+                    const dialog = document.createElement('div');
+                    dialog.style.cssText = 'background: #0f172a; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 14px; max-width: 480px; width: 100%; padding: 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85); color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; transform: scale(0.95); transition: transform 0.2s ease;';
+
+                    dialog.innerHTML = `
+                        <div style="display: flex; align-items: flex-start; gap: 14px; margin-bottom: 20px;">
+                            <div style="font-size: 26px; line-height: 1; flex-shrink: 0; margin-top: 2px;">${icon}</div>
+                            <div style="flex: 1; min-width: 0;">
+                                <h3 style="margin: 0 0 8px 0; font-size: 16.5px; font-weight: 700; color: #fff; letter-spacing: -0.2px;">${title}</h3>
+                                <p style="margin: 0; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.85); word-break: break-word;">${message}</p>
+                            </div>
+                        </div>
+                        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                            <button type="button" id="dsConfirmCancelBtn" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #e2e8f0; padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                                ${cancelText}
+                            </button>
+                            <button type="button" id="dsConfirmOkBtn" style="background: ${confirmColor}; border: none; color: #fff; padding: 9px 20px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.3); transition: all 0.2s;">
+                                ${confirmText}
+                            </button>
+                        </div>
+                    `;
+
+                    overlay.appendChild(dialog);
+                    document.body.appendChild(overlay);
+
+                    requestAnimationFrame(() => {
+                        overlay.style.opacity = '1';
+                        dialog.style.transform = 'scale(1)';
+                    });
+
+                    const cleanup = (result) => {
+                        overlay.style.opacity = '0';
+                        dialog.style.transform = 'scale(0.95)';
+                        setTimeout(() => {
+                            if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                        }, 200);
+                        resolve(result);
+                    };
+
+                    dialog.querySelector('#dsConfirmCancelBtn').onclick = () => cleanup(false);
+                    dialog.querySelector('#dsConfirmOkBtn').onclick = () => cleanup(true);
+                    overlay.onclick = (e) => {
+                        if (e.target === overlay) cleanup(false);
+                    };
+                });
+            }
+
             static getInstance() {
                 if (!MessageToast._instance) {
                     MessageToast._instance = new MessageToast();
@@ -1703,6 +1764,7 @@
             static error(message, duration) { return MessageToast.getInstance().error(message, duration); }
             static warning(message, duration) { return MessageToast.getInstance().warning(message, duration); }
             static info(message, duration) { return MessageToast.getInstance().info(message, duration); }
+            static confirm(message, options) { return MessageToast.getInstance().confirm(message, options); }
         }
         window.MessageToast = MessageToast;
         window.showToastFeedback = function(message, type) { MessageToast.show(message, type); };
@@ -1835,8 +1897,49 @@
             .catch(err => {
                 btn.disabled = false;
                 btn.innerHTML = originalText;
-                // Fallback para envio padrão se fetch falhar
-                form.submit();
+                MessageToast.error('Erro de comunicação ao salvar preço: ' + err.message);
+            });
+        }
+
+        function handleSavePricing(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = form.querySelector('button[type="submit"]');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+            }
+
+            const formData = new FormData(form);
+            formData.append('ajax', '1');
+
+            fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+                if (data && data.success) {
+                    MessageToast.success(data.message || 'Estratégia de precificação salva com sucesso!');
+                } else {
+                    MessageToast.error((data && data.message) ? data.message : 'Falha ao salvar estratégia de precificação.');
+                }
+            })
+            .catch(err => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+                MessageToast.error('Erro de comunicação: ' + err.message);
             });
         }
 
@@ -2371,9 +2474,14 @@
                 });
         }
 
-        function closeBatchSyncModal() {
+        async function closeBatchSyncModal() {
             if (batchSyncRunning) {
-                if (!confirm('A sincronização está em andamento. Deseja realmente interromper e fechar?')) {
+                const ok = await MessageToast.confirm('A sincronização está em andamento. Deseja realmente interromper e fechar?', {
+                    title: 'Interromper Sincronização',
+                    confirmText: 'Interromper e Fechar',
+                    type: 'danger'
+                });
+                if (!ok) {
                     return;
                 }
                 batchSyncCancelled = true;
@@ -3009,14 +3117,19 @@
             });
         }
 
-        function executeBatchDelete() {
+        async function executeBatchDelete() {
             var ids = getSelectedCardIds();
             if (ids.length === 0) {
-                showToastFeedback('Selecione ao menos um produto para excluir.', 'warning');
+                MessageToast.warning('Selecione ao menos um produto para excluir.');
                 return;
             }
 
-            if (!confirm('Tem certeza que deseja excluir os ' + ids.length + ' produtos selecionados do catálogo?')) {
+            const ok = await MessageToast.confirm('Tem certeza que deseja excluir os ' + ids.length + ' produtos selecionados do catálogo?', {
+                title: 'Excluir Produtos em Lote',
+                confirmText: 'Excluir ' + ids.length + ' Produtos',
+                type: 'danger'
+            });
+            if (!ok) {
                 return;
             }
 
@@ -3141,20 +3254,7 @@
         }
 
         function showToastFeedback(message, type) {
-            const toast = document.getElementById('dsToastFeedback');
-            const icon = document.getElementById('dsToastIcon');
-            const msg = document.getElementById('dsToastMsg');
-            if (!toast) return;
-
-            if (icon) icon.textContent = (type === 'error') ? '❌' : ((type === 'warning') ? '⚠️' : '✅');
-            if (msg) msg.textContent = message || '';
-            toast.style.borderColor = (type === 'error') ? 'rgba(239,68,68,0.6)' : ((type === 'warning') ? 'rgba(245,158,11,0.6)' : 'rgba(69,243,255,0.4)');
-            toast.style.display = 'inline-flex';
-
-            clearTimeout(window._dsToastTimeout);
-            window._dsToastTimeout = setTimeout(() => {
-                toast.style.display = 'none';
-            }, 3500);
+            MessageToast.show(message, type);
         }
 
         // =========================================================================
@@ -3682,13 +3782,6 @@
         window.showToastFeedback = showToastFeedback;
         window.downloadCurrentModalVideo = downloadCurrentModalVideo;
         window.downloadCardVideo = downloadCardVideo;
-
-        window.openDeleteProductModal = openDeleteProductModal;
-        window.closeDeleteProductModal = closeDeleteProductModal;
-        window.executeProductDelete = executeProductDelete;
-        window.showToastFeedback = showToastFeedback;
-        window.downloadCurrentModalVideo = downloadCurrentModalVideo;
-        window.downloadCardVideo = downloadCardVideo;
     </script>
 
     <!-- Modal Profissional de Exclusão Individual de Produto -->
@@ -3713,12 +3806,6 @@
                 </button>
             </div>
         </div>
-    </div>
-
-    <!-- Toast Flutuante Profissional -->
-    <div id="dsToastFeedback" style="display: none; position: fixed; bottom: 24px; right: 24px; z-index: 100000; background: #0f172a; border: 1px solid rgba(69, 243, 255, 0.4); border-radius: 8px; padding: 12px 18px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.7); align-items: center; gap: 10px; animation: dsModalIn 0.25s ease;">
-        <span id="dsToastIcon">✅</span>
-        <span id="dsToastMsg">Operação realizada com sucesso!</span>
     </div>
 
     <!-- Modal Limpar Catálogo -->
@@ -4093,7 +4180,12 @@
             return;
         }
 
-        if (!confirm(`Deseja realmente excluir todos os ${auditDeadProductIds.length} produtos inválidos/com página não encontrada do seu catálogo?`)) {
+        const ok = await MessageToast.confirm(`Deseja realmente excluir todos os ${auditDeadProductIds.length} produtos inválidos/com página não encontrada do seu catálogo?`, {
+            title: 'Excluir Produtos Inválidos',
+            confirmText: 'Excluir Produtos',
+            type: 'danger'
+        });
+        if (!ok) {
             return;
         }
 

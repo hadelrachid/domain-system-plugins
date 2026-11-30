@@ -1,8 +1,8 @@
 {
     "name": "domain_drop",
-    "version": "2.10.19",
+    "version": "2.10.20",
     "author": "Rachid",
-    "description": "Motor autônomo de dropshipping com Abas & Guias Oficiais Estilo AliExpress (#nav-specification, #nav-description, #nav-review, #nav-store, #nav-moretolove) e Abas Interativas em Markdown, Título & Subtítulo Comerciais Editáveis (SEO & Google Ads), Observação de Compra & Limite Promocional, Suporte a Voltagem (110V/220V/Bivolt), Descrições Técnicas Adicionais em Markdown Seguro com tabelas, Notificações com MessageToast, Contrato Oficial de Departamentos e 3 Filtros de Sócrates.",
+    "description": "Motor autônomo de dropshipping com Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos bloqueantes e diálogo modal assíncrono moderno), Salvamento de Precificação Instantâneo via AJAX, Abas Oficiais Estilo AliExpress (#nav-specification, #nav-description, #nav-review, #nav-store, #nav-moretolove) e Abas Interativas em Markdown, Título & Subtítulo Comerciais Editáveis (SEO & Google Ads), Observação de Compra, Suporte a Voltagem e Contrato Oficial de Departamentos.",
     "display_name": "DomainDrop",
     "admin_url": "/admin/dropship",
     "core": false,

@@ -390,6 +390,9 @@ class DropshipAdminController
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
         if (!$this->verifyCsrf($request)) {
+            if ($this->isAjaxOrJson($request)) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
             $this->session->setFlash('error', 'Token de segurança expirado.');
             return Response::redirect($baseUrl . '/admin/dropship');
         }
@@ -404,6 +407,15 @@ class DropshipAdminController
         }
 
         $this->saveConfig($config);
+
+        if ($this->isAjaxOrJson($request)) {
+            return new JsonResponse([
+                'success' => true,
+                'message' => 'Estratégia de precificação e Sentinela de Volatilidade salvas com sucesso!',
+                'config'  => $config,
+            ]);
+        }
+
         $this->session->setFlash('success', 'Estratégia de precificação e Sentinela de Volatilidade salvas com sucesso!');
 
         return Response::redirect($baseUrl . '/admin/dropship');
