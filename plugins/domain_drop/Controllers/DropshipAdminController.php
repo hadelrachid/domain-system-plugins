@@ -1568,7 +1568,10 @@ class DropshipAdminController
         // 4. Descrição Adicional / Especificações Técnicas em Markdown
         $additionalMarkdown = trim((string)$request->input('additional_markdown', ''));
 
-        // 5. Processamento de Política de Frete
+        // 5. Observação de Compra / Aviso Promocional (ex: Máx. de 3 un./comprador por este preço)
+        $purchaseNotice = trim((string)$request->input('purchase_notice', ''));
+
+        // 6. Processamento de Política de Frete
         $rawFreteGratis = $request->input('frete_gratis');
         $freteGratis = ($rawFreteGratis === true || $rawFreteGratis === 1 || $rawFreteGratis === '1' || $rawFreteGratis === 'true');
         $freteTipo = trim((string)$request->input('frete_tipo', 'gratis'));
@@ -1652,6 +1655,13 @@ class DropshipAdminController
         } else {
             unset($attributes['additional_markdown']);
             unset($attributes['specifications_markdown']);
+        }
+
+        if ($purchaseNotice !== '') {
+            $attributes['purchase_notice'] = $purchaseNotice;
+        } else {
+            unset($attributes['purchase_notice']);
+            unset($attributes['observacao_compra']);
         }
 
         if (empty($attributes['variation_axes'])) {
@@ -1776,6 +1786,7 @@ class DropshipAdminController
                 'colors'              => $cleanColors,
                 'voltages'            => $cleanVoltages,
                 'additional_markdown' => $additionalMarkdown,
+                'purchase_notice'     => $purchaseNotice,
                 'variants_count'      => count($newVariants),
                 'frete_gratis'        => $freteGratis,
                 'frete_tipo'          => $freteTipo,

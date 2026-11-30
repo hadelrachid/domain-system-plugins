@@ -200,6 +200,15 @@ if ($eanCode !== '') {
                 <?php endif; ?>
 
                 <!-- Price Card -->
+                <?php
+                $purchaseNotice = trim((string)($product->attributes['purchase_notice'] ?? ($product->attributes['observacao_compra'] ?? '')));
+                $maxPurchaseLimit = 50;
+                if ($purchaseNotice !== '') {
+                    if (preg_match('/(?:máx(?:ima)?\.?|limite(?:\s+de)?)\s*(?:de)?\s*(\d+)\s*(?:un|peça|item)/iu', $purchaseNotice, $mLim)) {
+                        $maxPurchaseLimit = max(1, (int)$mLim[1]);
+                    }
+                }
+                ?>
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px; margin-bottom: 16px;">
                     <div style="font-size: 13px; color: #94a3b8; text-decoration: line-through; margin-bottom: 4px;">
                         De: R$ <?= number_format($refPrice, 2, ',', '.') ?>
@@ -213,6 +222,12 @@ if ($eanCode !== '') {
                     <div style="font-size: 13px; color: #94a3b8; margin-top: 4px;">
                         em até <strong>12x sem juros</strong> no cartão ou Pix à vista • <span style="color: #cbd5e1;">Inclui serviço de curadoria e busca verificada</span>
                     </div>
+                    <?php if ($purchaseNotice !== ''): ?>
+                        <div class="product-purchase-notice-pill" style="margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; background: rgba(245, 158, 11, 0.14); border: 1.5px solid rgba(245, 158, 11, 0.45); color: #fbbf24; padding: 6px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; box-shadow: 0 2px 10px rgba(0,0,0,0.3);">
+                            <span style="font-size: 14px;">🏷️</span>
+                            <span><?= htmlspecialchars($purchaseNotice) ?></span>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Identificação do Vendedor / Fornecedor Exclusivo & Transparência da Curadoria -->
@@ -337,11 +352,19 @@ if ($eanCode !== '') {
                     </div>
                 <?php endif; ?>
 
+                <!-- Aviso Promocional / Observação de Compra -->
+                <?php if ($purchaseNotice !== ''): ?>
+                    <div class="product-purchase-notice-bar" style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #fde047; font-weight: 600;">
+                        <span style="font-size: 16px; flex-shrink: 0;">⚡</span>
+                        <span>Aviso da Oferta: <strong><?= htmlspecialchars($purchaseNotice) ?></strong></span>
+                    </div>
+                <?php endif; ?>
+
                 <!-- Seletor de Quantidade + CTA Comprar Agora -->
                 <div style="display: flex; gap: 12px; align-items: stretch; margin-bottom: 24px; flex-wrap: wrap;">
                     <div style="display: inline-flex; align-items: center; background: #0c0f12; border: 1px solid rgba(212,175,55,0.4); border-radius: 8px; overflow: hidden; height: 54px;">
                         <button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade" style="width: 42px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;">−</button>
-                        <input type="number" id="product-qty-input" value="1" min="1" max="50" onchange="syncProductQuantity()" oninput="syncProductQuantity()" aria-label="Quantidade" style="width: 48px; height: 100%; background: transparent; border: none; color: #F0D060; text-align: center; font-size: 16px; font-weight: 800; font-family: monospace; outline: none;">
+                        <input type="number" id="product-qty-input" value="1" min="1" max="<?= $maxPurchaseLimit ?>" onchange="syncProductQuantity()" oninput="syncProductQuantity()" aria-label="Quantidade" style="width: 48px; height: 100%; background: transparent; border: none; color: #F0D060; text-align: center; font-size: 16px; font-weight: 800; font-family: monospace; outline: none;">
                         <button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade" style="width: 42px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;">+</button>
                     </div>
 
@@ -1231,9 +1254,22 @@ function syncProductQuantity() {
     var subtotalEl = document.getElementById('product-qty-subtotal');
     if (!input) return;
 
+    var maxAllowed = parseInt(input.getAttribute('max') || '50', 10);
+    if (isNaN(maxAllowed) || maxAllowed < 1) maxAllowed = 50;
+
     var qty = parseInt(input.value, 10);
     if (isNaN(qty) || qty < 1) qty = 1;
-    if (qty > 50) qty = 50;
+    if (qty > maxAllowed) {
+        qty = maxAllowed;
+        if (typeof showDropToast === 'function') {
+            showDropToast({
+                title: 'Limite da Promoção',
+                message: 'A quantidade máxima permitida para este produto é de ' + maxAllowed + ' un./comprador.',
+                type: 'warning',
+                duration: 4500
+            });
+        }
+    }
     input.value = qty;
 
     if (buyBtn) {
@@ -1294,8 +1330,21 @@ function syncProductQuantity() {
 function changeProductQuantity(delta) {
     var input = document.getElementById('product-qty-input');
     if (!input) return;
+    var maxAllowed = parseInt(input.getAttribute('max') || '50', 10);
+    if (isNaN(maxAllowed) || maxAllowed < 1) maxAllowed = 50;
     var current = parseInt(input.value, 10) || 1;
-    input.value = Math.max(1, Math.min(50, current + delta));
+    var next = current + delta;
+    if (next > maxAllowed) {
+        if (typeof showDropToast === 'function') {
+            showDropToast({
+                title: 'Limite da Promoção',
+                message: 'A quantidade máxima permitida para este produto é de ' + maxAllowed + ' un./comprador.',
+                type: 'warning',
+                duration: 4000
+            });
+        }
+    }
+    input.value = Math.max(1, Math.min(maxAllowed, next));
     syncProductQuantity();
 }
 

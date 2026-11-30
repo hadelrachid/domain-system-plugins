@@ -1454,7 +1454,34 @@
                     </div>
                 </div>
 
-                <!-- 4. BLOCO DE FRETE -->
+                <!-- 4. BLOCO DE OBSERVAÇÃO DE COMPRA / AVISO PROMOCIONAL -->
+                <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
+                        <span style="font-size: 13px; font-weight: 700; color: #fbbf24; display: flex; align-items: center; gap: 6px;">
+                            <span>🏷️</span> <span>Observação de Compra & Aviso Promocional (Antes do Botão de Compra)</span>
+                        </span>
+                    </div>
+                    <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 10px;">
+                        Exibido com destaque junto ao preço e antes do botão <strong>Comprar Agora</strong> (ex: <em>Máx. de 3 un./comprador por este preço</em>, <em>Envio imediato do Brasil</em>).
+                    </div>
+
+                    <div style="margin-bottom: 8px;">
+                        <input type="text" id="configPurchaseNotice" placeholder="Ex: Máx. de 3 un./comprador por este preço" style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(251, 191, 36, 0.35); color: #fff; padding: 7px 12px; border-radius: 6px; font-size: 12.5px; outline: none; box-sizing: border-box;">
+                    </div>
+
+                    <!-- Presets Rápidos de Observação de Compra -->
+                    <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                        <span style="font-size: 10.5px; color: #94a3b8; font-weight: 600;">Atalhos rápidos:</span>
+                        <button type="button" onclick="setPurchaseNoticePreset('Máx. de 3 un./comprador por este preço')" style="background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.35); color: #fde047; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">🏷️ Máx. 3 un./comprador</button>
+                        <button type="button" onclick="setPurchaseNoticePreset('Máx. de 2 un./comprador por este preço')" style="background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.35); color: #fde047; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">🏷️ Máx. 2 un.</button>
+                        <button type="button" onclick="setPurchaseNoticePreset('Limite de 1 unidade promocional por CPF')" style="background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.35); color: #fde047; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">🏷️ 1 un. por CPF</button>
+                        <button type="button" onclick="setPurchaseNoticePreset('⚡ Preço promocional válido enquanto durar o estoque')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">⚡ Tempo Limitado</button>
+                        <button type="button" onclick="setPurchaseNoticePreset('🇧🇷 Estoque no Brasil • Envio Imediato')" style="background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); color: #6ee7b7; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">🇧🇷 Envio Imediato</button>
+                        <button type="button" onclick="setPurchaseNoticePreset('')" style="background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">✕ Limpar</button>
+                    </div>
+                </div>
+
+                <!-- 5. BLOCO DE FRETE -->
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
                     <div style="font-size: 13px; font-weight: 700; color: #34d399; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
                         <span>🚚</span> <span>Política de Frete & Envio</span>
@@ -1852,6 +1879,7 @@
             }
 
             $additionalMarkdown = (string)($p->attributes['additional_markdown'] ?? ($p->attributes['specifications_markdown'] ?? ''));
+            $purchaseNotice = (string)($p->attributes['purchase_notice'] ?? ($p->attributes['observacao_compra'] ?? ''));
 
             $freteGratis = !isset($p->attributes['frete_gratis']) || (bool)$p->attributes['frete_gratis'];
             $freteTipo = (string)($p->attributes['frete_tipo'] ?? ($freteGratis ? 'gratis' : 'pago'));
@@ -1879,6 +1907,7 @@
                 'colors'             => array_values($colorsArr),
                 'voltages'           => array_values($voltagesArr),
                 'additionalMarkdown' => $additionalMarkdown,
+                'purchaseNotice'     => $purchaseNotice,
                 'freteGratis'        => (bool)$freteGratis,
                 'freteTipo'          => (string)$freteTipo,
                 'freteValor'         => (float)$freteValor,
@@ -3153,6 +3182,11 @@
                 mdInput.value = prod.additionalMarkdown || '';
             }
 
+            const pnInput = document.getElementById('configPurchaseNotice');
+            if (pnInput) {
+                pnInput.value = prod.purchaseNotice || '';
+            }
+
             const freteTipoSelect = document.getElementById('configFreteTipo');
             const freteValorInput = document.getElementById('configFreteValor');
             const fTipo = prod.freteTipo || (prod.freteGratis ? 'gratis' : 'pago');
@@ -3382,6 +3416,14 @@
             }
         }
 
+        function setPurchaseNoticePreset(text) {
+            const input = document.getElementById('configPurchaseNotice');
+            if (input) {
+                input.value = text;
+                input.focus();
+            }
+        }
+
         async function saveProductConfig() {
             if (!activeProductConfigId) return;
 
@@ -3399,6 +3441,7 @@
             const fGratis = (fTipo === 'gratis') ? '1' : '0';
             const aeUrl = document.getElementById('configAliexpressUrl').value.trim();
             const mdText = document.getElementById('configAdditionalMarkdown') ? document.getElementById('configAdditionalMarkdown').value.trim() : '';
+            const pNotice = document.getElementById('configPurchaseNotice') ? document.getElementById('configPurchaseNotice').value.trim() : '';
 
             const payload = new URLSearchParams();
             payload.append('csrf_token', dropshipCsrfToken);
@@ -3407,6 +3450,7 @@
             payload.append('colors', currentConfigColors.join(', '));
             payload.append('voltages', currentConfigVoltages.join(', '));
             payload.append('additional_markdown', mdText);
+            payload.append('purchase_notice', pNotice);
             payload.append('frete_tipo', fTipo);
             payload.append('frete_gratis', fGratis);
             payload.append('frete_valor', fValor);
@@ -3431,6 +3475,7 @@
                         prod.colors = data.colors || currentConfigColors;
                         prod.voltages = data.voltages || currentConfigVoltages;
                         prod.additionalMarkdown = (typeof data.additional_markdown !== 'undefined') ? data.additional_markdown : mdText;
+                        prod.purchaseNotice = (typeof data.purchase_notice !== 'undefined') ? data.purchase_notice : pNotice;
                         prod.freteTipo = data.frete_tipo || fTipo;
                         prod.freteGratis = data.frete_gratis;
                         prod.freteValor = data.frete_valor;
@@ -3488,6 +3533,7 @@
         window.addVoltagesBatch = addVoltagesBatch;
         window.removeConfigVoltageTag = removeConfigVoltageTag;
         window.insertMarkdownTemplate = insertMarkdownTemplate;
+        window.setPurchaseNoticePreset = setPurchaseNoticePreset;
         window.toggleShippingTypeInput = toggleShippingTypeInput;
         window.saveProductConfig = saveProductConfig;
 

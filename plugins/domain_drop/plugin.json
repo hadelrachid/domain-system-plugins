@@ -1,8 +1,8 @@
 {
     "name": "domain_drop",
-    "version": "2.10.16",
+    "version": "2.10.17",
     "author": "Rachid",
-    "description": "Motor autônomo de dropshipping com Suporte Oficial a Voltagem/Tensão Elétrica (110V/220V/Bivolt), Descrições Técnicas Adicionais em Markdown Seguro com tabelas estilizadas, Notificações Modernas com classe MessageToast (Zero alerts arcaicos), Contrato Oficial de Departamentos e 3 Filtros de Sócrates.",
+    "description": "Motor autônomo de dropshipping com Observação de Compra & Aviso Promocional (limite por comprador antes do CTA), Suporte Oficial a Voltagem/Tensão Elétrica (110V/220V/Bivolt), Descrições Técnicas Adicionais em Markdown Seguro com tabelas estilizadas, Notificações Modernas com classe MessageToast (Zero alerts arcaicos), Contrato Oficial de Departamentos e 3 Filtros de Sócrates.",
     "display_name": "DomainDrop",
     "admin_url": "/admin/dropship",
     "core": false,
