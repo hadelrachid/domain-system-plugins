@@ -95,9 +95,11 @@ class CandidateNormalizationStation implements AssemblyStationInterface
             ?? ($raw['target_sale_price']
             ?? ($raw['salePrice'] 
             ?? ($raw['sale_price']
+            ?? ($raw['prices']['salePrice']
+            ?? ($raw['prices']['originalPrice']
             ?? ($raw['cost_price_usd'] 
             ?? ($raw['cost_usd']
-            ?? ($raw['price'] ?? null))))));
+            ?? ($raw['price'] ?? null))))))));
         if (is_array($priceRaw)) {
             $priceRaw = $priceRaw['minPrice'] ?? ($priceRaw['amount'] ?? ($priceRaw['value'] ?? 0.0));
         }
@@ -119,10 +121,27 @@ class CandidateNormalizationStation implements AssemblyStationInterface
                 $context->set('rating', $numRating);
             }
         }
-        $orders = $raw['orders'] ?? ($raw['volume'] ?? ($raw['orders_count'] ?? null));
-        if ($orders !== null && is_numeric($orders)) {
-            $context->set('orders_count', (int)$orders);
+        $ordersCount = 0;
+        $ordersCountKnown = false;
+        $tradeDesc = trim((string)($raw['trade']['tradeDesc'] ?? ($raw['tradeDesc'] ?? '')));
+        if ($tradeDesc !== '' && preg_match('/(\d+[\.,]?\d*)/', $tradeDesc, $mTrade)) {
+            $ordersCount = max(0, (int)str_replace(['.', ','], '', $mTrade[1]));
+            $ordersCountKnown = true;
+        } elseif (isset($raw['trade']['tradeCount']) && is_numeric($raw['trade']['tradeCount'])) {
+            $ordersCount = max(0, (int)$raw['trade']['tradeCount']);
+            $ordersCountKnown = true;
+        } elseif (isset($raw['orders_count']) && is_numeric($raw['orders_count'])) {
+            $ordersCount = max(0, (int)$raw['orders_count']);
+            $ordersCountKnown = (bool)($raw['orders_count_known'] ?? true);
+        } else {
+            $orders = $raw['orders'] ?? ($raw['volume'] ?? null);
+            if ($orders !== null && is_numeric($orders)) {
+                $ordersCount = (int)$orders;
+                $ordersCountKnown = true;
+            }
         }
+        $context->set('orders_count', $ordersCount);
+        $context->set('orders_count_known', $ordersCountKnown);
 
         // Preservação de atributos e estruturas pré-existentes do candidato
         if (!empty($raw['variants'])) {

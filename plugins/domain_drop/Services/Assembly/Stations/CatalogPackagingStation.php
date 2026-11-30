@@ -68,6 +68,8 @@ class CatalogPackagingStation implements AssemblyStationInterface
             'evaluate_rate' => (string)$rating,
             'orders_count' => $ordersCount,
             'volume' => $ordersCount,
+            'orders_count_known' => (bool)$context->get('orders_count_known', false),
+            'trade' => $raw['trade'] ?? null,
             'stock' => $stock,
             'product_description' => (string)$context->get('description', $raw['product_description'] ?? ''),
             'video_url' => (string)$context->get('video_url', ''),

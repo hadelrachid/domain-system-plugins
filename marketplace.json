@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-11-30T23:18:31+01:00",
+    "updated_at": "2026-12-01T00:08:23+01:00",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -42,25 +42,25 @@
             "slug": "commerce",
             "name": "DomainCommerce",
             "title": "DomainCommerce",
-            "version": "2.8.7",
+            "version": "2.8.8",
             "os_version": "2.9",
             "description": "DomainCommerce: Motor de Comércio Eletrônico e Liquidação Financeira Desacoplado (Pix, Cartão e Boleto via Mercado Pago e PayPal) com Webhooks Reativos para o Domain-System OS.",
             "zip_filename": "commerce.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/commerce.zip",
-            "sha256": "590e8f15fb4184a54f0d0c8555dddcfa52a1f9fb0f9daa0d7cbe29831e3a5ff9",
-            "size_bytes": 95170
+            "sha256": "c090de5ad6e582e751d0455c02bf017376cd22340ec13a555554221074186ef2",
+            "size_bytes": 95324
         },
         "domain_drop": {
             "slug": "domain_drop",
             "name": "domain_drop",
             "title": "domain_drop",
-            "version": "2.10.20",
+            "version": "2.10.21",
             "os_version": "2.9",
-            "description": "Motor autônomo de dropshipping com Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos bloqueantes e diálogo modal assíncrono moderno), Salvamento de Precificação Instantâneo via AJAX, Abas Oficiais Estilo AliExpress (#nav-specification, #nav-description, #nav-review, #nav-store, #nav-moretolove) e Abas Interativas em Markdown, Título & Subtítulo Comerciais Editáveis (SEO & Google Ads), Observação de Compra, Suporte a Voltagem e Contrato Oficial de Departamentos.",
+            "description": "Motor autônomo de dropshipping com Arquitetura SOLID Desacoplada (ProductMiningService desidratado via ProductAssemblyLine, Decomposição SRP em DropshipOAuthAdminController, DropshipMediaAdminController e DropshipOrderAdminController), Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos e diálogo modal assíncrono), Salvamento Instantâneo via AJAX, Abas Oficiais AliExpress e Markdown, Título/Subtítulo Editáveis (SEO) e Reforço Estrito de Criptografia SSL.",
             "zip_filename": "domain_drop.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_drop.zip",
-            "sha256": "65e37961ec62585521d8f5deb38d4aebe4b5e0972213ab4b84d0922fa82d1ce6",
-            "size_bytes": 3035450
+            "sha256": "c00b00ae9fdd980e3cb3579bde137c8189960881c241dae3401e500d20620483",
+            "size_bytes": 3037656
         },
         "flextheme": {
             "slug": "flextheme",
