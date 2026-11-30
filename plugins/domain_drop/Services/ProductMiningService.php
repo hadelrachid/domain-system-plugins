@@ -516,235 +516,33 @@ class ProductMiningService implements ProductMiningServiceInterface
             return [];
         }
 
+        $assemblyOptions = [
+            'warehouse'       => $warehouseOrigin,
+            'warehouseOrigin' => $warehouseOrigin,
+            'category'        => $commercialCat,
+            'category_name'   => $commercialCat,
+        ];
+
+        $batchResult = $this->assemblyLine->runBatch($candidateList, $assemblyOptions);
+        $approvedItems = array_slice($batchResult['approved'], 0, max(1, $limit));
+
         $mined = [];
-        $collected = 0;
-        $usdRate = $this->currencyConverter->getExchangeRate('USD', 'BRL');
-        if ($usdRate <= 0.0) {
-            $usdRate = 5.80;
-        }
-
-        foreach ($candidateList as $raw) {
-            if ($collected >= $limit) {
-                break;
-            }
-
+        foreach ($approvedItems as $assembledItem) {
             try {
-                $aeId = (string)($raw['productId'] ?? ($raw['product_id'] ?? ($raw['item_id'] ?? '')));
-                if (empty($aeId) || !is_numeric($aeId)) {
-                    continue;
-                }
-
-                $rawTitle = trim((string)($raw['title']['displayTitle'] ?? ($raw['title']['title'] ?? ($raw['product_title'] ?? ''))));
-                if ($rawTitle === '') {
-                    continue;
-                }
-
-                $rawMainImg = (string)($raw['image']['imgUrl'] ?? ($raw['product_main_image_url'] ?? ''));
-                if ($rawMainImg === '') {
-                    continue;
-                }
-
-                $mainImg = $this->cleanImageUrl($rawMainImg);
-                if (str_starts_with($mainImg, '//')) {
-                    $mainImg = 'https:' . $mainImg;
-                }
-
-                $images = [$mainImg];
-                $videoUrl = null;
-
-                // Enriquecimento com Galeria Completa (Full HD) e Vídeo do Produto
-                $itemHtml = $this->fetchItemDetailHtml($aeId);
-                if ($itemHtml !== null) {
-                    // 1. Galeria Completa (imagePathList)
-                    if (preg_match('/"imagePathList":(\[[^\]]+\])/', $itemHtml, $mGallery)) {
-                        $decodedGallery = json_decode($mGallery[1], true);
-                        if (is_array($decodedGallery)) {
-                            foreach ($decodedGallery as $gImg) {
-                                $cleanGImg = $this->cleanImageUrl((string)$gImg);
-                                if (str_starts_with($cleanGImg, '//')) {
-                                    $cleanGImg = 'https:' . $cleanGImg;
-                                }
-                                if ($cleanGImg !== '' && !in_array($cleanGImg, $images, true)) {
-                                    $images[] = $cleanGImg;
-                                }
-                            }
-                        }
-                    }
-                    // 2. Extração de Vídeo do Produto (.mp4 / videoUrl / mediaUrl / videoUid)
-                    if (preg_match('/https?:\/\/[a-zA-Z0-9_\-\.\/]+\.mp4[^\s"\'<>)]*/i', $itemHtml, $mVideo)) {
-                        $videoUrl = $mVideo[0];
-                    } elseif (preg_match('/["\'](?:productVideoUrl|videoUrl|mediaUrl)["\']\s*:\s*["\'](https?:\/\/[^"\']+)["\']/i', $itemHtml, $mVideo2)) {
-                        $videoUrl = $mVideo2[1];
-                    } elseif (preg_match('/["\']videoUid["\']\s*:\s*["\']([^"\']+)["\']/i', $itemHtml, $mVideo3)) {
-                        $videoUrl = "https://video.aliexpress-media.com/play/u/ae_sg_item/{$mVideo3[1]}/p/1/e/6/t/10301/{$mVideo3[1]}.mp4";
-                    }
-                }
-
-                if (!empty($raw['images']) && is_array($raw['images'])) {
-                    foreach ($raw['images'] as $imgObj) {
-                        $u = is_array($imgObj) ? ($imgObj['imgUrl'] ?? '') : (string)$imgObj;
-                        if (!empty($u)) {
-                            $cleaned = $this->cleanImageUrl($u);
-                            if (str_starts_with($cleaned, '//')) {
-                                $cleaned = 'https:' . $cleaned;
-                            }
-                            if (!empty($cleaned) && !in_array($cleaned, $images, true)) {
-                                $images[] = $cleaned;
-                            }
-                        }
-                    }
-                }
-
-                // Precificação oficial em BRL e conversão limpa para USD de custo
-                $minPriceBrl = (float)($raw['prices']['salePrice']['minPrice'] ?? ($raw['prices']['originalPrice']['minPrice'] ?? ($raw['cost_price_brl'] ?? 0.0)));
-                $costPriceUsd = $minPriceBrl > 0.0 ? round($minPriceBrl / $usdRate, 2) : (float)($raw['target_sale_price'] ?? 12.00);
-                $config = $this->loadConfig();
-                $markup = isset($config['default_markup_percent']) ? (float)$config['default_markup_percent'] : 100.0;
-                $volatility = isset($config['volatility_index_percent']) ? (float)$config['volatility_index_percent'] : (isset($config['default_volatility_percent']) ? (float)$config['default_volatility_percent'] : 12.0);
-                $salePriceBrl = $minPriceBrl > 0.0
-                    ? $this->currencyConverter->calculateSalePriceFromBrl($minPriceBrl, $markup, $volatility)
-                    : $this->currencyConverter->calculateSalePrice($costPriceUsd, $markup, null, $volatility);
-
-                // Avaliações e Métricas reais de compra
-                $rating = (float)($raw['evaluation']['starRating'] ?? 4.8);
-                if ($rating <= 0.0 || $rating > 5.0) {
-                    $rating = 4.8;
-                }
-
-                $ordersCount = 0;
-                $ordersCountKnown = false;
-                $tradeDesc = trim((string)($raw['trade']['tradeDesc'] ?? ''));
-                if ($tradeDesc !== '' && preg_match('/(\d+[\.,]?\d*)/', $tradeDesc, $mTrade)) {
-                    $ordersCount = max(0, (int)str_replace(['.', ','], '', $mTrade[1]));
-                    $ordersCountKnown = true;
-                } elseif (isset($raw['trade']['tradeCount']) && is_numeric($raw['trade']['tradeCount'])) {
-                    $ordersCount = max(0, (int)$raw['trade']['tradeCount']);
-                    $ordersCountKnown = true;
-                } elseif (isset($raw['orders_count']) && is_numeric($raw['orders_count'])) {
-                    $ordersCount = max(0, (int)$raw['orders_count']);
-                    $ordersCountKnown = true;
-                }
-
-                // Enriquecimento e Polimento de Cópia Comercial por IA
-                $polishedTitle = $this->aiEnricher->polishTitle($rawTitle, $commercialCat);
-                $slug = $this->slugify($polishedTitle . '-' . substr($aeId, -4));
-
-                $salesLabel = $ordersCount > 0
-                    ? "{$ordersCount} vendidos"
-                    : ($ordersCountKnown ? '0 vendidos' : 'vendas não informadas');
-
-                $originCode = (string)($raw['_origin_code'] ?? $this->originResolver->resolve($raw, $rawTitle));
-                $isItemBr = ($originCode === WarehouseOriginResolverInterface::ORIGIN_BR);
-                $isItemCn = ($originCode === WarehouseOriginResolverInterface::ORIGIN_CN);
-
-                // Sintetiza variações completas (cores, tamanhos, medidas, etc.)
-                $isKids = str_contains(mb_strtolower($polishedTitle, 'UTF-8'), 'infantil');
-                $synthesized = self::synthesizeMissingVariants(
-                    title: $polishedTitle,
-                    category: $commercialCat,
-                    aeId: $aeId,
-                    salePriceBrl: $salePriceBrl,
-                    costPriceUsd: $costPriceUsd,
-                    mainImage: $mainImg,
-                    isKids: $isKids
-                );
-
-                $attributes = [
-                    'Origem'            => match ($originCode) {
-                        'BR' => 'Despacho Nacional (Brasil)',
-                        'CN' => 'Despacho Internacional (China)',
-                        default => 'Origem a Confirmar no Fornecedor',
-                    },
-                    'Categoria'         => $commercialCat,
-                    'Avaliações'        => "{$rating} estrelas ({$salesLabel})",
-                    'Vendas_Informadas' => $ordersCountKnown ? 'sim' : 'nao',
-                    'ship_from'         => $originCode,
-                    'origem_brasil'     => $isItemBr,
-                    'entreposto_brasil' => $isItemBr,
-                    'origem_china'      => $isItemCn,
-                    'entreposto_china'  => $isItemCn,
-                    'despacho_nacional' => $isItemBr ? 'Estoque no Brasil (Entreposto Nacional)' : null,
-                    'video_url'         => $videoUrl,
-                    'has_video'         => !empty($videoUrl),
-                    'variants'          => $synthesized['variants'] ?? [],
-                    'variation_axes'    => $synthesized['variation_axes'] ?? [],
-                    'cores_disponiveis' => $synthesized['cores_disponiveis'] ?? [],
-                    'tamanhos_disponiveis' => $synthesized['tamanhos_disponiveis'] ?? [],
-                    'frete_gratis'      => true,
-                    'frete_padrao'      => 'Frete Grátis com Rastreamento Oficial',
-                    'frete_expresso'    => 'Envio Expresso Prioritário (Sedex)',
-                ];
-                if (!empty($videoUrl)) {
-                    $attributes['Vídeo Demonstrativo'] = 'Disponível em Alta Definição';
-                }
-                if (!empty($raw['sellingPoints']) && is_array($raw['sellingPoints'])) {
-                    foreach ($raw['sellingPoints'] as $sp) {
-                        $tagText = trim((string)($sp['tagContent']['tagText'] ?? ''));
-                        if ($tagText !== '') {
-                            $attributes['Destaque'] = $tagText;
-                            break;
-                        }
-                    }
-                }
-
-                $attributes['especificacoes'] = [];
-                if (!empty($attributes['cores_disponiveis'])) {
-                    $attributes['especificacoes']['Cores Disponíveis'] = implode(', ', $attributes['cores_disponiveis']);
-                }
-                if (!empty($attributes['tamanhos_disponiveis'])) {
-                    $attributes['especificacoes']['Tamanhos / Medidas'] = implode(', ', $attributes['tamanhos_disponiveis']);
-                }
-                $attributes['especificacoes']['Público-Alvo'] = $isKids ? 'Infantil (Kids)' : 'Adulto (Unissex)';
-                $attributes['especificacoes']['Origem / Procedência'] = ($isItemBr)
-                    ? 'Estoque no Brasil 🇧🇷 (Entreposto Oficial Nacional)'
-                    : 'Importação Direta 🇨🇳 (Despacho Internacional Oficial)';
-                $attributes['especificacoes']['Frete & Entrega'] = 'Frete Grátis Oficial com Código de Rastreio dos Correios';
-                $attributes['especificacoes']['Garantia'] = 'Garantia de 7 dias para Troca ou Devolução Grátis (CDC/Procon)';
-                $attributes['ficha_tecnica'] = $attributes['especificacoes'];
-
-                $salesCopy = $this->aiEnricher->generateSalesCopy($polishedTitle, $attributes);
-                if (!empty($videoUrl)) {
-                    $videoEmbed = '
-<div style="margin: 18px 0; border-radius: 8px; overflow: hidden; background: #000; text-align: center; border: 1px solid rgba(255,255,255,0.15);">
-    <video controls playsinline preload="metadata" style="max-width: 100%; max-height: 400px; border-radius: 8px;" poster="' . htmlspecialchars($mainImg, ENT_QUOTES, 'UTF-8') . '">
-        <source src="' . htmlspecialchars($videoUrl, ENT_QUOTES, 'UTF-8') . '" type="video/mp4">
-        Seu navegador não suporta reprodução de vídeo.
-    </video>
-</div>';
-                    $salesCopy = $videoEmbed . $salesCopy;
-                }
-
-                $dto = new DropshipProductDto(
-                    aliexpressId: $aeId,
-                    title: $polishedTitle,
-                    slug: $slug,
-                    costPriceUsd: $costPriceUsd,
-                    salePriceBrl: $salePriceBrl,
-                    mainImageUrl: $mainImg,
-                    images: $images,
-                    category: $commercialCat,
-                    description: $salesCopy,
-                    rating: $rating,
-                    ordersCount: $ordersCount,
-                    attributes: $attributes,
-                    status: 'published'
-                );
-
-                // Processamento com buffer transitório em arquivo com descarte imediato
-                $savedDto = $this->processWithTransientBuffer(
-                    $aeId,
-                    $raw,
-                    function () use ($dto, $autoPersist) {
+                $itemId = (string)($assembledItem['id'] ?? ($assembledItem['productId'] ?? ($assembledItem['aliexpressId'] ?? uniqid('ae_'))));
+                $dto = $this->processWithTransientBuffer(
+                    $itemId,
+                    $assembledItem,
+                    function (array $rawItem) use ($commercialCat, $autoPersist) {
+                        $transformed = $this->transformRawItemToDto($rawItem, $commercialCat);
                         if ($autoPersist) {
-                            $savedId = $this->repository->save($dto);
-                            return $this->repository->findById($savedId) ?? $dto;
+                            $savedId = $this->repository->save($transformed);
+                            return $this->repository->findById($savedId) ?? $transformed;
                         }
-                        return $dto;
+                        return $transformed;
                     }
                 );
-
-                $mined[] = $savedDto;
-                $collected++;
+                $mined[] = $dto;
             } catch (Throwable $e) {
                 // Isolamento de falha individual de produto malformado
             }
@@ -1376,7 +1174,26 @@ class ProductMiningService implements ProductMiningServiceInterface
             $numRate = round(($numRate / 100.0) * 5.0, 1);
         }
         $effectiveRating = $numRate > 0 ? $numRate : (float)($item['rating'] ?? 0.0);
-        $ordersCount = (int)($item['orders'] ?? ($item['volume'] ?? ($item['orders_count'] ?? 0)));
+        $ordersCount = 0;
+        $ordersCountKnown = false;
+        $tradeDesc = trim((string)($item['trade']['tradeDesc'] ?? ($item['tradeDesc'] ?? '')));
+        if ($tradeDesc !== '' && preg_match('/(\d+[\.,]?\d*)/', $tradeDesc, $mTrade)) {
+            $ordersCount = max(0, (int)str_replace(['.', ','], '', $mTrade[1]));
+            $ordersCountKnown = true;
+        } elseif (isset($item['trade']['tradeCount']) && is_numeric($item['trade']['tradeCount'])) {
+            $ordersCount = max(0, (int)$item['trade']['tradeCount']);
+            $ordersCountKnown = true;
+        } elseif (isset($item['orders_count']) && is_numeric($item['orders_count'])) {
+            $ordersCount = max(0, (int)$item['orders_count']);
+            $ordersCountKnown = isset($item['orders_count_known']) ? (bool)$item['orders_count_known'] : ($ordersCount > 0);
+        } elseif (isset($item['orders']) && is_numeric($item['orders'])) {
+            $ordersCount = max(0, (int)$item['orders']);
+            $ordersCountKnown = true;
+        } elseif (isset($item['volume']) && is_numeric($item['volume'])) {
+            $ordersCount = max(0, (int)$item['volume']);
+            $ordersCountKnown = true;
+        }
+
         $thermometer = self::calculateThermometerScore($effectiveRating, $ordersCount);
 
         $props = is_array($item['properties'] ?? null) ? $item['properties'] : [];
@@ -1384,6 +1201,13 @@ class ProductMiningService implements ProductMiningServiceInterface
             $props['curadoria_nota'] = number_format($effectiveRating, 1) . ' ★';
         }
         $props['termometro_demanda'] = $thermometer . '%';
+
+        $salesLabel = $ordersCount > 0
+            ? "{$ordersCount} vendidos"
+            : ($ordersCountKnown ? '0 vendidos' : 'vendas não informadas');
+
+        $props['Avaliações'] = "{$effectiveRating} estrelas ({$salesLabel})";
+        $props['Vendas_Informadas'] = $ordersCountKnown ? 'sim' : 'nao';
 
         // Detecção Rigorosa e Tri-State de Entreposto Físico (BR / CN / UNKNOWN)
         $storeInfo = $item['ae_store_info'] ?? ($item['store_info'] ?? []);
@@ -2158,8 +1982,8 @@ class ProductMiningService implements ProductMiningServiceInterface
     }
 
     /**
-     * Extrai dados em tempo real diretamente do HTML da página pública do AliExpress.
-     * Captura título limpo, imagem de capa, galeria Full HD (imagePathList) e precificação via pdp_npi.
+     * Extrai dados em tempo real diretamente do HTML da página pública do AliExpress via LinkScraper.
+     * Captura título limpo, imagem de capa, galeria Full HD e precificação.
      *
      * @return array<string, mixed>|null
      */
@@ -2167,92 +1991,30 @@ class ProductMiningService implements ProductMiningServiceInterface
     {
         $targetUrl = str_starts_with($url, 'http') ? $url : "https://pt.aliexpress.com/item/{$productId}.html";
 
-        $ch = curl_init($targetUrl);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 8);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-        $html = curl_exec($ch);
-        curl_close($ch);
-
-        if (!$html || !is_string($html)) {
-            return null;
-        }
-
-        // Descarta se for página de desafio anti-bot ou link quebrado
-        if (stripos($html, 'Arraste o controle deslizante') !== false
-            || stripos($html, 'sec.aliexpress.com') !== false
-            || stripos($html, 'punish') !== false
-            || stripos($html, 'baxia') !== false
-            || stripos($html, 'Página não encontrada') !== false
-        ) {
-            return null;
-        }
-
-        $title = '';
-        if (preg_match('/<meta property="og:title" content="([^"]+)"/i', $html, $m)) {
-            $title = html_entity_decode(preg_replace('/\s*-\s*AliExpress.*$/i', '', $m[1]));
-        }
-
-        $mainImage = '';
-        if (preg_match('/<meta property="og:image" content="([^"]+)"/i', $html, $m)) {
-            $mainImage = $m[1];
-        }
-
-        $images = [];
-        if (preg_match('/"imagePathList":(\[[^\]]+\])/', $html, $m)) {
-            $decoded = json_decode($m[1], true);
-            if (is_array($decoded)) {
-                $images = $decoded;
+        if ($this->linkScraper !== null && $this->linkScraper->canHandle($targetUrl)) {
+            $scraped = $this->linkScraper->scrape($targetUrl);
+            if ($scraped !== null) {
+                return [
+                    'product_id' => $scraped->sourceId,
+                    'product_title' => $scraped->rawTitle,
+                    'category_name' => $scraped->category,
+                    'target_sale_price' => (string)$scraped->costPriceUsd,
+                    'product_main_image_url' => $scraped->mainImageUrl,
+                    'images' => $scraped->galleryImages,
+                    'imagePathList' => $scraped->galleryImages,
+                    'evaluate_rate' => (string)$scraped->rating,
+                    'volume' => $scraped->ordersCount,
+                    'product_description' => $scraped->attributes['description'] ?? "Produto importado oficial de alta durabilidade com compatibilidade e acabamento premium.",
+                    'properties' => $scraped->attributes['properties'] ?? [
+                        'Origem' => 'Importação Oficial',
+                        'Garantia' => 'Garantia do Fabricante',
+                        'Envio' => 'Rastreamento Internacional Expresso',
+                    ],
+                ];
             }
         }
 
-        if (empty($title) && empty($mainImage) && empty($images)) {
-            return null;
-        }
-
-        // Tenta inferir preço da query string (pdp_npi) ou HTML
-        $costPriceUsd = 12.00;
-        $decodedUrl = urldecode($targetUrl . ' ' . $html);
-        if (preg_match('/dis!([A-Z]{3})![0-9.]+!([0-9.]+)/i', $decodedUrl, $pm)) {
-            $currency = strtoupper($pm[1]);
-            $promoVal = (float)$pm[2];
-            if ($currency === 'BRL') {
-                $costPriceUsd = round($promoVal / 5.25, 2);
-            } elseif ($currency === 'USD') {
-                $costPriceUsd = $promoVal;
-            }
-        }
-
-        // Categoria inteligente
-        $category = 'Eletrônicos';
-        if (stripos($title, 'pulseira') !== false || stripos($title, 'watch') !== false || stripos($title, 'relogio') !== false) {
-            $category = 'Eletrônicos';
-        } elseif (stripos($title, 'beleza') !== false || stripos($title, 'cabelo') !== false || stripos($title, 'pele') !== false) {
-            $category = 'Beleza & Estilo';
-        } elseif (stripos($title, 'luminaria') !== false || stripos($title, 'casa') !== false || stripos($title, 'quarto') !== false) {
-            $category = 'Casa Inteligente';
-        }
-
-        return [
-            'product_id' => $productId,
-            'product_title' => $title ?: ('Produto AliExpress ' . $productId),
-            'category_name' => $category,
-            'target_sale_price' => (string)$costPriceUsd,
-            'product_main_image_url' => $mainImage,
-            'images' => $images,
-            'imagePathList' => $images,
-            'evaluate_rate' => '4.8',
-            'volume' => 1350,
-            'product_description' => "Produto importado oficial de alta durabilidade com compatibilidade e acabamento premium.",
-            'properties' => [
-                'Origem' => 'Importação Oficial',
-                'Garantia' => 'Garantia do Fabricante',
-                'Envio' => 'Rastreamento Internacional Expresso',
-            ],
-        ];
+        return null;
     }
 
     /**

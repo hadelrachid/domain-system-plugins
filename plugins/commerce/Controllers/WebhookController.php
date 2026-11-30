@@ -9,6 +9,7 @@ use DomainSystem\Core\Contracts\EventDispatcherInterface;
 use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Responses\JsonResponse;
+use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use InvalidArgumentException;
@@ -26,17 +27,28 @@ class WebhookController
     private PaymentGatewayRegistryInterface $gatewayRegistry;
     private ?EventDispatcherInterface $dispatcher;
     private ?PDO $pdo;
+    private ?CommerceSettingsInterface $settings;
 
     public function __construct(
         OrderRepositoryInterface $orderRepo,
         PaymentGatewayRegistryInterface $gatewayRegistry,
         ?EventDispatcherInterface $dispatcher = null,
-        DatabaseConnectionInterface|PDO|null $db = null
+        DatabaseConnectionInterface|PDO|null $db = null,
+        mixed $param5 = null,
+        mixed $param6 = null,
+        ?CommerceSettingsInterface $settings = null
     ) {
         $this->orderRepo = $orderRepo;
         $this->gatewayRegistry = $gatewayRegistry;
         $this->dispatcher = $dispatcher;
         $this->pdo = $db instanceof DatabaseConnectionInterface ? $db->getPdo() : $db;
+        if ($param5 instanceof CommerceSettingsInterface) {
+            $this->settings = $param5;
+        } elseif ($settings instanceof CommerceSettingsInterface) {
+            $this->settings = $settings;
+        } else {
+            $this->settings = null;
+        }
     }
 
     /**

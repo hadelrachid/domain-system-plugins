@@ -1,0 +1,433 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_drop\Controllers;
+
+use DomainSystem\Core\Contracts\ResponseInterface;
+use DomainSystem\Core\Contracts\SessionManagerInterface;
+use DomainSystem\Core\Http\Request;
+use DomainSystem\Core\Http\Response;
+use DomainSystem\Core\Http\Responses\JsonResponse;
+use DomainSystem\Core\Http\Responses\ViewResponse;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DemandLogStorageInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DemandMetricsRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DropshipDisputeRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService;
+use DomainSystem\Plugins\domain_drop\Services\OrderSlaProgressService;
+use DomainSystem\Plugins\domain_drop\Services\SellerMediationService;
+use Throwable;
+
+/**
+ * Controller especializado em Pedidos, Rastreamento, Intermediações e Clientes (SRP).
+ */
+class DropshipOrderAdminController
+{
+    public function __construct(
+        private readonly SessionManagerInterface $session,
+        private readonly ?DropshipOrderRepositoryInterface $orderRepo = null,
+        private readonly ?DropshipCustomerRepositoryInterface $customerRepo = null,
+        private readonly ?DropshipDisputeRepositoryInterface $disputeRepo = null,
+        private readonly ?OrderSlaProgressService $slaService = null,
+        private readonly ?SellerMediationService $mediationService = null,
+        private readonly ?AliExpressApiClientInterface $apiClient = null,
+        private readonly ?DemandMetricsRepositoryInterface $metricsRepo = null,
+        private readonly ?DemandLogStorageInterface $logStorage = null,
+        private readonly ?DropshipCustomerNotificationService $notificationService = null
+    ) {
+    }
+
+    public function orders(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $csrfToken = (string)$this->session->getCsrfToken();
+        $status = (string)$request->input('status', '');
+        $search = (string)$request->input('q', '');
+
+        $filters = [];
+        if ($status !== '') {
+            $filters['status'] = $status;
+        }
+        if ($search !== '') {
+            $filters['search'] = $search;
+        }
+
+        $orders = $this->orderRepo !== null ? $this->orderRepo->list($filters, 50, 0) : [];
+        $registeredCustomers = $this->customerRepo !== null ? $this->customerRepo->listAll(200, 0) : [];
+        $customersByEmail = [];
+        foreach ($registeredCustomers as $cust) {
+            $em = strtolower(trim((string)($cust['email'] ?? '')));
+            if ($em !== '') {
+                $customersByEmail[$em] = $cust;
+            }
+        }
+
+        $orderRefs = array_values(array_filter(array_map(static fn (array $o): string => (string)($o['order_ref'] ?? ''), $orders)));
+        $disputesByOrder = $this->disputeRepo !== null ? $this->disputeRepo->mapByOrderRefs($orderRefs) : [];
+        $slaCalc = $this->slaService ?? new OrderSlaProgressService();
+
+        foreach ($orders as &$ord) {
+            $ref = (string)($ord['order_ref'] ?? '');
+            $em = strtolower(trim((string)($ord['customer_email'] ?? '')));
+            $ordDisputes = $disputesByOrder[$ref] ?? [];
+            $ord['disputes'] = $ordDisputes;
+            $ord['is_registered_customer'] = isset($customersByEmail[$em]);
+            $ord['sla'] = $slaCalc->calculate($ord, $ordDisputes);
+        }
+        unset($ord);
+
+        $flash = $this->session->getFlash();
+        $flashMsg = $flash['msg'] ?? null;
+        $flashType = $flash['type'] ?? null;
+
+        ob_start();
+        include dirname(__DIR__) . '/views/admin/orders.php';
+        $content = ob_get_clean();
+
+        return new ViewResponse($content ?: '');
+    }
+
+    public function updateFulfillment(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        if (!$this->verifyCsrf($request)) {
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = (string)$request->input('order_ref', '');
+        $status = (string)$request->input('status', 'paid');
+        $aeOrderId = trim((string)$request->input('aliexpress_order_id', ''));
+        $tracking = trim((string)$request->input('tracking_code', ''));
+        $sellerOrigin = strtoupper(trim((string)$request->input('seller_origin', '')));
+        $expectedDays = (int)$request->input('expected_delivery_days', 0);
+        $sellerEmail = trim((string)$request->input('seller_email', ''));
+
+        if ($this->orderRepo !== null && $orderRef !== '') {
+            $existingOrder = $this->orderRepo->findByOrderRef($orderRef);
+            $this->orderRepo->updateFulfillment(
+                $orderRef,
+                $status,
+                $aeOrderId !== '' ? $aeOrderId : null,
+                $tracking !== '' ? $tracking : null
+            );
+
+            if ($sellerOrigin !== '') {
+                $days = $expectedDays > 0 ? $expectedDays : ($sellerOrigin === 'CN' ? 25 : 7);
+                $this->orderRepo->updateSellerAndSla(
+                    $orderRef,
+                    $sellerOrigin,
+                    $days,
+                    null,
+                    $sellerEmail !== '' ? $sellerEmail : null
+                );
+            }
+
+            // Notifica o cliente por e-mail automaticamente caso haja novo código de rastreio
+            if ($this->notificationService !== null && $tracking !== '' && is_array($existingOrder)) {
+                $prevTracking = trim((string)($existingOrder['tracking_code'] ?? ''));
+                if (strcasecmp($prevTracking, $tracking) !== 0) {
+                    $existingOrder['order_ref'] = $orderRef;
+                    $this->notificationService->notifyOrderShipped($existingOrder, $tracking);
+                }
+            }
+
+            $this->session->setFlash('success', 'Status de envio do pedido atualizado com sucesso!');
+        }
+
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
+     * Consulta o SDK oficial do AliExpress para verificar se o item chegou ao destino.
+     */
+    public function checkOrderSdk(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = trim((string)$request->input('order_ref', ''));
+        $order = ($this->orderRepo !== null && $orderRef !== '') ? $this->orderRepo->findByOrderRef($orderRef) : null;
+        if ($order === null) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Pedido não encontrado.'], 404);
+            }
+            $this->session->setFlash('error', 'Pedido não encontrado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $trackingCode = trim((string)($order['tracking_code'] ?? ''));
+        $aeOrderId = trim((string)($order['aliexpress_order_id'] ?? ''));
+
+        if ($trackingCode === '' || $this->apiClient === null) {
+            $msg = 'Informe o código de rastreio do pedido antes de consultar o SDK logístico.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 422);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        try {
+            $sdkRes = $this->apiClient->queryTrackingInfo(
+                logisticsNo: $trackingCode,
+                origin: 'ESCROW',
+                outRef: $aeOrderId,
+                serviceName: preg_match('/BR$/i', $trackingCode) ? 'CORREIOS' : 'CAINIAO',
+                toArea: 'BR'
+            );
+
+            $slaCalc = $this->slaService ?? new OrderSlaProgressService();
+            $parsed = $slaCalc->parseSdkTracking($sdkRes);
+            $summaryJson = json_encode($sdkRes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}';
+
+            if ($parsed['delivered']) {
+                $this->orderRepo->updateSdkTracking(
+                    $orderRef,
+                    date('Y-m-d H:i:s'),
+                    $summaryJson,
+                    'delivered'
+                );
+                $msg = 'SDK AliExpress confirmou: item entregue no local! Pedido atualizado para "Tudo Ok".';
+            } else {
+                $this->orderRepo->updateSdkTracking($orderRef, null, $summaryJson, null);
+                $msg = 'SDK consultado: encomenda ainda em trânsito (' . ($parsed['last_event'] !== '' ? $parsed['last_event'] : $parsed['status_code']) . ').';
+            }
+
+            if ($isAjax) {
+                return new JsonResponse(['success' => true, 'delivered' => $parsed['delivered'], 'message' => $msg, 'tracking' => $parsed]);
+            }
+            $this->session->setFlash('success', $msg);
+        } catch (Throwable $e) {
+            $msg = 'Falha ao consultar SDK logístico: ' . $e->getMessage();
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 500);
+            }
+            $this->session->setFlash('error', $msg);
+        }
+
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
+     * Botão único de intermediação com o fornecedor (PT-BR se Brasil, traduzido para Chinês se China).
+     */
+    public function mediateDispute(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = trim((string)$request->input('order_ref', ''));
+        $disputeId = (int)$request->input('dispute_id', 0);
+
+        $order = ($this->orderRepo !== null && $orderRef !== '') ? $this->orderRepo->findByOrderRef($orderRef) : null;
+        if ($order === null) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Pedido não encontrado.'], 404);
+            }
+            $this->session->setFlash('error', 'Pedido não encontrado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $dispute = null;
+        if ($this->disputeRepo !== null) {
+            $dispute = $disputeId > 0 ? $this->disputeRepo->findById($disputeId) : null;
+            if ($dispute === null) {
+                $list = $this->disputeRepo->findByOrderRef($orderRef);
+                $dispute = $list[0] ?? null;
+            }
+        }
+
+        if ($dispute === null || $this->mediationService === null) {
+            $msg = 'Nenhuma reclamação aberta encontrada para intermediar.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 404);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $overrideOrigin = strtoupper(trim((string)$request->input('seller_origin', '')));
+        if (in_array($overrideOrigin, ['BR', 'CN'], true)) {
+            $dispute['seller_origin'] = $overrideOrigin;
+        }
+
+        $result = $this->mediationService->sendMediation($order, $dispute, $baseUrl);
+        $langLabel = ($result['seller_language'] ?? '') === 'zh-CN'
+            ? 'Chinês Simplificado (zh-CN)'
+            : 'Português (pt-BR)';
+
+        $msg = "Intermediação enviada ao fornecedor em {$langLabel}!";
+        if ($isAjax) {
+            return new JsonResponse([
+                'success'            => true,
+                'message'            => $msg,
+                'seller_language'    => $result['seller_language'] ?? 'zh-CN',
+                'channel'            => $result['channel'] ?? 'aliexpress_mediation_log',
+                'translated_message' => $result['translated_message'] ?? '',
+            ]);
+        }
+
+        $this->session->setFlash('success', $msg);
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    public function customers(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $search = trim((string)$request->input('q', ''));
+        $status = trim((string)$request->input('status', 'all'));
+        $page = max(1, (int)$request->input('page', 1));
+        $perPage = 15;
+
+        $customers = [];
+        $total = 0;
+        $metrics = [
+            'total_customers'     => 0,
+            'active_customers'    => 0,
+            'suspended_customers' => 0,
+            'linked_orders'       => 0,
+        ];
+
+        if ($this->customerRepo !== null) {
+            if (method_exists($this->customerRepo, 'listCustomers')) {
+                $res = $this->customerRepo->listCustomers(
+                    $page,
+                    $perPage,
+                    $search !== '' ? $search : null,
+                    $status !== 'all' ? $status : null
+                );
+                $customers = $res['items'] ?? [];
+                $total = (int)($res['total'] ?? count($customers));
+            } else {
+                $customers = $this->customerRepo->listAll($perPage, ($page - 1) * $perPage);
+                $total = count($customers);
+            }
+
+            if (method_exists($this->customerRepo, 'getCustomerMetrics')) {
+                $metrics = $this->customerRepo->getCustomerMetrics();
+            }
+        }
+
+        $totalPages = max(1, (int)ceil($total / $perPage));
+        $csrfToken = (string)$this->session->getCsrfToken();
+        $flash = $this->session->getFlash();
+        $currentSearch = $search;
+        $currentStatus = $status;
+        $recentDisputes = ($this->disputeRepo !== null && method_exists($this->disputeRepo, 'listRecent'))
+            ? $this->disputeRepo->listRecent(30)
+            : [];
+
+        ob_start();
+        include dirname(__DIR__) . '/views/admin/customers.php';
+        $content = (string)ob_get_clean();
+
+        return new ViewResponse($content, true);
+    }
+
+    /**
+     * Ativa ou suspende a conta de um cliente cadastrado no DomainDrop.
+     */
+    public function updateCustomerStatus(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        if (!$this->verifyCsrf($request)) {
+            $this->session->setFlash('error', 'Token de segurança expirado. Tente novamente.');
+            return Response::redirect($baseUrl . '/admin/dropship/customers');
+        }
+
+        $customerId = (int)$id;
+        $newStatus = trim((string)$request->input('status', 'active'));
+        if (!in_array($newStatus, ['active', 'suspended', 'blocked'], true)) {
+            $newStatus = 'active';
+        }
+
+        if ($this->customerRepo !== null && method_exists($this->customerRepo, 'updateStatus')) {
+            $this->customerRepo->updateStatus($customerId, $newStatus);
+            $label = $newStatus === 'active' ? 'ativado' : 'suspenso';
+            $this->session->setFlash('success', "Status do cliente #{$customerId} atualizado ({$label}).");
+        } else {
+            $this->session->setFlash('error', 'Repositório de clientes não disponível.');
+        }
+
+        return Response::redirect($baseUrl . '/admin/dropship/customers');
+    }
+
+    /**
+     * Tela de Inteligência de Demanda e Livro de Presença: GET /admin/dropship/demand
+     */
+    public function demandLedger(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $selectedPeriod = trim((string)$request->input('period', date('Y-m')));
+        if (!preg_match('/^\d{4}-\d{2}$/', $selectedPeriod)) {
+            $selectedPeriod = date('Y-m');
+        }
+
+        $livePulse = $this->metricsRepo ? $this->metricsRepo->getLivePulseMetrics() : [
+            'period'                => date('Y-m'),
+            'active_products_count' => 0,
+            'total_detail_clicks'   => 0,
+            'total_buy_clicks'      => 0,
+            'total_conversions'     => 0,
+            'total_demand_score'    => 0,
+            'top_products'          => [],
+        ];
+
+        $rankings = $this->metricsRepo ? $this->metricsRepo->getMonthlyRankings($selectedPeriod, 30) : [];
+        $categoryProfile = $this->metricsRepo ? $this->metricsRepo->getAudienceCategoryProfile($selectedPeriod) : [];
+
+        // Prioriza leitura em JSON estruturado mensal (sem poluir o banco relacional)
+        if ($this->logStorage !== null) {
+            try { $this->logStorage->purgeExpiredLogs(2); } catch (\Throwable $e) {}
+            $recentActivities = $this->logStorage->getRecentInteractions($selectedPeriod, 50);
+        } else {
+            $recentActivities = $this->metricsRepo ? $this->metricsRepo->getRecentActivityLogs(50) : [];
+        }
+
+        $csrfToken = (string)$this->session->getCsrfToken();
+
+        ob_start();
+        include dirname(__DIR__) . '/views/admin/demand.php';
+        $content = ob_get_clean();
+
+        return new ViewResponse($content ?: '');
+    }
+
+    private function verifyCsrf(Request $request): bool
+    {
+        $token = (string)$request->input('csrf_token', (string)$request->input('_csrf', (string)($request->server['HTTP_X_CSRF_TOKEN'] ?? '')));
+        $expected = (string)$this->session->getCsrfToken();
+        return $token !== '' && hash_equals($expected, $token);
+    }
+
+    private function isAjaxOrJson(Request $request): bool
+    {
+        $serverAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+        $serverFetch = !empty($_SERVER['HTTP_SEC_FETCH_DEST']) && $_SERVER['HTTP_SEC_FETCH_DEST'] === 'empty';
+        $serverAccept = !empty($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json');
+        $reqIsAjax = method_exists($request, 'isAjax') && $request->isAjax();
+        return $serverAjax || $serverFetch || $serverAccept || $reqIsAjax;
+    }
+}
