@@ -37,8 +37,149 @@ class MarkdownRendererService implements MarkdownRendererInterface
             return "\n\n" . $key . "\n\n";
         }, $text) ?? $text;
 
-        // 3. Processa blocos por parágrafos/linhas
+        // 3. Processamento de Abas Interativas (:::tabs ... ::: ou :::tab ... :::)
+        $tabBlocks = [];
+        $text = $this->extractAndProtectTabs($text, $tabBlocks);
+
+        // 4. Processa blocos por parágrafos/linhas
         $lines = explode("\n", $text);
+        $html = $this->renderLines($lines, $codeBlocks, $tabBlocks);
+
+        // Higienização final contra injeção de script ou eventos
+        $html = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html) ?? $html;
+        $html = preg_replace('/(?:javascript|vbscript|data):/i', '', $html) ?? $html;
+
+        return $html;
+    }
+
+    /**
+     * Extrai e converte grupos de abas em HTML interativo com placeholders protegidos.
+     *
+     * @param array<string, string> $tabBlocks
+     */
+    protected function extractAndProtectTabs(string $text, array &$tabBlocks): string
+    {
+        // Caso 1: Bloco agrupado :::tabs ... :::
+        $text = preg_replace_callback('/:::tabs\s*\n(.*?)\n:::/s', function ($m) use (&$tabBlocks) {
+            $key = '___TABBLOCK_' . count($tabBlocks) . '___';
+            $tabBlocks[$key] = $this->parseTabsContainerContent($m[1]);
+            return "\n\n" . $key . "\n\n";
+        }, $text) ?? $text;
+
+        // Caso 2: Blocos individuais contíguos :::tab <Título> ... :::
+        $pattern = '/(?:(?:\n|^):::tab\s+([^\n]+)\n(.*?)\n:::(?:\s*\n)?)+/s';
+        $text = preg_replace_callback($pattern, function ($m) use (&$tabBlocks) {
+            $key = '___TABBLOCK_' . count($tabBlocks) . '___';
+            $tabBlocks[$key] = $this->parseIndividualTabBlocks($m[0]);
+            return "\n\n" . $key . "\n\n";
+        }, $text) ?? $text;
+
+        return $text;
+    }
+
+    /**
+     * Faz o parsing do conteúdo interno de um container :::tabs ... :::
+     */
+    protected function parseTabsContainerContent(string $rawContent): string
+    {
+        $normalized = "\n" . trim($rawContent);
+        if (!preg_match_all('/(?:\n|^)(?:@tab|:::tab)\s+([^\n]+)\n(.*?)(?=(?:\n|^)(?:@tab|:::tab)|\z)/s', $normalized, $matches, PREG_SET_ORDER)) {
+            $lines = explode("\n", trim($rawContent));
+            return $this->renderLines($lines);
+        }
+
+        $tabs = [];
+        foreach ($matches as $match) {
+            $title = trim($match[1]);
+            $body = trim($match[2]);
+            if ($title !== '') {
+                $tabs[] = [
+                    'title'   => $title,
+                    'content' => $body,
+                ];
+            }
+        }
+
+        return $this->renderTabsHtml($tabs);
+    }
+
+    /**
+     * Faz o parsing de blocos individuais :::tab <Título> ... :::
+     */
+    protected function parseIndividualTabBlocks(string $rawBlocks): string
+    {
+        if (!preg_match_all('/:::tab\s+([^\n]+)\n(.*?)\n:::/s', $rawBlocks, $matches, PREG_SET_ORDER)) {
+            $lines = explode("\n", trim($rawBlocks));
+            return $this->renderLines($lines);
+        }
+
+        $tabs = [];
+        foreach ($matches as $match) {
+            $title = trim($match[1]);
+            $body = trim($match[2]);
+            if ($title !== '') {
+                $tabs[] = [
+                    'title'   => $title,
+                    'content' => $body,
+                ];
+            }
+        }
+
+        return $this->renderTabsHtml($tabs);
+    }
+
+    /**
+     * Renderiza o conjunto de abas em HTML com visual glassmorphism e controle interativo.
+     *
+     * @param array<int, array{title: string, content: string}> $tabs
+     */
+    protected function renderTabsHtml(array $tabs): string
+    {
+        if (empty($tabs)) {
+            return '';
+        }
+
+        static $tabCounter = 0;
+        $tabCounter++;
+        $uniqueId = 'dsTabGroup_' . $tabCounter . '_' . mt_rand(100, 999);
+
+        $navButtons = [];
+        $panes = [];
+
+        foreach ($tabs as $index => $tab) {
+            $isActive = ($index === 0);
+            $safeTitle = htmlspecialchars($tab['title'], ENT_QUOTES, 'UTF-8');
+            $tabLines = explode("\n", $tab['content']);
+            $renderedBody = $this->renderLines($tabLines);
+
+            $activeClass = $isActive ? ' active' : '';
+            $activeStyle = $isActive
+                ? 'background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-weight: 700; box-shadow: 0 4px 12px rgba(212,175,55,0.35);'
+                : 'background: rgba(255,255,255,0.04); color: #94a3b8; font-weight: 600; border: 1px solid rgba(255,255,255,0.08);';
+
+            $navButtons[] = '<button type="button" class="ds-tab-btn' . $activeClass . '" role="tab" aria-selected="' . ($isActive ? 'true' : 'false') . '" data-ds-tab-trigger="true" data-tab-group="' . $uniqueId . '" data-tab-index="' . $index . '" style="padding: 8px 16px; border-radius: 6px; font-size: 13px; border: none; cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; ' . $activeStyle . '">' . $safeTitle . '</button>';
+
+            $paneStyle = $isActive ? 'display: block;' : 'display: none;';
+            $panes[] = '<div class="ds-tab-pane' . $activeClass . '" role="tabpanel" data-tab-index="' . $index . '" style="' . $paneStyle . ' padding: 14px 4px;">' . $renderedBody . '</div>';
+        }
+
+        $html = '<div class="ds-markdown-tabs-wrapper" id="' . $uniqueId . '" style="margin: 18px 0; background: rgba(0,0,0,0.3); border: 1px solid rgba(212, 175, 55, 0.25); border-radius: 10px; padding: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">';
+        $html .= '<div class="ds-markdown-tabs-nav" role="tablist" style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 12px; scrollbar-width: thin;">' . implode('', $navButtons) . '</div>';
+        $html .= '<div class="ds-markdown-tabs-panes">' . implode('', $panes) . '</div>';
+        $html .= '</div>';
+
+        return $html;
+    }
+
+    /**
+     * Processa linhas Markdown gerais (títulos, listas, tabelas, parágrafos).
+     *
+     * @param array<int, string> $lines
+     * @param array<string, string> $codeBlocks
+     * @param array<string, string> $tabBlocks
+     */
+    protected function renderLines(array $lines, array $codeBlocks = [], array $tabBlocks = []): string
+    {
         $output = [];
         $count = count($lines);
         $i = 0;
@@ -60,6 +201,13 @@ class MarkdownRendererService implements MarkdownRendererInterface
                 continue;
             }
 
+            // Bloco de abas protegido
+            if (isset($tabBlocks[$trimmed])) {
+                $output[] = $tabBlocks[$trimmed];
+                $i++;
+                continue;
+            }
+
             // Separador horizontal (--- ou ***)
             if (preg_match('/^(\-{3,}|\*{3,}|_{3,})$/', $trimmed)) {
                 $output[] = '<hr class="ds-markdown-hr" style="border: 0; height: 1px; background: rgba(255,255,255,0.12); margin: 20px 0;">';
@@ -67,7 +215,7 @@ class MarkdownRendererService implements MarkdownRendererInterface
                 continue;
             }
 
-            // Títulos (# até ####)
+            // Títulos (# até ######)
             if (preg_match('/^(#{1,6})\s+(.+)$/', $trimmed, $hMatches)) {
                 $level = strlen($hMatches[1]);
                 $headingText = $this->renderInline(trim($hMatches[2]));
@@ -129,7 +277,7 @@ class MarkdownRendererService implements MarkdownRendererInterface
             $pLines = [];
             while ($i < $count) {
                 $cur = trim($lines[$i]);
-                if ($cur === '' || str_starts_with($cur, '#') || str_starts_with($cur, '>') || (str_starts_with($cur, '|') && str_ends_with($cur, '|')) || preg_match('/^[\*\-]\s+/', $cur) || preg_match('/^\d+\.\s+/', $cur) || preg_match('/^(\-{3,}|\*{3,}|_{3,})$/', $cur) || isset($codeBlocks[$cur])) {
+                if ($cur === '' || str_starts_with($cur, '#') || str_starts_with($cur, '>') || (str_starts_with($cur, '|') && str_ends_with($cur, '|')) || preg_match('/^[\*\-]\s+/', $cur) || preg_match('/^\d+\.\s+/', $cur) || preg_match('/^(\-{3,}|\*{3,}|_{3,})$/', $cur) || isset($codeBlocks[$cur]) || isset($tabBlocks[$cur])) {
                     break;
                 }
                 $pLines[] = $this->renderInline($cur);
@@ -140,13 +288,7 @@ class MarkdownRendererService implements MarkdownRendererInterface
             }
         }
 
-        $html = implode("\n", $output);
-
-        // Higienização final contra injeção de script ou eventos
-        $html = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html) ?? $html;
-        $html = preg_replace('/(?:javascript|vbscript|data):/i', '', $html) ?? $html;
-
-        return $html;
+        return implode("\n", $output);
     }
 
     /**

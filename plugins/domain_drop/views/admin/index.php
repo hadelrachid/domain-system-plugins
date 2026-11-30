@@ -1539,17 +1539,22 @@
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
                         <label style="font-size: 13px; font-weight: 700; color: #c084fc; display: flex; align-items: center; gap: 6px; margin: 0;">
-                            <span>📋</span> <span>Descrição Adicional & Especificações Técnicas (Markdown)</span>
+                            <span>📋</span> <span>Descrição Adicional & Abas Técnicas Interativas (Markdown / Tabs)</span>
                         </label>
-                        <div style="display: flex; gap: 6px;">
-                            <button type="button" onclick="insertMarkdownTemplate('tabela')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">+ Tabela Técnica</button>
-                            <button type="button" onclick="insertMarkdownTemplate('itens')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">+ Itens Inclusos</button>
+                        <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+                            <button type="button" onclick="insertMarkdownTemplate('tabs_completo')" style="background: rgba(240, 208, 96, 0.15); border: 1px solid rgba(240, 208, 96, 0.4); color: #F0D060; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer;" title="Insere modelo completo com abas de especificações, itens, modo de usar e garantia">📑 + Abas Completas</button>
+                            <button type="button" onclick="insertMarkdownTemplate('tab_especificacoes')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">📋 + Aba Specs</button>
+                            <button type="button" onclick="insertMarkdownTemplate('tab_itens')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">📦 + Aba Itens</button>
+                            <button type="button" onclick="insertMarkdownTemplate('tab_instrucoes')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">💡 + Aba Como Usar</button>
+                            <button type="button" onclick="insertMarkdownTemplate('tab_garantia')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">🛡️ + Aba Garantia</button>
+                            <button type="button" onclick="insertMarkdownTemplate('tabela')" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">+ Tabela</button>
+                            <button type="button" onclick="insertMarkdownTemplate('itens')" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1; padding: 2.5px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">+ Lista</button>
                         </div>
                     </div>
                     <div style="font-size: 11px; color: #94a3b8; margin-bottom: 8px;">
-                        Adicione tabelas técnicas, medidas, especificações de voltagem/potência ou avisos adicionais. Será renderizado com visual de alta resolução na página do produto.
+                        Crie abas e guias navegáveis com <code style="color:#F0D060;">:::tabs @tab Título ... :::</code> ou insira tabelas e listas diretas. O cliente navegará pelas abas de forma interativa e responsiva na loja virtual.
                     </div>
-                    <textarea id="configAdditionalMarkdown" rows="5" placeholder="### Especificações Técnicas&#10;| Item | Descrição |&#10;|---|---|&#10;| Voltagem | 110V ou 220V |&#10;| Potência | 1200W |&#10;&#10;* Acompanha manual oficial em português&#10;* Garantia RachidD de 90 dias" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(192, 132, 252, 0.3); color: #fff; padding: 10px 12px; border-radius: 6px; font-family: monospace; font-size: 12px; line-height: 1.5; resize: vertical; box-sizing: border-box; outline: none;"></textarea>
+                    <textarea id="configAdditionalMarkdown" rows="6" placeholder=":::tabs&#10;@tab 📋 Especificações Técnicas&#10;| Característica | Detalhe |&#10;|---|---|&#10;| Voltagem | 110V / 220V / Bivolt |&#10;| Potência | 120W |&#10;&#10;@tab 📦 Itens Inclusos&#10;- 1x Produto Original Lacrado&#10;- 1x Cabo de Carregamento&#10;- 1x Manual em Português&#10;:::" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(192, 132, 252, 0.3); color: #fff; padding: 10px 12px; border-radius: 6px; font-family: monospace; font-size: 12px; line-height: 1.5; resize: vertical; box-sizing: border-box; outline: none;"></textarea>
                 </div>
 
                 <!-- 6. BLOCO DE URL DO FORNECEDOR -->
@@ -3172,7 +3177,17 @@
             if (!textarea) return;
 
             let snippet = '';
-            if (type === 'tabela') {
+            if (type === 'tabs_completo') {
+                snippet = "\n\n:::tabs\n@tab 📋 Especificações Técnicas\n| Característica | Detalhe |\n|---|---|\n| Tensão / Voltagem | 110V / 220V / Bivolt |\n| Potência Nominal | 120W |\n| Material de Construção | Aço Inox / ABS Reforçado |\n| Dimensões / Peso | 25cm x 15cm x 10cm / 450g |\n\n@tab 📦 Itens Inclusos\n- 1x Produto Original Lacrado\n- 1x Bico com Escova Multifunção\n- 1x Cabo de Carregamento Rápido USB\n- 1x Manual de Instruções em Português\n- 1x Certificado de Garantia Oficial\n\n@tab 💡 Modo de Usar & Dicas\n1. **Primeiro uso:** Efetue uma carga inicial completa de 3 horas antes de ligar.\n2. **Higienização:** Remova o compartimento e lave o filtro em água corrente suave.\n3. **Conservação:** Armazene em ambiente seco e protegido da luz solar direta.\n\n@tab 🛡️ Loja, Envio & Garantia\n- **Garantia Nacional:** 90 dias com cobertura contra defeitos de fábrica.\n- **Envio Seguro:** Rastreamento ponta a ponta pelos Correios e suporte dedicado em português.\n:::\n";
+            } else if (type === 'tab_especificacoes') {
+                snippet = "\n\n:::tab 📋 Especificações Técnicas\n| Característica | Detalhe |\n|---|---|\n| Tensão / Voltagem | 110V / 220V / Bivolt |\n| Potência Nominal | 120W |\n| Dimensões | 25cm x 15cm x 10cm |\n:::\n";
+            } else if (type === 'tab_itens') {
+                snippet = "\n\n:::tab 📦 Itens Inclusos\n- 1x Produto Original Lacrado\n- 1x Kit de Acessórios Oficiais\n- 1x Cabo de Conexão\n- 1x Manual de Instruções em Português\n:::\n";
+            } else if (type === 'tab_instrucoes') {
+                snippet = "\n\n:::tab 💡 Instruções de Uso\n1. Conecte à tomada compatível ou carregue a bateria.\n2. Utilize conforme indicado nas ilustrações do manual.\n3. Desligue após a utilização e mantenha fora do alcance de crianças.\n:::\n";
+            } else if (type === 'tab_garantia') {
+                snippet = "\n\n:::tab 🛡️ Loja, Envio & Garantia\n- **Garantia Oficial:** 90 dias conforme Código de Defesa do Consumidor.\n- **Envio Rastreado:** Notificações de trânsito dos Correios por e-mail e WhatsApp.\n- **Atendimento Oficial:** Suporte especializado em português de segunda a sexta.\n:::\n";
+            } else if (type === 'tabela') {
                 snippet = "\n\n### ⚙️ Especificações Técnicas\n| Característica | Detalhe |\n|---|---|\n| Tensão / Voltagem | 110V / 220V / Bivolt |\n| Potência Nominal | 1500W |\n| Material Principal | Aço Inox / ABS Reforçado |\n| Dimensões | 25cm x 15cm x 10cm |\n| Garantia Oficial | 90 Dias RachidD |\n";
             } else if (type === 'itens') {
                 snippet = "\n\n### 📦 Conteúdo da Embalagem\n- 1x Aparelho Original Lacrado\n- 1x Cabo de Alimentação Oficial\n- 1x Manual de Instruções em Português\n- 1x Certificado de Garantia RachidD\n";
