@@ -1509,6 +1509,14 @@ class DropshipAdminController
             return Response::redirect($baseUrl . '/admin/dropship');
         }
 
+        // 0. Título e Subtítulo Editáveis (SEO & Google Ads)
+        $rawTitle = trim((string)$request->input('title', ''));
+        $rawSubtitle = trim((string)$request->input('subtitle', ''));
+        $finalTitle = $product->title;
+        if ($rawTitle !== '') {
+            $finalTitle = mb_substr($rawTitle, 0, 255);
+        }
+
         // 1. Processamento e higienização de Tamanhos
         $rawSizes = $request->input('sizes');
         $sizesList = [];
@@ -1598,6 +1606,13 @@ class DropshipAdminController
 
         // 7. Atualização de atributos estruturados
         $attributes = $product->attributes;
+
+        if ($rawSubtitle !== '') {
+            $attributes['subtitle'] = mb_substr($rawSubtitle, 0, 255);
+            $attributes['subtitulo'] = $attributes['subtitle'];
+        } else {
+            unset($attributes['subtitle'], $attributes['subtitulo']);
+        }
 
         if (!empty($cleanSizes)) {
             $attributes['tamanhos_disponiveis'] = $cleanSizes;
@@ -1754,7 +1769,7 @@ class DropshipAdminController
 
         $updatedProduct = new DropshipProductDto(
             aliexpressId: $product->aliexpressId,
-            title: $product->title,
+            title: $finalTitle,
             slug: $product->slug,
             costPriceUsd: $product->costPriceUsd,
             salePriceBrl: $product->salePriceBrl,
@@ -1771,7 +1786,7 @@ class DropshipAdminController
 
         $this->catalogRepo->save($updatedProduct);
 
-        $msg = "⚙️ Configurações e variações de '{$product->title}' atualizadas com sucesso! " .
+        $msg = "⚙️ Configurações, título e variações de '{$finalTitle}' atualizadas com sucesso! " .
                (count($cleanVoltages) > 0 ? "Voltagem: " . implode(', ', $cleanVoltages) . ". " : "") .
                (count($cleanSizes) > 0 ? "Tamanhos: " . implode(', ', $cleanSizes) . ". " : "") .
                (count($cleanColors) > 0 ? "Cores: " . implode(', ', $cleanColors) . ". " : "") .
@@ -1782,6 +1797,8 @@ class DropshipAdminController
                 'success'             => true,
                 'message'             => $msg,
                 'product_id'          => $productId,
+                'title'               => $finalTitle,
+                'subtitle'            => $attributes['subtitle'] ?? '',
                 'sizes'               => $cleanSizes,
                 'colors'              => $cleanColors,
                 'voltages'            => $cleanVoltages,

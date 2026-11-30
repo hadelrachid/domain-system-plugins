@@ -1339,6 +1339,39 @@
                     </a>
                 </div>
 
+                <!-- 0. BLOCO DE TÍTULO & SUBTÍTULO (SEO & GOOGLE ADS) -->
+                <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
+                        <span style="font-size: 13px; font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
+                            <span>🏷️</span> <span>Título & Subtítulo Comercial (SEO & Google Ads)</span>
+                        </span>
+                        <span style="font-size: 11px; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 10px; font-weight: 600;">
+                            ✓ 100% Seguro no Checkout
+                        </span>
+                    </div>
+                    <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 12px; line-height: 1.4;">
+                        Transforme o título automático do AliExpress em um nome comercial profissional e adicione um subtítulo com palavras-chave de conversão. O checkout utiliza o ID numérico e ID do fornecedor, mantendo pedidos e rastreio intactos.
+                    </div>
+
+                    <!-- Título -->
+                    <div style="margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                            <label for="configProductTitle" style="font-size: 12px; font-weight: 600; color: #cbd5e1;">Título Principal do Produto:</label>
+                            <span id="configTitleCharCount" style="font-size: 10.5px; color: #64748b;">0 carac. (ideal: 40-70)</span>
+                        </div>
+                        <input type="text" id="configProductTitle" maxlength="255" oninput="updateTitleCharCount(this.value)" placeholder="Nome comercial do produto para a loja virtual e anúncios..." style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.3); border: 1px solid rgba(96, 165, 250, 0.3); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 13px; outline: none;">
+                    </div>
+
+                    <!-- Subtítulo -->
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                            <label for="configProductSubtitle" style="font-size: 12px; font-weight: 600; color: #cbd5e1;">Subtítulo / Tagline & Palavras-chave de Busca:</label>
+                            <span id="configSubtitleCharCount" style="font-size: 10.5px; color: #64748b;">0 carac. (ideal: até 120)</span>
+                        </div>
+                        <input type="text" id="configProductSubtitle" maxlength="255" oninput="updateSubtitleCharCount(this.value)" placeholder="Ex: Alta sucção 120W com filtro HEPA lavável e bicos multifunção..." style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.3); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12.5px; outline: none;">
+                    </div>
+                </div>
+
                 <!-- 1. BLOCO DE TAMANHOS (TAGS) -->
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
@@ -1888,6 +1921,7 @@
             $mediaMap[(string)(int)$p->id] = [
                 'id'                 => (int)$p->id,
                 'title'              => (string)$p->title,
+                'subtitle'           => (string)($p->attributes['subtitle'] ?? ($p->attributes['subtitulo'] ?? '')),
                 'aliexpressId'       => (string)$p->aliexpressId,
                 'isRealId'           => (bool)$isReal,
                 'isNational'         => (bool)$isBr,
@@ -3152,6 +3186,34 @@
             textarea.focus();
         }
 
+        function updateTitleCharCount(val) {
+            const el = document.getElementById('configTitleCharCount');
+            if (!el) return;
+            const count = (val || '').length;
+            el.textContent = count + ' carac. (ideal: 40-70)';
+            if (count >= 40 && count <= 70) {
+                el.style.color = '#34d399';
+            } else if (count > 70) {
+                el.style.color = '#fbbf24';
+            } else {
+                el.style.color = '#64748b';
+            }
+        }
+
+        function updateSubtitleCharCount(val) {
+            const el = document.getElementById('configSubtitleCharCount');
+            if (!el) return;
+            const count = (val || '').length;
+            el.textContent = count + ' carac. (ideal: até 120)';
+            if (count > 0 && count <= 120) {
+                el.style.color = '#34d399';
+            } else if (count > 120) {
+                el.style.color = '#fbbf24';
+            } else {
+                el.style.color = '#64748b';
+            }
+        }
+
         function openProductConfigModal(id) {
             const prod = dropshipProductsMedia ? dropshipProductsMedia[String(id)] : null;
             if (!prod) return;
@@ -3165,6 +3227,18 @@
             if (titleEl) {
                 titleEl.textContent = (prod.title || 'Produto #' + id) + ' (ID AliExpress: ' + (prod.aliexpressId || 'N/A') + ')';
                 titleEl.title = prod.title || '';
+            }
+
+            const titleInput = document.getElementById('configProductTitle');
+            if (titleInput) {
+                titleInput.value = prod.title || '';
+                updateTitleCharCount(titleInput.value);
+            }
+
+            const subtitleInput = document.getElementById('configProductSubtitle');
+            if (subtitleInput) {
+                subtitleInput.value = prod.subtitle || '';
+                updateSubtitleCharCount(subtitleInput.value);
             }
 
             const suppLink = document.getElementById('configModalSupplierLink');
@@ -3436,6 +3510,8 @@
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando Ajustes...';
             }
 
+            const newTitle = document.getElementById('configProductTitle') ? document.getElementById('configProductTitle').value.trim() : '';
+            const newSubtitle = document.getElementById('configProductSubtitle') ? document.getElementById('configProductSubtitle').value.trim() : '';
             const fTipo = document.getElementById('configFreteTipo').value;
             const fValor = parseFloat(document.getElementById('configFreteValor').value) || 0.0;
             const fGratis = (fTipo === 'gratis') ? '1' : '0';
@@ -3446,6 +3522,8 @@
             const payload = new URLSearchParams();
             payload.append('csrf_token', dropshipCsrfToken);
             payload.append('_token', dropshipCsrfToken);
+            payload.append('title', newTitle);
+            payload.append('subtitle', newSubtitle);
             payload.append('sizes', currentConfigSizes.join(', '));
             payload.append('colors', currentConfigColors.join(', '));
             payload.append('voltages', currentConfigVoltages.join(', '));
@@ -3471,6 +3549,50 @@
                 if (data.success) {
                     const prod = dropshipProductsMedia[String(activeProductConfigId)];
                     if (prod) {
+                        if (data.title) {
+                            prod.title = data.title;
+                            const cardTitleEl = document.getElementById('prod-title-' + activeProductConfigId);
+                            if (cardTitleEl) {
+                                cardTitleEl.textContent = data.title;
+                                cardTitleEl.title = data.title;
+                            }
+                            const modalTitleEl = document.getElementById('configModalProductTitle');
+                            if (modalTitleEl) {
+                                modalTitleEl.textContent = data.title + ' (ID AliExpress: ' + (prod.aliexpressId || 'N/A') + ')';
+                            }
+                        }
+                        if (typeof data.subtitle !== 'undefined') {
+                            prod.subtitle = data.subtitle;
+                            let cardSubEl = document.getElementById('prod-subtitle-' + activeProductConfigId);
+                            if (data.subtitle) {
+                                if (cardSubEl) {
+                                    cardSubEl.textContent = data.subtitle;
+                                    cardSubEl.title = data.subtitle;
+                                    cardSubEl.style.display = 'block';
+                                } else {
+                                    const cardTitleEl = document.getElementById('prod-title-' + activeProductConfigId);
+                                    if (cardTitleEl) {
+                                        cardSubEl = document.createElement('div');
+                                        cardSubEl.id = 'prod-subtitle-' + activeProductConfigId;
+                                        cardSubEl.style.margin = '0 0 10px 0';
+                                        cardSubEl.style.fontSize = '11px';
+                                        cardSubEl.style.color = '#94a3b8';
+                                        cardSubEl.style.fontWeight = '500';
+                                        cardSubEl.style.whiteSpace = 'nowrap';
+                                        cardSubEl.style.overflow = 'hidden';
+                                        cardSubEl.style.textOverflow = 'ellipsis';
+                                        cardSubEl.textContent = data.subtitle;
+                                        cardSubEl.title = data.subtitle;
+                                        cardTitleEl.parentNode.insertBefore(cardSubEl, cardTitleEl.nextSibling);
+                                        cardTitleEl.style.marginBottom = '4px';
+                                    }
+                                }
+                            } else if (cardSubEl) {
+                                cardSubEl.style.display = 'none';
+                                const cardTitleEl = document.getElementById('prod-title-' + activeProductConfigId);
+                                if (cardTitleEl) cardTitleEl.style.marginBottom = '10px';
+                            }
+                        }
                         prod.sizes = data.sizes || currentConfigSizes;
                         prod.colors = data.colors || currentConfigColors;
                         prod.voltages = data.voltages || currentConfigVoltages;
@@ -3522,6 +3644,8 @@
             }
         }
 
+        window.updateTitleCharCount = updateTitleCharCount;
+        window.updateSubtitleCharCount = updateSubtitleCharCount;
         window.openProductConfigModal = openProductConfigModal;
         window.closeProductConfigModal = closeProductConfigModal;
         window.addConfigSizeTag = addConfigSizeTag;

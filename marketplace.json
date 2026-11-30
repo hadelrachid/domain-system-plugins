@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-11-30T03:37:00+00:00",
+    "updated_at": "2026-11-30T04:48:15+01:00",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -54,13 +54,13 @@
             "slug": "domain_drop",
             "name": "domain_drop",
             "title": "domain_drop",
-            "version": "2.10.17",
+            "version": "2.10.18",
             "os_version": "2.9",
-            "description": "Motor autônomo de dropshipping com Observação de Compra & Aviso Promocional (limite por comprador antes do CTA), Suporte Oficial a Voltagem/Tensão Elétrica (110V/220V/Bivolt), Descrições Técnicas Adicionais em Markdown Seguro com tabelas estilizadas, Notificações Modernas com classe MessageToast (Zero alerts arcaicos), Contrato Oficial de Departamentos e 3 Filtros de Sócrates.",
+            "description": "Motor autônomo de dropshipping com Título & Subtítulo Comerciais Editáveis (SEO & Google Ads com desacoplamento seguro do checkout), Observação de Compra & Aviso Promocional (limite por comprador antes do CTA), Suporte Oficial a Voltagem/Tensão Elétrica (110V/220V/Bivolt), Descrições Técnicas Adicionais em Markdown Seguro com tabelas estilizadas, Notificações Modernas com classe MessageToast (Zero alerts arcaicos), Contrato Oficial de Departamentos e 3 Filtros de Sócrates.",
             "zip_filename": "domain_drop.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_drop.zip",
-            "sha256": "6081cbe3c5e021d2aa8a481696fa4ad65bbd3fabc1288f5c3ec6a202b1828cf4",
-            "size_bytes": 414649
+            "sha256": "aaa5108c68d2cc2db2345f762f2ffbe4cea8a58312d5eff6dea24bc5252318c6",
+            "size_bytes": 3028985
         },
         "flextheme": {
             "slug": "flextheme",

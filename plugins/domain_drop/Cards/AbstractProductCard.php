@@ -233,8 +233,15 @@ abstract class AbstractProductCard implements ProductCardInterface
 
     protected function renderTitle(): string
     {
+        $id = (int)($this->product->id ?? 0);
         $titleEsc = htmlspecialchars((string)$this->product->title, ENT_QUOTES, 'UTF-8');
-        return '<h4 style="margin: 0 0 10px 0; font-size: 13.5px; font-weight: 600; color: #fff; line-height: 1.4; max-height: 2.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;" title="' . $titleEsc . '">' . $titleEsc . '</h4>';
+        $subtitle = trim((string)($this->product->attributes['subtitle'] ?? ($this->product->attributes['subtitulo'] ?? '')));
+        $html = '<h4 id="prod-title-' . $id . '" style="margin: 0 0 ' . ($subtitle !== '' ? '4px' : '10px') . ' 0; font-size: 13.5px; font-weight: 600; color: #fff; line-height: 1.4; max-height: 2.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;" title="' . $titleEsc . '">' . $titleEsc . '</h4>';
+        if ($subtitle !== '') {
+            $subEsc = htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8');
+            $html .= '<div id="prod-subtitle-' . $id . '" style="margin: 0 0 10px 0; font-size: 11px; color: #94a3b8; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="' . $subEsc . '">' . $subEsc . '</div>';
+        }
+        return $html;
     }
 
     /**

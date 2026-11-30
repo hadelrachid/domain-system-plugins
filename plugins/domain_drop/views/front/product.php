@@ -47,12 +47,16 @@ $schemaOffers = [
     ],
 ];
 
+$productSubtitle = trim((string)($product->attributes['subtitle'] ?? ($product->attributes['subtitulo'] ?? '')));
+$rawProductDesc = strip_tags(method_exists($product, 'getEnrichedDescription') ? ($product->getEnrichedDescription() ?: $product->description) : $product->description);
+$seoProductDesc = $productSubtitle !== '' ? ($productSubtitle . ' — ' . $rawProductDesc) : $rawProductDesc;
+
 $schemaData = [
     '@context'    => 'https://schema.org/',
     '@type'       => 'Product',
     'name'        => $product->title,
     'image'       => $allImages,
-    'description' => strip_tags(method_exists($product, 'getEnrichedDescription') ? ($product->getEnrichedDescription() ?: $product->description) : $product->description),
+    'description' => $seoProductDesc,
     'sku'         => (string)($product->id ?? $product->aliexpressId),
     'brand'       => [
         '@type' => 'Brand',
@@ -165,9 +169,15 @@ if ($eanCode !== '') {
                     </span>
                 </div>
 
-                <h1 style="font-size: clamp(20px, 3vw, 28px); font-weight: 700; color: #fff; margin: 0 0 14px 0; line-height: 1.3;">
+                <h1 style="font-size: clamp(20px, 3vw, 28px); font-weight: 700; color: #fff; margin: 0 0 <?= $productSubtitle !== '' ? '6px' : '14px' ?> 0; line-height: 1.3;">
                     <?= htmlspecialchars($product->title) ?>
                 </h1>
+
+                <?php if ($productSubtitle !== ''): ?>
+                    <div class="ds-product-subtitle" style="font-size: clamp(14px, 1.8vw, 15.5px); color: #94a3b8; margin: 0 0 16px 0; line-height: 1.45; font-weight: 500;">
+                        <?= htmlspecialchars($productSubtitle) ?>
+                    </div>
+                <?php endif; ?>
 
                 <?php
                 $thermometerVal = \DomainSystem\Plugins\domain_drop\Services\ProductMiningService::calculateThermometerScore((float)$product->rating, (int)$product->ordersCount);
