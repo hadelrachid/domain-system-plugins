@@ -1,8 +1,8 @@
 {
     "name": "domain_drop",
-    "version": "2.10.15",
+    "version": "2.10.16",
     "author": "Rachid",
-    "description": "Motor autônomo de dropshipping com Contrato Oficial de Departamentos (CategoryRegistryInterface / DepartmentDto), eliminação total de vazamento SQL e 3 Filtros de Sócrates em container dedicado para Outros Vendedores (1º Categoria estrita sem contaminação, 2º Semântica do item, 3º Preço e notas), cards polimórficos OOP SOLID e integração AliExpress Open Platform.",
+    "description": "Motor autônomo de dropshipping com Suporte Oficial a Voltagem/Tensão Elétrica (110V/220V/Bivolt), Descrições Técnicas Adicionais em Markdown Seguro com tabelas estilizadas, Notificações Modernas com classe MessageToast (Zero alerts arcaicos), Contrato Oficial de Departamentos e 3 Filtros de Sócrates.",
     "display_name": "DomainDrop",
     "admin_url": "/admin/dropship",
     "core": false,

@@ -271,14 +271,17 @@ if ($eanCode !== '') {
                         </div>
 
                         <?php foreach ($axes as $axisName => $options): ?>
+                            <?php 
+                            $isColorAxis = (bool)preg_match('/(?:cor|color)/i', $axisName);
+                            $isVoltageAxis = (bool)preg_match('/(?:voltagem|tensão|tensao|voltage)/i', $axisName);
+                            ?>
                             <div class="variant-axis-block" style="margin-bottom: 14px;">
                                 <div style="font-size: 12px; color: #cbd5e1; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
-                                    <span><?= htmlspecialchars($axisName) ?>:</span>
+                                    <span><?= $isVoltageAxis ? '⚡ ' : '' ?><?= htmlspecialchars($axisName) ?>:</span>
                                     <span class="axis-selected-label" data-axis="<?= htmlspecialchars($axisName) ?>" style="color: #5cd67d; font-weight: 700;"></span>
                                 </div>
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                                     <?php 
-                                    $isColorAxis = (bool)preg_match('/(?:cor|color)/i', $axisName);
                                     $colorHexMap = [
                                         'preto' => '#18181b', 'preta' => '#18181b', 'black' => '#18181b', 'grafite' => '#374151', 'chumbo' => '#334155', 'meia-noite' => '#0f172a', 'onix' => '#111827', 'ônix' => '#111827',
                                         'branco' => '#f8fafc', 'branca' => '#f8fafc', 'white' => '#f8fafc', 'neve' => '#ffffff',
@@ -319,6 +322,8 @@ if ($eanCode !== '') {
                                                     : 'background: rgba(255,255,255,0.01); border: 1.5px dashed rgba(255,255,255,0.1); color: #64748b; padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: not-allowed; opacity: 0.4; display: inline-flex; align-items: center; gap: 6px; text-decoration: line-through; pointer-events: none;' ?>">
                                             <?php if ($swatchColor): ?>
                                                 <span style="width: 12px; height: 12px; border-radius: 50%; background: <?= $swatchColor ?>; display: inline-block; border: 1.5px solid rgba(255,255,255,0.5); box-shadow: 0 0 4px rgba(0,0,0,0.6); flex-shrink: 0;"></span>
+                                            <?php elseif ($isVoltageAxis): ?>
+                                                <span style="color: #38bdf8; font-size: 12px;">⚡</span>
                                             <?php endif; ?>
                                             <span><?= htmlspecialchars($optionValue) ?></span>
                                             <?php if (!$isInStock): ?>
@@ -526,6 +531,28 @@ if ($eanCode !== '') {
             ?>
         </div>
     </div>
+
+    <!-- Especificações Técnicas & Detalhes Adicionais (Renderizado em Markdown Seguro) -->
+    <?php
+    $additionalMarkdown = (string)($product->attributes['additional_markdown'] ?? ($product->attributes['specifications_markdown'] ?? ''));
+    if ($additionalMarkdown !== ''):
+        $mdRenderer = new \DomainSystem\Plugins\domain_drop\Services\MarkdownRendererService();
+        $renderedMarkdown = $mdRenderer->render($additionalMarkdown);
+    ?>
+        <div class="product-specifications-markdown-box" style="background: #171d22; border: 1.5px solid rgba(212, 175, 55, 0.35); border-radius: 12px; padding: 28px; margin-bottom: 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+            <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
+                <h2 style="font-size: 20px; font-weight: 700; color: #fff; margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <span>📋</span> <span>Especificações Técnicas &amp; Detalhes</span>
+                </h2>
+                <span style="background: rgba(212, 175, 55, 0.12); border: 1px solid rgba(212, 175, 55, 0.35); color: #F0D060; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 12px; text-transform: uppercase; letter-spacing: 0.5px;">
+                    Catálogo Oficial RachidD
+                </span>
+            </div>
+            <div class="ds-markdown-rendered-body" style="font-size: 14.5px; line-height: 1.8; color: #cbd5e1;">
+                <?= $renderedMarkdown ?>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <!-- Other Sellers & Similar Offers Section (Amazon / AliExpress / Shopee comparison style) -->
     <?php if (!empty($similarOffers) && is_array($similarOffers)): ?>

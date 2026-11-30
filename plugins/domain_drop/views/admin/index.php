@@ -1417,7 +1417,44 @@
                     </div>
                 </div>
 
-                <!-- 3. BLOCO DE FRETE -->
+                <!-- 3. BLOCO DE VOLTAGEM / TENSÃO ELÉTRICA (TAGS) -->
+                <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                        <span style="font-size: 13px; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 6px;">
+                            <span>⚡</span> <span>Voltagem & Tensão Elétrica (Para Eletrônicos & Eletroportáteis)</span>
+                        </span>
+                        <span id="configVoltagesCountBadge" style="font-size: 11px; color: #cbd5e1; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.3); padding: 1px 7px; border-radius: 10px; font-weight: 600;">0 voltagens</span>
+                    </div>
+                    <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 10px;">
+                        Para aparelhos elétricos ou eletrônicos, o cliente deverá selecionar a tensão compatível antes de comprar (110V/127V, 220V, Bivolt, etc.). Deixe vazio caso o produto não seja elétrico.
+                    </div>
+
+                    <!-- Tags Container -->
+                    <div id="configVoltagesContainer" style="display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; padding: 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; margin-bottom: 10px; align-items: center;">
+                        <span style="color: #64748b; font-size: 12px; font-style: italic;">Nenhuma voltagem cadastrada. O produto não exigirá seleção de tensão.</span>
+                    </div>
+
+                    <!-- Input + Adicionar -->
+                    <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                        <input type="text" id="configNewVoltageInput" placeholder="Digite uma voltagem e tecle Enter (ex: 110V/127V, 220V, Bivolt)..." onkeydown="if(event.key==='Enter'){event.preventDefault();addConfigVoltageTag();}" style="flex: 1; background: rgba(0,0,0,0.3); border: 1px solid rgba(56, 189, 248, 0.3); color: #fff; padding: 7px 12px; border-radius: 6px; font-size: 12.5px; outline: none;">
+                        <button type="button" onclick="addConfigVoltageTag()" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                            <i class="fas fa-plus"></i> Adicionar
+                        </button>
+                    </div>
+
+                    <!-- Presets Rápidos de Voltagens -->
+                    <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                        <span style="font-size: 10.5px; color: #94a3b8; font-weight: 600;">Atalhos rápidos:</span>
+                        <button type="button" onclick="addConfigVoltageTag('110V / 127V')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">⚡ 110V / 127V</button>
+                        <button type="button" onclick="addConfigVoltageTag('220V')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">⚡ 220V</button>
+                        <button type="button" onclick="addConfigVoltageTag('Bivolt (110V-220V)')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">⚡ Bivolt</button>
+                        <button type="button" onclick="addConfigVoltageTag('USB 5V')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">🔌 USB 5V</button>
+                        <button type="button" onclick="addConfigVoltageTag('Bateria Recarregável')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 11px; cursor: pointer;">🔋 Bateria</button>
+                        <button type="button" onclick="addVoltagesBatch(['110V / 127V', '220V'])" style="background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">+ Ambos (110V & 220V)</button>
+                    </div>
+                </div>
+
+                <!-- 4. BLOCO DE FRETE -->
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
                     <div style="font-size: 13px; font-weight: 700; color: #34d399; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
                         <span>🚚</span> <span>Política de Frete & Envio</span>
@@ -1438,7 +1475,24 @@
                     </div>
                 </div>
 
-                <!-- 4. BLOCO DE URL DO FORNECEDOR -->
+                <!-- 5. BLOCO DE ESPECIFICAÇÕES & MARKDOWN ADICIONAL -->
+                <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
+                        <label style="font-size: 13px; font-weight: 700; color: #c084fc; display: flex; align-items: center; gap: 6px; margin: 0;">
+                            <span>📋</span> <span>Descrição Adicional & Especificações Técnicas (Markdown)</span>
+                        </label>
+                        <div style="display: flex; gap: 6px;">
+                            <button type="button" onclick="insertMarkdownTemplate('tabela')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">+ Tabela Técnica</button>
+                            <button type="button" onclick="insertMarkdownTemplate('itens')" style="background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); color: #d8b4fe; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">+ Itens Inclusos</button>
+                        </div>
+                    </div>
+                    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 8px;">
+                        Adicione tabelas técnicas, medidas, especificações de voltagem/potência ou avisos adicionais. Será renderizado com visual de alta resolução na página do produto.
+                    </div>
+                    <textarea id="configAdditionalMarkdown" rows="5" placeholder="### Especificações Técnicas&#10;| Item | Descrição |&#10;|---|---|&#10;| Voltagem | 110V ou 220V |&#10;| Potência | 1200W |&#10;&#10;* Acompanha manual oficial em português&#10;* Garantia RachidD de 90 dias" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(192, 132, 252, 0.3); color: #fff; padding: 10px 12px; border-radius: 6px; font-family: monospace; font-size: 12px; line-height: 1.5; resize: vertical; box-sizing: border-box; outline: none;"></textarea>
+                </div>
+
+                <!-- 6. BLOCO DE URL DO FORNECEDOR -->
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 14px;">
                     <label style="display: block; font-size: 12px; font-weight: 700; color: #60a5fa; margin-bottom: 6px;">
                         🔗 Link Direto do Fornecedor / Anúncio Original (AliExpress):
@@ -1474,6 +1528,119 @@
     <script>
         const systemExchangeRate = <?= (float)$rate ?>;
         const baseAdminUrl = '<?= $baseUrl ?>/admin/dropship';
+
+        // =========================================================================
+        // MessageToast: Modern Notification Engine (Zero Native alerts)
+        // =========================================================================
+        class MessageToast {
+            constructor(options = {}) {
+                this.containerId = options.containerId || 'ds-toast-stack';
+                this.defaultDuration = options.duration || 4500;
+                this._ensureContainer();
+            }
+
+            _ensureContainer() {
+                let container = document.getElementById(this.containerId);
+                if (!container) {
+                    container = document.createElement('div');
+                    container.id = this.containerId;
+                    container.style.cssText = 'position: fixed; top: 22px; right: 22px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; max-width: 440px; width: calc(100vw - 44px); pointer-events: none;';
+                    document.body.appendChild(container);
+                }
+                this.container = container;
+            }
+
+            show(message, type = 'info', duration = null) {
+                this._ensureContainer();
+                const toast = document.createElement('div');
+                const dur = duration !== null ? duration : this.defaultDuration;
+
+                const themes = {
+                    success: {
+                        bg: 'linear-gradient(135deg, rgba(16, 185, 129, 0.96), rgba(5, 150, 105, 0.96))',
+                        border: 'rgba(52, 211, 153, 0.6)',
+                        icon: '✅',
+                        title: 'Sucesso',
+                        shadow: '0 10px 28px rgba(16, 185, 129, 0.45)'
+                    },
+                    error: {
+                        bg: 'linear-gradient(135deg, rgba(239, 68, 68, 0.96), rgba(185, 28, 28, 0.96))',
+                        border: 'rgba(248, 113, 113, 0.6)',
+                        icon: '❌',
+                        title: 'Erro',
+                        shadow: '0 10px 28px rgba(239, 68, 68, 0.45)'
+                    },
+                    warning: {
+                        bg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.96), rgba(217, 119, 6, 0.96))',
+                        border: 'rgba(251, 191, 36, 0.6)',
+                        icon: '⚠️',
+                        title: 'Atenção',
+                        shadow: '0 10px 28px rgba(245, 158, 11, 0.45)'
+                    },
+                    info: {
+                        bg: 'linear-gradient(135deg, rgba(14, 165, 233, 0.96), rgba(2, 132, 199, 0.96))',
+                        border: 'rgba(56, 189, 248, 0.6)',
+                        icon: 'ℹ️',
+                        title: 'Aviso',
+                        shadow: '0 10px 28px rgba(14, 165, 233, 0.45)'
+                    }
+                };
+
+                const config = themes[type] || themes.info;
+
+                toast.style.cssText = 'pointer-events: auto; background: ' + config.bg + '; border: 1.5px solid ' + config.border + '; color: #ffffff; border-radius: 10px; padding: 12px 16px; box-shadow: ' + config.shadow + '; backdrop-filter: blur(10px); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13.5px; line-height: 1.45; display: flex; align-items: flex-start; gap: 12px; transform: translateX(120%); opacity: 0; transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;';
+
+                toast.innerHTML = '<div style="font-size: 18px; line-height: 1; flex-shrink: 0; margin-top: 1px;">' + config.icon + '</div>' +
+                    '<div style="flex: 1; min-width: 0;">' +
+                        '<div style="font-weight: 700; font-size: 12px; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.95;">' + config.title + '</div>' +
+                        '<div style="font-weight: 500; word-break: break-word;">' + (message || '') + '</div>' +
+                    '</div>' +
+                    '<button type="button" style="background: transparent; border: none; color: rgba(255,255,255,0.7); font-size: 18px; cursor: pointer; padding: 0 4px; line-height: 1; margin-left: 4px;" onmouseover="this.style.color=\'#fff\'" onmouseout="this.style.color=\'rgba(255,255,255,0.7)\'">&times;</button>';
+
+                const closeBtn = toast.querySelector('button');
+                const dismiss = () => {
+                    toast.style.transform = 'translateX(120%)';
+                    toast.style.opacity = '0';
+                    setTimeout(() => {
+                        if (toast.parentNode) toast.parentNode.removeChild(toast);
+                    }, 300);
+                };
+
+                closeBtn.onclick = dismiss;
+                this.container.appendChild(toast);
+
+                requestAnimationFrame(() => {
+                    toast.style.transform = 'translateX(0)';
+                    toast.style.opacity = '1';
+                });
+
+                if (dur > 0) {
+                    setTimeout(dismiss, dur);
+                }
+
+                return toast;
+            }
+
+            success(message, duration) { return this.show(message, 'success', duration); }
+            error(message, duration) { return this.show(message, 'error', duration); }
+            warning(message, duration) { return this.show(message, 'warning', duration); }
+            info(message, duration) { return this.show(message, 'info', duration); }
+
+            static getInstance() {
+                if (!MessageToast._instance) {
+                    MessageToast._instance = new MessageToast();
+                }
+                return MessageToast._instance;
+            }
+
+            static show(message, type, duration) { return MessageToast.getInstance().show(message, type, duration); }
+            static success(message, duration) { return MessageToast.getInstance().success(message, duration); }
+            static error(message, duration) { return MessageToast.getInstance().error(message, duration); }
+            static warning(message, duration) { return MessageToast.getInstance().warning(message, duration); }
+            static info(message, duration) { return MessageToast.getInstance().info(message, duration); }
+        }
+        window.MessageToast = MessageToast;
+        window.showToastFeedback = function(message, type) { MessageToast.show(message, type); };
 
         function openPriceModal(id, title, costUsd, costBrl, saleBrl) {
             document.getElementById('modalProductId').value = id;
@@ -1595,9 +1762,9 @@
                     if (costUsdEl) costUsdEl.innerText = '$' + parseFloat(data.cost_price_usd).toFixed(2);
 
                     closePriceModal();
-                    alert(data.message);
+                    MessageToast.success(data.message || 'Preço atualizado com sucesso!');
                 } else {
-                    alert((data && data.message) ? data.message : 'Falha ao salvar preço.');
+                    MessageToast.error((data && data.message) ? data.message : 'Falha ao salvar preço.');
                 }
             })
             .catch(err => {
@@ -1666,33 +1833,55 @@
                 }
             }
 
+            $voltagesArr = [];
+            if (!empty($p->attributes['variation_axes']['Voltagem']) && is_array($p->attributes['variation_axes']['Voltagem'])) {
+                $voltagesArr = $p->attributes['variation_axes']['Voltagem'];
+            } elseif (!empty($p->attributes['variation_axes']['Voltage']) && is_array($p->attributes['variation_axes']['Voltage'])) {
+                $voltagesArr = $p->attributes['variation_axes']['Voltage'];
+            } elseif (!empty($p->attributes['variation_axes']['Tensão']) && is_array($p->attributes['variation_axes']['Tensão'])) {
+                $voltagesArr = $p->attributes['variation_axes']['Tensão'];
+            } elseif (!empty($p->attributes['voltagens_disponiveis']) && is_array($p->attributes['voltagens_disponiveis'])) {
+                $voltagesArr = $p->attributes['voltagens_disponiveis'];
+            } else {
+                foreach ($p->getVariants() as $v) {
+                    $vt = $v->options['Voltagem'] ?? ($v->options['voltagem'] ?? ($v->options['Voltage'] ?? ($v->options['Tensão'] ?? '')));
+                    if ($vt !== '' && !in_array($vt, $voltagesArr, true)) {
+                        $voltagesArr[] = $vt;
+                    }
+                }
+            }
+
+            $additionalMarkdown = (string)($p->attributes['additional_markdown'] ?? ($p->attributes['specifications_markdown'] ?? ''));
+
             $freteGratis = !isset($p->attributes['frete_gratis']) || (bool)$p->attributes['frete_gratis'];
             $freteTipo = (string)($p->attributes['frete_tipo'] ?? ($freteGratis ? 'gratis' : 'pago'));
             $freteValor = (float)($p->attributes['frete_valor'] ?? 0.0);
 
             $mediaMap[(string)(int)$p->id] = [
-                'id'               => (int)$p->id,
-                'title'            => (string)$p->title,
-                'aliexpressId'     => (string)$p->aliexpressId,
-                'isRealId'         => (bool)$isReal,
-                'isNational'       => (bool)$isBr,
-                'isChina'          => (bool)$isCn,
-                'origin'           => $isBr ? 'BR' : ($isCn ? 'CN' : 'GLOBAL'),
-                'category'         => (string)($p->category ?? 'Geral'),
-                'salePriceBrl'     => (float)($p->salePriceBrl ?? 0.0),
-                'saleFormatted'    => 'R$ ' . number_format((float)($p->salePriceBrl ?? 0.0), 2, ',', '.'),
-                'mainImageUrl'     => (string)($p->mainImageUrl ?: ($imgs[0] ?? '')),
-                'videoUrl'         => $vUrl,
-                'downloadVideoUrl' => $baseUrl . '/admin/dropship/download-video?id=' . (int)$p->id,
-                'images'           => $imgs,
-                'imagesCount'      => count($imgs),
-                'directAeUrl'      => $directAeUrl,
-                'aliexpressUrl'    => (string)($p->attributes['aliexpress_url'] ?? ''),
-                'sizes'            => array_values($sizesArr),
-                'colors'           => array_values($colorsArr),
-                'freteGratis'      => (bool)$freteGratis,
-                'freteTipo'        => (string)$freteTipo,
-                'freteValor'       => (float)$freteValor,
+                'id'                 => (int)$p->id,
+                'title'              => (string)$p->title,
+                'aliexpressId'       => (string)$p->aliexpressId,
+                'isRealId'           => (bool)$isReal,
+                'isNational'         => (bool)$isBr,
+                'isChina'            => (bool)$isCn,
+                'origin'             => $isBr ? 'BR' : ($isCn ? 'CN' : 'GLOBAL'),
+                'category'           => (string)($p->category ?? 'Geral'),
+                'salePriceBrl'       => (float)($p->salePriceBrl ?? 0.0),
+                'saleFormatted'      => 'R$ ' . number_format((float)($p->salePriceBrl ?? 0.0), 2, ',', '.'),
+                'mainImageUrl'       => (string)($p->mainImageUrl ?: ($imgs[0] ?? '')),
+                'videoUrl'           => $vUrl,
+                'downloadVideoUrl'   => $baseUrl . '/admin/dropship/download-video?id=' . (int)$p->id,
+                'images'             => $imgs,
+                'imagesCount'        => count($imgs),
+                'directAeUrl'        => $directAeUrl,
+                'aliexpressUrl'      => (string)($p->attributes['aliexpress_url'] ?? ''),
+                'sizes'              => array_values($sizesArr),
+                'colors'             => array_values($colorsArr),
+                'voltages'           => array_values($voltagesArr),
+                'additionalMarkdown' => $additionalMarkdown,
+                'freteGratis'        => (bool)$freteGratis,
+                'freteTipo'          => (string)$freteTipo,
+                'freteValor'         => (float)$freteValor,
             ];
         }
         ?>
@@ -1823,7 +2012,7 @@
             const videoUrl = (activeImagesState.videoUrl || (input ? input.value.trim() : '')).trim();
             if (!videoUrl) {
                 setImagesModalStatus('Nenhum vídeo MP4 disponível para download neste produto.', 'error');
-                alert('Nenhum vídeo MP4 disponível para download neste produto.');
+                MessageToast.warning('Nenhum vídeo MP4 disponível para download neste produto.');
                 return false;
             }
             const targetUrl = baseAdminUrl + '/download-video?id=' + (activeImagesState.id || 0) + '&url=' + encodeURIComponent(videoUrl);
@@ -2177,7 +2366,7 @@
         async function startBatchSync() {
             if (batchSyncRunning) return;
             if (!batchSyncQueue.length) {
-                alert('A fila de produtos ainda não foi carregada. Tente novamente em instantes.');
+                MessageToast.warning('A fila de produtos ainda não foi carregada. Tente novamente em instantes.');
                 return;
             }
 
@@ -2901,17 +3090,37 @@
         }
 
         // =========================================================================
-        // Configurações do Card (Tamanhos, Cores, Frete e Fornecedor AliExpress)
+        // Configurações do Card (Tamanhos, Cores, Voltagem, Frete e Fornecedor AliExpress)
         // =========================================================================
         let activeProductConfigId = null;
         let currentConfigSizes = [];
         let currentConfigColors = [];
+        let currentConfigVoltages = [];
 
         function escapeHtml(str) {
             if (!str) return '';
             var div = document.createElement('div');
             div.textContent = str;
             return div.innerHTML;
+        }
+
+        function insertMarkdownTemplate(type) {
+            const textarea = document.getElementById('configAdditionalMarkdown');
+            if (!textarea) return;
+
+            let snippet = '';
+            if (type === 'tabela') {
+                snippet = "\n\n### ⚙️ Especificações Técnicas\n| Característica | Detalhe |\n|---|---|\n| Tensão / Voltagem | 110V / 220V / Bivolt |\n| Potência Nominal | 1500W |\n| Material Principal | Aço Inox / ABS Reforçado |\n| Dimensões | 25cm x 15cm x 10cm |\n| Garantia Oficial | 90 Dias RachidD |\n";
+            } else if (type === 'itens') {
+                snippet = "\n\n### 📦 Conteúdo da Embalagem\n- 1x Aparelho Original Lacrado\n- 1x Cabo de Alimentação Oficial\n- 1x Manual de Instruções em Português\n- 1x Certificado de Garantia RachidD\n";
+            }
+
+            if (textarea.value.trim() === '') {
+                textarea.value = snippet.trim();
+            } else {
+                textarea.value = textarea.value.trim() + snippet;
+            }
+            textarea.focus();
         }
 
         function openProductConfigModal(id) {
@@ -2921,6 +3130,7 @@
             activeProductConfigId = id;
             currentConfigSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
             currentConfigColors = Array.isArray(prod.colors) ? [...prod.colors] : [];
+            currentConfigVoltages = Array.isArray(prod.voltages) ? [...prod.voltages] : [];
 
             const titleEl = document.getElementById('configModalProductTitle');
             if (titleEl) {
@@ -2938,6 +3148,11 @@
                 urlInput.value = prod.aliexpressUrl || prod.directAeUrl || '';
             }
 
+            const mdInput = document.getElementById('configAdditionalMarkdown');
+            if (mdInput) {
+                mdInput.value = prod.additionalMarkdown || '';
+            }
+
             const freteTipoSelect = document.getElementById('configFreteTipo');
             const freteValorInput = document.getElementById('configFreteValor');
             const fTipo = prod.freteTipo || (prod.freteGratis ? 'gratis' : 'pago');
@@ -2951,6 +3166,7 @@
 
             renderConfigSizeTags();
             renderConfigColorTags();
+            renderConfigVoltageTags();
 
             const st = document.getElementById('configModalStatus');
             if (st) {
@@ -3109,6 +3325,63 @@
             }
         }
 
+        // =========================================================================
+        // Voltagem & Tensão Elétrica (Tags)
+        // =========================================================================
+        function renderConfigVoltageTags() {
+            const container = document.getElementById('configVoltagesContainer');
+            const badge = document.getElementById('configVoltagesCountBadge');
+            if (!container) return;
+
+            if (badge) {
+                badge.textContent = currentConfigVoltages.length + (currentConfigVoltages.length === 1 ? ' voltagem' : ' voltagens');
+            }
+
+            if (currentConfigVoltages.length === 0) {
+                container.innerHTML = '<span style="color: #64748b; font-size: 12px; font-style: italic;">Nenhuma voltagem cadastrada. O produto não exigirá seleção de tensão.</span>';
+                return;
+            }
+
+            let html = '';
+            currentConfigVoltages.forEach((vlt, idx) => {
+                html += `<span style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px;">
+                    <span>⚡ ${escapeHtml(vlt)}</span>
+                    <button type="button" onclick="removeConfigVoltageTag(${idx})" style="background: none; border: none; color: #7dd3fc; font-size: 14px; cursor: pointer; padding: 0; line-height: 1;" title="Remover">&times;</button>
+                </span>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function addConfigVoltageTag(val) {
+            const input = document.getElementById('configNewVoltageInput');
+            let vltVal = val ? String(val).trim() : (input ? input.value.trim() : '');
+            if (!vltVal) return;
+
+            if (!currentConfigVoltages.includes(vltVal)) {
+                currentConfigVoltages.push(vltVal);
+                renderConfigVoltageTags();
+            }
+            if (input && !val) input.value = '';
+        }
+
+        function addVoltagesBatch(arr) {
+            if (!Array.isArray(arr)) return;
+            arr.forEach(v => {
+                let cleanV = String(v).trim();
+                if (cleanV && !currentConfigVoltages.includes(cleanV)) {
+                    currentConfigVoltages.push(cleanV);
+                }
+            });
+            renderConfigVoltageTags();
+        }
+
+        function removeConfigVoltageTag(idx) {
+            if (idx >= 0 && idx < currentConfigVoltages.length) {
+                currentConfigVoltages.splice(idx, 1);
+                renderConfigVoltageTags();
+            }
+        }
+
         async function saveProductConfig() {
             if (!activeProductConfigId) return;
 
@@ -3125,12 +3398,15 @@
             const fValor = parseFloat(document.getElementById('configFreteValor').value) || 0.0;
             const fGratis = (fTipo === 'gratis') ? '1' : '0';
             const aeUrl = document.getElementById('configAliexpressUrl').value.trim();
+            const mdText = document.getElementById('configAdditionalMarkdown') ? document.getElementById('configAdditionalMarkdown').value.trim() : '';
 
             const payload = new URLSearchParams();
             payload.append('csrf_token', dropshipCsrfToken);
             payload.append('_token', dropshipCsrfToken);
             payload.append('sizes', currentConfigSizes.join(', '));
             payload.append('colors', currentConfigColors.join(', '));
+            payload.append('voltages', currentConfigVoltages.join(', '));
+            payload.append('additional_markdown', mdText);
             payload.append('frete_tipo', fTipo);
             payload.append('frete_gratis', fGratis);
             payload.append('frete_valor', fValor);
@@ -3153,6 +3429,8 @@
                     if (prod) {
                         prod.sizes = data.sizes || currentConfigSizes;
                         prod.colors = data.colors || currentConfigColors;
+                        prod.voltages = data.voltages || currentConfigVoltages;
+                        prod.additionalMarkdown = (typeof data.additional_markdown !== 'undefined') ? data.additional_markdown : mdText;
                         prod.freteTipo = data.frete_tipo || fTipo;
                         prod.freteGratis = data.frete_gratis;
                         prod.freteValor = data.frete_valor;
@@ -3167,9 +3445,7 @@
                         statusEl.textContent = data.message || 'Configurações e variações salvas com sucesso!';
                     }
 
-                    if (typeof showToastFeedback === 'function') {
-                        showToastFeedback(data.message, 'success');
-                    }
+                    MessageToast.success(data.message || 'Ajustes de voltagem, variações e especificações salvos com sucesso!');
 
                     setTimeout(() => {
                         closeProductConfigModal();
@@ -3182,6 +3458,7 @@
                         statusEl.style.color = '#f87171';
                         statusEl.textContent = data.message || 'Erro ao salvar ajustes.';
                     }
+                    MessageToast.error(data.message || 'Erro ao salvar ajustes.');
                 }
             } catch (err) {
                 if (statusEl) {
@@ -3191,6 +3468,7 @@
                     statusEl.style.color = '#f87171';
                     statusEl.textContent = 'Erro de rede ou servidor ao salvar ajustes: ' + err.message;
                 }
+                MessageToast.error('Erro de rede ao salvar ajustes: ' + err.message);
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -3206,8 +3484,19 @@
         window.removeConfigSizeTag = removeConfigSizeTag;
         window.addConfigColorTag = addConfigColorTag;
         window.removeConfigColorTag = removeConfigColorTag;
+        window.addConfigVoltageTag = addConfigVoltageTag;
+        window.addVoltagesBatch = addVoltagesBatch;
+        window.removeConfigVoltageTag = removeConfigVoltageTag;
+        window.insertMarkdownTemplate = insertMarkdownTemplate;
         window.toggleShippingTypeInput = toggleShippingTypeInput;
         window.saveProductConfig = saveProductConfig;
+
+        window.openDeleteProductModal = openDeleteProductModal;
+        window.closeDeleteProductModal = closeDeleteProductModal;
+        window.executeProductDelete = executeProductDelete;
+        window.showToastFeedback = showToastFeedback;
+        window.downloadCurrentModalVideo = downloadCurrentModalVideo;
+        window.downloadCardVideo = downloadCardVideo;
 
         window.openDeleteProductModal = openDeleteProductModal;
         window.closeDeleteProductModal = closeDeleteProductModal;
@@ -3600,7 +3889,7 @@
             document.execCommand('copy');
             showCopyFeedback();
         } catch (e) {
-            alert('Não foi possível copiar automaticamente. Selecione e copie o texto manualmente.');
+            MessageToast.info('Não foi possível copiar automaticamente. Selecione e copie o texto manualmente.');
         }
         document.body.removeChild(ta);
     }
@@ -3615,7 +3904,7 @@
 
     async function purgeAllInvalidAuditProducts() {
         if (!auditDeadProductIds.length) {
-            alert('Nenhum produto inválido identificado para exclusão.');
+            MessageToast.warning('Nenhum produto inválido identificado para exclusão.');
             return;
         }
 
@@ -3650,13 +3939,13 @@
                     delete dropshipProductsMedia[String(id)];
                 });
 
-                alert(`Sucesso: ${data.deleted_count || auditDeadProductIds.length} produtos inválidos foram expurgados com sucesso!`);
+                MessageToast.success(`Sucesso: ${data.deleted_count || auditDeadProductIds.length} produtos inválidos foram expurgados com sucesso!`);
                 openCatalogAuditModal(); // re-renderiza o modal atualizado
             } else {
-                alert('Erro ao excluir produtos: ' + ((data && data.message) ? data.message : 'Erro na requisição'));
+                MessageToast.error('Erro ao excluir produtos: ' + ((data && data.message) ? data.message : 'Erro na requisição'));
             }
         } catch (err) {
-            alert('Erro de rede ao excluir: ' + err.message);
+            MessageToast.error('Erro de rede ao excluir: ' + err.message);
         } finally {
             if (btn) {
                 btn.disabled = false;

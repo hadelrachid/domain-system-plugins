@@ -1549,7 +1549,26 @@ class DropshipAdminController
             }
         }
 
-        // 3. Processamento de Política de Frete
+        // 3. Processamento e higienização de Voltagens / Tensão Elétrica
+        $rawVoltages = $request->input('voltages');
+        $voltagesList = [];
+        if (is_array($rawVoltages)) {
+            $voltagesList = $rawVoltages;
+        } elseif (is_string($rawVoltages)) {
+            $voltagesList = explode(',', $rawVoltages);
+        }
+        $cleanVoltages = [];
+        foreach ($voltagesList as $v) {
+            $v = trim((string)$v);
+            if ($v !== '' && !in_array($v, $cleanVoltages, true)) {
+                $cleanVoltages[] = $v;
+            }
+        }
+
+        // 4. Descrição Adicional / Especificações Técnicas em Markdown
+        $additionalMarkdown = trim((string)$request->input('additional_markdown', ''));
+
+        // 5. Processamento de Política de Frete
         $rawFreteGratis = $request->input('frete_gratis');
         $freteGratis = ($rawFreteGratis === true || $rawFreteGratis === 1 || $rawFreteGratis === '1' || $rawFreteGratis === 'true');
         $freteTipo = trim((string)$request->input('frete_tipo', 'gratis'));
@@ -1564,7 +1583,7 @@ class DropshipAdminController
             return new JsonResponse(['success' => false, 'message' => 'Informe um valor maior que R$ 0,00 para frete pago/expresso.'], 422);
         }
 
-        // 4. Link oficial do Fornecedor / AliExpress
+        // 6. Link oficial do Fornecedor / AliExpress
         $aliexpressUrl = trim((string)$request->input('aliexpress_url', ''));
         if ($aliexpressUrl !== '') {
             $parsedAe = parse_url($aliexpressUrl);
@@ -1574,7 +1593,7 @@ class DropshipAdminController
             }
         }
 
-        // 5. Atualização de atributos estruturados
+        // 7. Atualização de atributos estruturados
         $attributes = $product->attributes;
 
         if (!empty($cleanSizes)) {
@@ -1609,6 +1628,32 @@ class DropshipAdminController
             }
         }
 
+        if (!empty($cleanVoltages)) {
+            $attributes['voltagens_disponiveis'] = $cleanVoltages;
+            if (!isset($attributes['variation_axes']) || !is_array($attributes['variation_axes'])) {
+                $attributes['variation_axes'] = [];
+            }
+            $attributes['variation_axes']['Voltagem'] = $cleanVoltages;
+        } else {
+            unset($attributes['voltagens_disponiveis']);
+            if (isset($attributes['variation_axes']['Voltagem'])) {
+                unset($attributes['variation_axes']['Voltagem']);
+            }
+            if (isset($attributes['variation_axes']['Voltage'])) {
+                unset($attributes['variation_axes']['Voltage']);
+            }
+            if (isset($attributes['variation_axes']['Tensão'])) {
+                unset($attributes['variation_axes']['Tensão']);
+            }
+        }
+
+        if ($additionalMarkdown !== '') {
+            $attributes['additional_markdown'] = $additionalMarkdown;
+        } else {
+            unset($attributes['additional_markdown']);
+            unset($attributes['specifications_markdown']);
+        }
+
         if (empty($attributes['variation_axes'])) {
             unset($attributes['variation_axes']);
         }
@@ -1621,7 +1666,8 @@ class DropshipAdminController
             $attributes['aliexpress_url'] = $aliexpressUrl;
         }
 
-        // 6. Reconstituição da Matriz SKU (Product Variants Matrix)
+        // 8. Reconstituição da Matriz SKU (Product Variants Matrix)
+        $voltageMatrix = !empty($cleanVoltages) ? $cleanVoltages : [null];
         $colorMatrix = !empty($cleanColors) ? $cleanColors : [null];
         $sizeMatrix = !empty($cleanSizes) ? $cleanSizes : [null];
 
@@ -1630,57 +1676,63 @@ class DropshipAdminController
         $usedSkuIds = [];
         foreach ($existingVariants as $ev) {
             $usedSkuIds[] = $ev->skuId;
+            $v = $ev->options['Voltagem'] ?? ($ev->options['voltagem'] ?? ($ev->options['Voltage'] ?? ($ev->options['Tensão'] ?? '')));
             $c = $ev->options['Cor'] ?? ($ev->options['cor'] ?? ($ev->options['Color'] ?? ''));
             $s = $ev->options['Tamanho'] ?? ($ev->options['tamanho'] ?? ($ev->options['Size'] ?? ''));
-            $key = mb_strtolower(trim((string)$c)) . '|' . mb_strtolower(trim((string)$s));
+            $key = mb_strtolower(trim((string)$v)) . '|' . mb_strtolower(trim((string)$c)) . '|' . mb_strtolower(trim((string)$s));
             $existingMap[$key] = $ev;
         }
 
         $newVariants = [];
         $counter = 1;
-        foreach ($colorMatrix as $cVal) {
-            foreach ($sizeMatrix as $sVal) {
-                $options = [];
-                if ($cVal !== null && $cVal !== '') {
-                    $options['Cor'] = $cVal;
-                }
-                if ($sVal !== null && $sVal !== '') {
-                    $options['Tamanho'] = $sVal;
-                }
-                if (empty($options)) {
-                    continue;
-                }
+        foreach ($voltageMatrix as $vVal) {
+            foreach ($colorMatrix as $cVal) {
+                foreach ($sizeMatrix as $sVal) {
+                    $options = [];
+                    if ($vVal !== null && $vVal !== '') {
+                        $options['Voltagem'] = $vVal;
+                    }
+                    if ($cVal !== null && $cVal !== '') {
+                        $options['Cor'] = $cVal;
+                    }
+                    if ($sVal !== null && $sVal !== '') {
+                        $options['Tamanho'] = $sVal;
+                    }
+                    if (empty($options)) {
+                        continue;
+                    }
 
-                $lookupKey = mb_strtolower(trim((string)$cVal)) . '|' . mb_strtolower(trim((string)$sVal));
-                $match = $existingMap[$lookupKey] ?? null;
+                    $lookupKey = mb_strtolower(trim((string)$vVal)) . '|' . mb_strtolower(trim((string)$cVal)) . '|' . mb_strtolower(trim((string)$sVal));
+                    $match = $existingMap[$lookupKey] ?? null;
 
-                if ($match) {
-                    $skuId = $match->skuId;
-                } else {
-                    do {
-                        $candidate = 'sku_' . $product->aliexpressId . '_' . $counter++;
-                    } while (in_array($candidate, $usedSkuIds, true));
-                    $skuId = $candidate;
+                    if ($match) {
+                        $skuId = $match->skuId;
+                    } else {
+                        do {
+                            $candidate = 'sku_' . $product->aliexpressId . '_' . $counter++;
+                        } while (in_array($candidate, $usedSkuIds, true));
+                        $skuId = $candidate;
+                    }
+                    $usedSkuIds[] = $skuId;
+                    $skuAttr = $match ? $match->skuAttr : '';
+                    $priceBrl = $match ? $match->priceBrl : $product->salePriceBrl;
+                    $costUsd = $match ? $match->costPriceUsd : $product->costPriceUsd;
+                    $imgUrl = $match ? $match->imageUrl : $product->mainImageUrl;
+                    $stock = $match ? $match->stock : 100;
+                    $ean = $match ? $match->eanCode : '';
+
+                    $newVariants[] = [
+                        'sku_id'         => $skuId,
+                        'sku_attr'       => $skuAttr,
+                        'options'        => $options,
+                        'price_brl'      => $priceBrl,
+                        'cost_price_usd' => $costUsd,
+                        'image_url'      => $imgUrl,
+                        'stock'          => $stock,
+                        'ean_code'       => $ean,
+                    ];
+                    $counter++;
                 }
-                $usedSkuIds[] = $skuId;
-                $skuAttr = $match ? $match->skuAttr : '';
-                $priceBrl = $match ? $match->priceBrl : $product->salePriceBrl;
-                $costUsd = $match ? $match->costPriceUsd : $product->costPriceUsd;
-                $imgUrl = $match ? $match->imageUrl : $product->mainImageUrl;
-                $stock = $match ? $match->stock : 100;
-                $ean = $match ? $match->eanCode : '';
-
-                $newVariants[] = [
-                    'sku_id'         => $skuId,
-                    'sku_attr'       => $skuAttr,
-                    'options'        => $options,
-                    'price_brl'      => $priceBrl,
-                    'cost_price_usd' => $costUsd,
-                    'image_url'      => $imgUrl,
-                    'stock'          => $stock,
-                    'ean_code'       => $ean,
-                ];
-                $counter++;
             }
         }
 
@@ -1710,23 +1762,26 @@ class DropshipAdminController
         $this->catalogRepo->save($updatedProduct);
 
         $msg = "⚙️ Configurações e variações de '{$product->title}' atualizadas com sucesso! " .
+               (count($cleanVoltages) > 0 ? "Voltagem: " . implode(', ', $cleanVoltages) . ". " : "") .
                (count($cleanSizes) > 0 ? "Tamanhos: " . implode(', ', $cleanSizes) . ". " : "") .
                (count($cleanColors) > 0 ? "Cores: " . implode(', ', $cleanColors) . ". " : "") .
                "Frete: " . ($freteGratis ? 'Grátis' : 'R$ ' . number_format($freteValor, 2, ',', '.')) . ".";
 
         if ($this->isAjaxOrJson($request)) {
             return new JsonResponse([
-                'success'         => true,
-                'message'         => $msg,
-                'product_id'      => $productId,
-                'sizes'           => $cleanSizes,
-                'colors'          => $cleanColors,
-                'variants_count'  => count($newVariants),
-                'frete_gratis'    => $freteGratis,
-                'frete_tipo'      => $freteTipo,
-                'frete_valor'     => $freteValor,
-                'frete_formatted' => $freteGratis ? 'Frete Grátis' : 'R$ ' . number_format($freteValor, 2, ',', '.'),
-                'aliexpress_url'  => $attributes['aliexpress_url'] ?? '',
+                'success'             => true,
+                'message'             => $msg,
+                'product_id'          => $productId,
+                'sizes'               => $cleanSizes,
+                'colors'              => $cleanColors,
+                'voltages'            => $cleanVoltages,
+                'additional_markdown' => $additionalMarkdown,
+                'variants_count'      => count($newVariants),
+                'frete_gratis'        => $freteGratis,
+                'frete_tipo'          => $freteTipo,
+                'frete_valor'         => $freteValor,
+                'frete_formatted'     => $freteGratis ? 'Frete Grátis' : 'R$ ' . number_format($freteValor, 2, ',', '.'),
+                'aliexpress_url'      => $attributes['aliexpress_url'] ?? '',
             ]);
         }
 
