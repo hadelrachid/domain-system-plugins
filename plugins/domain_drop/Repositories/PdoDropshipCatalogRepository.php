@@ -66,18 +66,26 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
     {
         return $this->executeWithRetry(function (PDO $pdo) use ($product) {
             $now = date('Y-m-d H:i:s');
-            $imagesJson = json_encode($product->images, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $attrJson = json_encode($product->attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
             $targetId = $product->id;
+            $existing = null;
+            $isAutomatedSyncUpsert = false;
+
             if ($targetId === null && !empty($product->aliexpressId)) {
                 $existing = $this->findByAliExpressId($product->aliexpressId);
                 if ($existing !== null && $existing->id !== null) {
                     $targetId = $existing->id;
+                    $isAutomatedSyncUpsert = true;
                 }
             }
 
             if ($targetId !== null) {
+                $effectiveProduct = ($isAutomatedSyncUpsert && $existing !== null)
+                    ? $this->preserveManualOverrides($existing, $product)
+                    : $product;
+
+                $imagesJson = json_encode($effectiveProduct->images, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                $attrJson = json_encode($effectiveProduct->attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
                 $stmt = $pdo->prepare("
                     UPDATE domain_drop_catalog
                     SET title = ?, slug = ?, cost_price_usd = ?, sale_price_brl = ?,
@@ -87,24 +95,27 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
                 ");
 
                 $stmt->execute([
-                    $product->title,
-                    $product->slug,
-                    $product->costPriceUsd,
-                    $product->salePriceBrl,
-                    $product->mainImageUrl,
+                    $effectiveProduct->title,
+                    $effectiveProduct->slug,
+                    $effectiveProduct->costPriceUsd,
+                    $effectiveProduct->salePriceBrl,
+                    $effectiveProduct->mainImageUrl,
                     $imagesJson,
-                    $product->category,
-                    $product->description,
-                    $product->rating,
-                    $product->ordersCount,
+                    $effectiveProduct->category,
+                    $effectiveProduct->description,
+                    $effectiveProduct->rating,
+                    $effectiveProduct->ordersCount,
                     $attrJson,
-                    $product->status,
+                    $effectiveProduct->status,
                     $now,
                     $targetId,
                 ]);
 
                 return $targetId;
             }
+
+            $imagesJson = json_encode($product->images, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $attrJson = json_encode($product->attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
             $stmt = $pdo->prepare("
                 INSERT INTO domain_drop_catalog
@@ -132,6 +143,129 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
             return (int)$pdo->lastInsertId();
         });
+    }
+
+    /**
+     * Preserva campos editados manualmente pelo administrador quando a mineração/sincronização
+     * automática faz upsert por aliexpress_id, permitindo que campos não editados continuem atualizando.
+     */
+    private function preserveManualOverrides(DropshipProductDto $existing, DropshipProductDto $incoming): DropshipProductDto
+    {
+        $overrides = $existing->attributes['manual_overrides'] ?? [];
+        if (!is_array($overrides) || empty($overrides)) {
+            return $incoming;
+        }
+
+        $title = !empty($overrides['title']) ? $existing->title : $incoming->title;
+        $slug = !empty($overrides['title']) ? $existing->slug : $incoming->slug;
+        $salePriceBrl = !empty($overrides['sale_price_brl']) ? $existing->salePriceBrl : $incoming->salePriceBrl;
+        $costPriceUsd = !empty($overrides['cost_price_usd']) ? $existing->costPriceUsd : $incoming->costPriceUsd;
+        $category = !empty($overrides['category']) ? $existing->category : $incoming->category;
+        $description = !empty($overrides['description']) ? $existing->description : $incoming->description;
+        $mainImageUrl = !empty($overrides['images']) ? $existing->mainImageUrl : $incoming->mainImageUrl;
+        $images = !empty($overrides['images']) ? $existing->images : $incoming->images;
+
+        $mergedAttributes = $incoming->attributes;
+
+        if (!empty($overrides['warehouse_origin'])) {
+            $originKeys = [
+                'ship_from',
+                'origem_brasil',
+                'entreposto_brasil',
+                'despacho_nacional',
+                'origem_china',
+                'entreposto_china',
+                'despacho_origem',
+                'remessa_conforme',
+                'origem_desconhecida',
+            ];
+            foreach ($originKeys as $key) {
+                if (array_key_exists($key, $existing->attributes)) {
+                    $mergedAttributes[$key] = $existing->attributes[$key];
+                } else {
+                    unset($mergedAttributes[$key]);
+                }
+            }
+        }
+
+        if (!empty($overrides['config'])) {
+            $configKeys = [
+                'seo_subtitle',
+                'purchase_notice',
+                'additional_description_md',
+                'custom_tabs',
+                'voltagens',
+                'tamanhos',
+                'cores',
+                'frete_gratis',
+                'frete_valor',
+                'related_product_ids',
+                'variants',
+            ];
+            foreach ($configKeys as $key) {
+                if (array_key_exists($key, $existing->attributes)) {
+                    $mergedAttributes[$key] = $existing->attributes[$key];
+                }
+            }
+        }
+
+        if (!empty($overrides['images'])) {
+            foreach (['video_url', 'product_video_url'] as $mediaKey) {
+                if (array_key_exists($mediaKey, $existing->attributes)) {
+                    $mergedAttributes[$mediaKey] = $existing->attributes[$mediaKey];
+                }
+            }
+        }
+
+        $mergedAttributes['manual_overrides'] = $overrides;
+
+        return new DropshipProductDto(
+            aliexpressId: $incoming->aliexpressId,
+            title: $title,
+            slug: $slug,
+            costPriceUsd: $costPriceUsd,
+            salePriceBrl: $salePriceBrl,
+            mainImageUrl: $mainImageUrl,
+            images: $images,
+            category: $category,
+            description: $description,
+            rating: $incoming->rating,
+            ordersCount: $incoming->ordersCount,
+            attributes: $mergedAttributes,
+            status: $existing->status ?: $incoming->status,
+            id: $existing->id
+        );
+    }
+
+    /**
+     * Registra quais campos foram editados manualmente pelo administrador dentro de attributes.manual_overrides.
+     *
+     * @param array<int, string> $fields
+     */
+    private function markManualOverrides(int $id, array $fields, string $timestamp): void
+    {
+        $stmt = $this->pdo->prepare("SELECT attributes FROM domain_drop_catalog WHERE id = ? LIMIT 1");
+        $stmt->execute([$id]);
+        $rawAttrs = $stmt->fetchColumn();
+        if ($rawAttrs === false) {
+            return;
+        }
+
+        $attributes = json_decode((string)$rawAttrs, true);
+        if (!is_array($attributes)) {
+            $attributes = [];
+        }
+
+        if (!isset($attributes['manual_overrides']) || !is_array($attributes['manual_overrides'])) {
+            $attributes['manual_overrides'] = [];
+        }
+
+        foreach ($fields as $field) {
+            $attributes['manual_overrides'][$field] = $timestamp;
+        }
+
+        $upd = $this->pdo->prepare("UPDATE domain_drop_catalog SET attributes = ?, updated_at = ? WHERE id = ?");
+        $upd->execute([json_encode($attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $timestamp, $id]);
     }
 
     public function findById(int $id): ?DropshipProductDto
@@ -402,7 +536,11 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
                 SET sale_price_brl = ?, cost_price_usd = ?, updated_at = ?
                 WHERE id = ?
             ");
-            return $stmt->execute([$salePriceBrl, $costPriceUsd, $now, $id]);
+            $ok = $stmt->execute([$salePriceBrl, $costPriceUsd, $now, $id]);
+            if ($ok) {
+                $this->markManualOverrides($id, ['sale_price_brl', 'cost_price_usd'], $now);
+            }
+            return $ok;
         }
 
         $stmt = $this->pdo->prepare("
@@ -410,7 +548,11 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             SET sale_price_brl = ?, updated_at = ?
             WHERE id = ?
         ");
-        return $stmt->execute([$salePriceBrl, $now, $id]);
+        $ok = $stmt->execute([$salePriceBrl, $now, $id]);
+        if ($ok) {
+            $this->markManualOverrides($id, ['sale_price_brl'], $now);
+        }
+        return $ok;
     }
 
     public function updateCategory(int $id, string $category): bool
@@ -420,13 +562,18 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             return false;
         }
 
+        $now = date('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare("
             UPDATE domain_drop_catalog 
             SET category = ?, updated_at = ? 
             WHERE id = ?
         ");
 
-        return $stmt->execute([$category, date('Y-m-d H:i:s'), $id]);
+        $ok = $stmt->execute([$category, $now, $id]);
+        if ($ok) {
+            $this->markManualOverrides($id, ['category'], $now);
+        }
+        return $ok;
     }
 
     public function updateOrigin(int $id, string $origin): bool
@@ -444,6 +591,7 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
         }
 
         $origin = strtoupper(trim($origin));
+        $now = date('Y-m-d H:i:s');
 
         if ($origin === 'BR') {
             $attributes['ship_from'] = 'BR';
@@ -461,9 +609,14 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
         } else {
             $attributes['ship_from'] = 'UNKNOWN';
             $attributes['origem_desconhecida'] = true;
-            $attributes['despacho_origem'] = 'Origem Internacional Certificada';
+            $attributes['despacho_origem'] = 'Origem não confirmada';
             unset($attributes['origem_brasil'], $attributes['entreposto_brasil'], $attributes['despacho_nacional'], $attributes['origem_china'], $attributes['entreposto_china']);
         }
+
+        if (!isset($attributes['manual_overrides']) || !is_array($attributes['manual_overrides'])) {
+            $attributes['manual_overrides'] = [];
+        }
+        $attributes['manual_overrides']['warehouse_origin'] = $now;
 
         $stmt = $this->pdo->prepare("
             UPDATE domain_drop_catalog 
@@ -471,7 +624,7 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             WHERE id = ?
         ");
 
-        return $stmt->execute([json_encode($attributes, JSON_UNESCAPED_UNICODE), date('Y-m-d H:i:s'), $id]);
+        return $stmt->execute([json_encode($attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $now, $id]);
     }
 
     public function updateStatus(int $id, string $status): bool

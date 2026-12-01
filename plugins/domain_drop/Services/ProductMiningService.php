@@ -49,6 +49,25 @@ class ProductMiningService implements ProductMiningServiceInterface
     private MiningValidationHub $validationHub;
     private WarehouseOriginResolverInterface $originResolver;
     private ProductAssemblyLineInterface $assemblyLine;
+    /** @var array<string, mixed> */
+    private array $lastBatchDiagnostics = [
+        'approved_count'    => 0,
+        'rejected_count'    => 0,
+        'quarantined_count' => 0,
+        'rejected'          => [],
+        'telemetry'         => [],
+        'processing_errors' => [],
+    ];
+
+    /**
+     * Retorna o diagnóstico rastreável do último lote de mineração (aprovados, rejeitados por estação, telemetria e erros).
+     *
+     * @return array<string, mixed>
+     */
+    public function getLastBatchDiagnostics(): array
+    {
+        return $this->lastBatchDiagnostics;
+    }
 
     public function __construct(
         private readonly AliExpressApiClientInterface $apiClient,
@@ -153,11 +172,10 @@ class ProductMiningService implements ProductMiningServiceInterface
                         'ship_to_country'   => 'BR',
                     ];
 
-                    if ($warehouseOrigin === 'CN') {
-                        $searchPayload['ship_from_country'] = 'CN';
-                    } else {
-                        // Padrão do motor de curadoria oficial é priorizar entrepostos no Brasil
-                        $searchPayload['ship_from_country'] = 'BR';
+                    // O filtro de origem é apenas uma PREFERÊNCIA enviada à API; não é prova de
+                    // origem física. No modo ALL nenhum filtro é enviado (resultado misto, sem viés).
+                    if ($warehouseOrigin === 'CN' || $warehouseOrigin === 'BR') {
+                        $searchPayload['ship_from_country'] = $warehouseOrigin;
                     }
 
                     $batch = $this->apiClient->searchProducts($searchPayload);
@@ -204,16 +222,12 @@ class ProductMiningService implements ProductMiningServiceInterface
             $rawProducts = self::scoreAndSortByReputation($rawProducts, $sort, 4.0, 10, $candidateTarget, $warehouseOrigin);
         }
 
-        // Tag de entreposto para inspeção do WarehouseOriginGuard
+        // Registra apenas o filtro SOLICITADO, para o WarehouseOriginGuard comparar com a origem
+        // detectada. NUNCA gravar ship_from/origem_brasil aqui: o filtro pedido não é evidência,
+        // e o WarehouseOriginResolver trataria essas tags como prova (circularidade).
         foreach ($rawProducts as &$rawItemRef) {
             if (is_array($rawItemRef)) {
                 $rawItemRef['target_warehouse_origin'] = $warehouseOrigin;
-                if ($warehouseOrigin === 'BR' || (!empty($searchPayload['ship_from_country']) && $searchPayload['ship_from_country'] === 'BR')) {
-                    $rawItemRef['ship_from'] = 'BR';
-                    $rawItemRef['ship_from_country'] = 'BR';
-                    $rawItemRef['origem_brasil'] = true;
-                    $rawItemRef['entreposto_brasil'] = true;
-                }
             }
         }
         unset($rawItemRef);
@@ -252,6 +266,8 @@ class ProductMiningService implements ProductMiningServiceInterface
 
         $batchResult = $this->assemblyLine->runBatch($rawProducts, $assemblyOptions);
         $approvedItems = $batchResult['approved'];
+        $rejectedItems = $batchResult['rejected'] ?? [];
+        $telemetry = $batchResult['telemetry'] ?? [];
 
         // Se produtos rejeitados pelas estações deixarem a cota abaixo do limite e NÃO veio de busca direta pela API, complementa com fallback passando também pela esteira
         if (!$hadApiProducts && count($approvedItems) < $limit) {
@@ -259,6 +275,7 @@ class ProductMiningService implements ProductMiningServiceInterface
             $curatedFallback = $this->getCuratedTrendingFallback($commercialCat, $needed + 5, $sort, $warehouseOrigin);
             $validatedCurated = $this->validationHub->ingestAndValidateBatch($curatedFallback);
             $fallbackBatch = $this->assemblyLine->runBatch($validatedCurated['valid_items'], $assemblyOptions);
+            $rejectedItems = array_merge($rejectedItems, $fallbackBatch['rejected'] ?? []);
             foreach ($fallbackBatch['approved'] as $fbApproved) {
                 $approvedItems[] = $fbApproved;
                 if (count($approvedItems) >= $limit) {
@@ -268,11 +285,12 @@ class ProductMiningService implements ProductMiningServiceInterface
         }
 
         $approvedItems = array_slice($approvedItems, 0, max(1, $limit));
+        $processingErrors = [];
 
         $mined = [];
         foreach ($approvedItems as $assembledItem) {
+            $itemId = (string)($assembledItem['id'] ?? ($assembledItem['productId'] ?? ($assembledItem['aliexpressId'] ?? uniqid('ae_'))));
             try {
-                $itemId = (string)($assembledItem['id'] ?? ($assembledItem['productId'] ?? ($assembledItem['aliexpressId'] ?? uniqid('ae_'))));
                 $dto = $this->processWithTransientBuffer(
                     $itemId,
                     $assembledItem,
@@ -287,9 +305,22 @@ class ProductMiningService implements ProductMiningServiceInterface
                 );
                 $mined[] = $dto;
             } catch (Throwable $e) {
-                // Isolamento de falha individual de produto malformado
+                // Isolamento de falha individual com registro rastreável (nunca descarta silenciosamente)
+                $processingErrors[] = [
+                    'item_id' => $itemId,
+                    'error'   => $e->getMessage(),
+                ];
             }
         }
+
+        $this->lastBatchDiagnostics = [
+            'approved_count'    => count($mined),
+            'rejected_count'    => count($rejectedItems),
+            'quarantined_count' => (int)($validatedBatch['total_quarantined'] ?? 0),
+            'rejected'          => $rejectedItems,
+            'telemetry'         => $telemetry,
+            'processing_errors' => $processingErrors,
+        ];
 
         return $mined;
     }
@@ -1249,12 +1280,8 @@ class ProductMiningService implements ProductMiningServiceInterface
             if ($sCountry !== '') {
                 $props['store_country'] = $sCountry;
                 $props['store_location'] = $sCountry;
-                if (stripos($sCountry, 'Brasil') !== false || stripos($sCountry, 'Brazil') !== false || strtoupper($sCountry) === 'BR') {
-                    $props['ship_from'] = 'BR';
-                    $props['origem_brasil'] = true;
-                    $props['entreposto_brasil'] = true;
-                    $props['despacho_nacional'] = 'Estoque no Brasil (Entreposto Nacional)';
-                }
+                // País cadastral da loja é dado do VENDEDOR, não do estoque: uma loja brasileira
+                // pode despachar da China e vice-versa. A origem física vem só do resolver acima.
             }
             if ($sOpen !== '') {
                 $props['store_open_date'] = $sOpen;
@@ -1262,7 +1289,7 @@ class ProductMiningService implements ProductMiningServiceInterface
             $props['store_info'] = [
                 'name'      => $sName ?: ($props['store_name'] ?? 'Loja Parceira'),
                 'id'        => $sId ?: ($props['store_id'] ?? ''),
-                'location'  => $sCountry ?: ($props['ship_from'] === 'BR' ? 'Brasil' : 'China'),
+                'location'  => $sCountry !== '' ? $sCountry : 'Não informado',
                 'open_date' => $sOpen,
             ];
         }

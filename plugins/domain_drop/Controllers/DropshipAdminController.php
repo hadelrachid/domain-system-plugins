@@ -973,6 +973,15 @@ class DropshipAdminController
             unset($attributes['variants']);
         }
 
+        if (!isset($attributes['manual_overrides']) || !is_array($attributes['manual_overrides'])) {
+            $attributes['manual_overrides'] = [];
+        }
+        $overrideNow = date('Y-m-d H:i:s');
+        $attributes['manual_overrides']['config'] = $overrideNow;
+        if ($finalTitle !== $product->title) {
+            $attributes['manual_overrides']['title'] = $overrideNow;
+        }
+
         $updatedProduct = new DropshipProductDto(
             aliexpressId: $product->aliexpressId,
             title: $finalTitle,

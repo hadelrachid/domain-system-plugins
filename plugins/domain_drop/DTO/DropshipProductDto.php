@@ -41,28 +41,59 @@ final class DropshipProductDto
         $cleanAe = preg_replace('/\W+/', '', $this->aliexpressId) ?: '';
         $codeSeed = $cleanAe !== '' ? substr($cleanAe, -6) : str_pad((string)($this->id ?? 0), 6, '0', STR_PAD_LEFT);
         $shortSeed = substr($codeSeed, -4);
-        $isNational = !empty($this->attributes['origem_brasil'])
-            || (($this->attributes['ship_from'] ?? '') === 'BR');
 
-        $sellerId = trim((string)($this->attributes['seller_id'] ?? ($this->attributes['shop_id'] ?? '')));
-        if ($sellerId === '') {
-            $sellerId = 'VND-' . strtoupper($codeSeed);
+        // Preserva estritamente o modelo tri-state: BR | CN | UNKNOWN
+        $rawOrigin = strtoupper(trim((string)($this->attributes['ship_from'] ?? '')));
+        if ($rawOrigin === '' || !in_array($rawOrigin, ['BR', 'CN', 'UNKNOWN'], true)) {
+            if (!empty($this->attributes['origem_brasil'])) {
+                $origin = 'BR';
+            } elseif (!empty($this->attributes['origem_china'])) {
+                $origin = 'CN';
+            } else {
+                $origin = 'UNKNOWN';
+            }
+        } else {
+            $origin = $rawOrigin;
         }
 
-        $storeName = trim((string)($this->attributes['seller_name'] ?? ($this->attributes['store_name'] ?? '')));
-        if ($storeName === '') {
-            $storeName = $isNational
-                ? 'Distribuidor Oficial BR #' . $shortSeed
-                : 'Fornecedor Oficial Global #' . $shortSeed;
+        $isNational = $origin === 'BR';
+
+        $realSellerId = trim((string)($this->attributes['seller_id'] ?? ($this->attributes['shop_id'] ?? ($this->attributes['store_id'] ?? ''))));
+        $isSyntheticSellerId = $realSellerId === '';
+        $sellerId = $isSyntheticSellerId ? ('VND-' . strtoupper($codeSeed)) : $realSellerId;
+
+        $realStoreName = trim((string)($this->attributes['seller_name'] ?? ($this->attributes['store_name'] ?? '')));
+        $isSyntheticStoreName = $realStoreName === '';
+        if ($isSyntheticStoreName) {
+            $storeName = match ($origin) {
+                'BR'    => 'Distribuidor Oficial BR #' . $shortSeed,
+                'CN'    => 'Fornecedor Oficial Global #' . $shortSeed,
+                default => 'Vendedor não informado #' . $shortSeed,
+            };
+        } else {
+            $storeName = $realStoreName;
         }
+
+        $warehouseLabel = match ($origin) {
+            'BR'    => 'Entreposto Nacional (Brasil)',
+            'CN'    => 'Centro Internacional (China)',
+            default => 'Origem não confirmada',
+        };
+
+        $storeCountry = trim((string)($this->attributes['store_country'] ?? ($this->attributes['store_location'] ?? '')));
 
         return [
-            'seller_id'     => $sellerId,
-            'store_name'    => $storeName,
-            'warehouse'     => $isNational ? 'Entreposto Nacional (Brasil)' : 'Centro Internacional',
-            'aliexpress_id' => $this->aliexpressId,
-            'is_brazil'     => $isNational,
-            'ship_from'     => $isNational ? 'BR' : 'CN',
+            'seller_id'               => $sellerId,
+            'real_seller_id'          => $realSellerId !== '' ? $realSellerId : null,
+            'is_synthetic_seller_id'  => $isSyntheticSellerId,
+            'store_name'              => $storeName,
+            'real_store_name'         => $realStoreName !== '' ? $realStoreName : null,
+            'is_synthetic_store_name' => $isSyntheticStoreName,
+            'store_country'           => $storeCountry !== '' ? $storeCountry : null,
+            'warehouse'               => $warehouseLabel,
+            'aliexpress_id'           => $this->aliexpressId,
+            'is_brazil'               => $isNational,
+            'ship_from'               => $origin,
         ];
     }
 

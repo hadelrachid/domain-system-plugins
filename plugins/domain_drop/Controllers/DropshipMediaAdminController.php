@@ -296,6 +296,11 @@ class DropshipMediaAdminController
             }
         }
 
+        if (!isset($attributes['manual_overrides']) || !is_array($attributes['manual_overrides'])) {
+            $attributes['manual_overrides'] = [];
+        }
+        $attributes['manual_overrides']['images'] = date('Y-m-d H:i:s');
+
         $updatedDto = new DropshipProductDto(
             aliexpressId: $product->aliexpressId,
             title: $product->title,
