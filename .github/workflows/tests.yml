@@ -1,0 +1,59 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  phpunit-hub-integrado:
+    name: "Plugins Hub — Suíte Integrada dos 3 Pilares"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Checkout Core OS (domain-system)"
+        uses: actions/checkout@v5
+        with:
+          repository: hadelrachid/domain-system
+          ref: main
+          fetch-depth: 1
+
+      - name: "Checkout Hub de Plugins (este repositório)"
+        uses: actions/checkout@v5
+        with:
+          path: _ci_pillars/plugins_hub
+
+      - name: "Checkout Hub de Temas (domain-system-themes)"
+        uses: actions/checkout@v5
+        with:
+          repository: hadelrachid/domain-system-themes
+          ref: main
+          path: _ci_pillars/themes_hub
+          fetch-depth: 1
+
+      - name: "Montar Ecossistema Completo"
+        run: |
+          mkdir -p src/Plugins themes
+          for plugin_dir in _ci_pillars/plugins_hub/plugins/*; do
+            slug=$(basename "$plugin_dir")
+            if [ ! -d "src/Plugins/$slug" ]; then
+              cp -r "$plugin_dir" "src/Plugins/$slug"
+            fi
+          done
+          for theme_dir in _ci_pillars/themes_hub/themes/*; do
+            slug=$(basename "$theme_dir")
+            if [ ! -d "themes/$slug" ]; then
+              cp -r "$theme_dir" "themes/$slug"
+            fi
+          done
+          rm -rf _ci_pillars
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_sqlite, mbstring, zip, curl, openssl, dom, json
+          coverage: none
+
+      - run: composer install --no-interaction --prefer-dist
+
+      - name: "Executar Suíte Integrada PHPUnit (3 Pilares)"
+        run: composer test
