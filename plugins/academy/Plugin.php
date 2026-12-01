@@ -86,6 +86,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('commerce.register_item_resolvers');
         $os->listenHook('theme.blocks.register');
         $os->listenHook('flexbuilder.register_blocks');
+        $os->listenHook('seo.sitemap.collect');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -441,6 +442,37 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
         $runtime->onHook('theme.blocks.register', $registerAcademyBlocks);
         $runtime->onHook('flexbuilder.register_blocks', $registerAcademyBlocks);
+
+        // Contribui catálogo e cursos publicados para o /sitemap.xml
+        $runtime->onHook('seo.sitemap.collect', function (array $entries, string $baseUrl = '') use ($runtime): array {
+            try {
+                $base = rtrim($baseUrl, '/');
+                if ($base === '') {
+                    return $entries;
+                }
+                $entries[] = [
+                    'loc'        => $base . '/cursos',
+                    'changefreq' => 'weekly',
+                    'priority'   => '0.8',
+                ];
+                $repo = $runtime->make(CourseRepositoryInterface::class);
+                foreach ($repo->findPublished(['limit' => 500]) as $course) {
+                    $slug = trim((string)($course['slug'] ?? ''), '/');
+                    if ($slug === '') {
+                        continue;
+                    }
+                    $entries[] = [
+                        'loc'        => $base . '/cursos/' . rawurlencode($slug),
+                        'lastmod'    => (string)($course['updated_at'] ?? ($course['created_at'] ?? '')),
+                        'changefreq' => 'weekly',
+                        'priority'   => '0.8',
+                    ];
+                }
+            } catch (Throwable $e) {
+                // Isolamento gracioso
+            }
+            return $entries;
+        });
     }
 
     public function activate(OsRuntimeInterface $runtime): void

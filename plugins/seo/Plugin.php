@@ -14,8 +14,11 @@ use DomainSystem\Plugins\seo\Contracts\AssetMinifierInterface;
 use DomainSystem\Plugins\seo\Contracts\HtmlOptimizerInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
+use DomainSystem\Plugins\seo\Contracts\RobotsTxtGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\SeoManagerInterface;
+use DomainSystem\Plugins\seo\Contracts\SitemapGeneratorInterface;
 use DomainSystem\Plugins\seo\Controllers\SeoAdminController;
+use DomainSystem\Plugins\seo\Controllers\SeoPublicFeedController;
 use DomainSystem\Plugins\seo\Middlewares\SeoMiddleware;
 use DomainSystem\Plugins\seo\Repositories\PdoPageSpeedAuditRepository;
 use DomainSystem\Plugins\seo\Services\AssetCacheManager;
@@ -23,7 +26,9 @@ use DomainSystem\Plugins\seo\Services\AssetPipeline;
 use DomainSystem\Plugins\seo\Services\HtmlOptimizer;
 use DomainSystem\Plugins\seo\Services\NativeAssetMinifier;
 use DomainSystem\Plugins\seo\Services\PageSpeedAuditService;
+use DomainSystem\Plugins\seo\Services\RobotsTxtGenerator;
 use DomainSystem\Plugins\seo\Services\SeoManager;
+use DomainSystem\Plugins\seo\Services\XmlSitemapGenerator;
 
 class Plugin extends AbstractPlugin implements OsExtensionInterface
 {
@@ -116,9 +121,34 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
         );
 
-        // 3. Registra o Middleware Global e Rotas Administrativas no Router
+        $runtime->singleton(
+            SitemapGeneratorInterface::class,
+            XmlSitemapGenerator::class
+        );
+
+        $runtime->singleton(
+            RobotsTxtGeneratorInterface::class,
+            RobotsTxtGenerator::class
+        );
+
+        $runtime->singleton(
+            SeoPublicFeedController::class,
+            function ($container) use ($runtime) {
+                return new SeoPublicFeedController(
+                    $container->make(SitemapGeneratorInterface::class),
+                    $container->make(RobotsTxtGeneratorInterface::class),
+                    $runtime
+                );
+            }
+        );
+
+        // 3. Registra o Middleware Global e Rotas Administrativas/Públicas no Router
         $runtime->onHook('router.register', function (Router $router) use ($runtime) {
             $router->addGlobalMiddleware(SeoMiddleware::class);
+
+            // Rotas públicas consumidas por Googlebot e crawlers
+            $router->addRoute('GET', '/sitemap.xml', [SeoPublicFeedController::class, 'sitemap'], 'seo');
+            $router->addRoute('GET', '/robots.txt', [SeoPublicFeedController::class, 'robots'], 'seo');
 
             $router->addRoute('GET', '/admin/seo', [SeoAdminController::class, 'index'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/audit', [SeoAdminController::class, 'runAudit'], 'seo', ['admin']);
