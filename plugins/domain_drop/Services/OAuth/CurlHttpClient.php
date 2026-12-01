@@ -89,6 +89,8 @@ final class CurlHttpClient implements IopHttpClientInterface
         $curlError = curl_error($ch);
         curl_close($ch);
 
+        (new \DomainSystem\Plugins\domain_drop\Services\ApiUsageTracker())->recordRequest();
+
         if ($rawResponse === false) {
             throw new AliExpressApiException("[CurlHttpClient] Falha de conexão com gateway do AliExpress: {$curlError}", 0, 'CONNECTION_ERROR');
         }

@@ -302,6 +302,13 @@ class DropshipAdminController
         $usageTracker = new \DomainSystem\Plugins\domain_drop\Services\ApiUsageTracker($this->basePathRoot);
         $apiUsage = $usageTracker->getUsageStats();
 
+        $dailyCycleInfo = method_exists($this->miningService, 'getDailyCycleInfo')
+            ? $this->miningService->getDailyCycleInfo()
+            : null;
+        $priceSyncInfo = method_exists($this->miningService, 'getPriceSyncInfo')
+            ? $this->miningService->getPriceSyncInfo()
+            : null;
+
         $flash = $this->session->getFlash();
         $flashMsg = $flash['msg'] ?? null;
         $flashType = $flash['type'] ?? null;

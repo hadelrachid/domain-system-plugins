@@ -51,34 +51,79 @@
 
     <?php
     // Variáveis analíticas de telemetria e validade
+    $nowTs = time();
     $atExpiresAt = (int)($config['access_token_expires_at'] ?? 0);
-    $hasAccessToken = !empty($config['access_token']);
-    $atRemaining = max(0, $atExpiresAt - time());
+    $hasAccessToken = trim((string)($config['access_token'] ?? '')) !== '';
+    $atRemaining = $atExpiresAt > 0 ? max(0, $atExpiresAt - $nowTs) : 0;
     $atDays = (int)floor($atRemaining / 86400);
     $atHours = (int)floor(($atRemaining % 86400) / 3600);
     $atMinutes = (int)floor(($atRemaining % 3600) / 60);
 
     $rtExpiresAt = (int)($config['refresh_token_expires_at'] ?? 0);
-    $rtRemaining = max(0, $rtExpiresAt - time());
+    $rtRemaining = $rtExpiresAt > 0 ? max(0, $rtExpiresAt - $nowTs) : 0;
     $rtDays = (int)floor($rtRemaining / 86400);
 
+    $tokenState = 'missing';
+    if ($hasAccessToken) {
+        if ($atExpiresAt <= 0) {
+            $tokenState = 'manual';
+        } elseif ($atRemaining > 0) {
+            $tokenState = 'active';
+        } else {
+            $tokenState = 'expired';
+        }
+    }
+
     $requestsUsed = (int)($apiUsage['requests_this_month'] ?? 0);
+    $requestsTotal = (int)($apiUsage['requests_total'] ?? $requestsUsed);
     $quotaLimit = max(1, (int)($apiUsage['monthly_quota_limit'] ?? 1000000));
     $pctUsed = (float)($apiUsage['percentage_used'] ?? (($requestsUsed / $quotaLimit) * 100));
-    $pctFree = (float)($apiUsage['percentage_available'] ?? (100.0 - $pctUsed));
-    $pctUsedFormatted = ($pctUsed < 0.01 && $pctUsed > 0) ? number_format($pctUsed, 3, ',', '.') : number_format($pctUsed, 2, ',', '.');
-    $pctFreeFormatted = number_format($pctFree, 2, ',', '.');
+    $pctFree = (float)($apiUsage['percentage_available'] ?? max(0.0, 100.0 - $pctUsed));
+    $lastRequestAt = isset($apiUsage['last_request_at']) && is_numeric($apiUsage['last_request_at']) ? (int)$apiUsage['last_request_at'] : 0;
 
-    $lastDaily = (int)($config['last_daily_cycle_at'] ?? 0);
-    $nextDailySec = max(0, 86400 - (time() - $lastDaily));
+    if ($requestsUsed > 0 && $pctUsed < 0.01) {
+        $pctUsedFormatted = number_format($pctUsed, 4, ',', '.');
+        $pctFreeFormatted = number_format($pctFree, 4, ',', '.');
+    } else {
+        $pctUsedFormatted = number_format($pctUsed, 2, ',', '.');
+        $pctFreeFormatted = number_format($pctFree, 2, ',', '.');
+    }
+
+    // Ciclos Operacionais (usa dados oficiais de ProductMiningService quando injetados)
+    $dailyEnabled = is_array($dailyCycleInfo ?? null)
+        ? (bool)($dailyCycleInfo['auto_sync_enabled'] ?? true)
+        : (!isset($config['auto_sync_enabled']) || !empty($config['auto_sync_enabled']));
+    $lastDaily = is_array($dailyCycleInfo ?? null)
+        ? (int)($dailyCycleInfo['last_cycle_at'] ?? 0)
+        : (int)($config['last_daily_cycle_at'] ?? 0);
+    $nextDailySec = is_array($dailyCycleInfo ?? null)
+        ? (int)($dailyCycleInfo['seconds_remaining'] ?? 0)
+        : ($lastDaily > 0 ? max(0, 86400 - ($nowTs - $lastDaily)) : 0);
+    $dailyIsDue = is_array($dailyCycleInfo ?? null)
+        ? (bool)($dailyCycleInfo['is_due'] ?? ($nextDailySec === 0))
+        : ($nextDailySec === 0);
+    $dailyLastDate = $lastDaily > 0 ? date('d/m/Y H:i', $lastDaily) : 'Nunca executado';
     $dailyH = (int)floor($nextDailySec / 3600);
     $dailyM = (int)floor(($nextDailySec % 3600) / 60);
+    $dailyS = (int)($nextDailySec % 60);
 
+    $priceEnabled = is_array($priceSyncInfo ?? null)
+        ? (bool)($priceSyncInfo['auto_sync_enabled'] ?? true)
+        : (!isset($config['price_sync_enabled']) || !empty($config['price_sync_enabled']));
     $syncHours = max(1, (int)($config['price_sync_interval_hours'] ?? 6));
-    $lastPriceSync = (int)($config['last_price_sync_at'] ?? 0);
-    $nextPriceSec = max(0, ($syncHours * 3600) - (time() - $lastPriceSync));
+    $lastPriceSync = is_array($priceSyncInfo ?? null)
+        ? (int)($priceSyncInfo['last_sync_at'] ?? 0)
+        : (int)($config['last_price_sync_at'] ?? 0);
+    $nextPriceSec = is_array($priceSyncInfo ?? null)
+        ? (int)($priceSyncInfo['seconds_remaining'] ?? 0)
+        : ($lastPriceSync > 0 ? max(0, ($syncHours * 3600) - ($nowTs - $lastPriceSync)) : 0);
+    $priceIsDue = is_array($priceSyncInfo ?? null)
+        ? (bool)($priceSyncInfo['is_due'] ?? ($nextPriceSec === 0))
+        : ($nextPriceSec === 0);
+    $priceLastDate = $lastPriceSync > 0 ? date('d/m/Y H:i', $lastPriceSync) : 'Nunca executado';
     $priceH = (int)floor($nextPriceSec / 3600);
     $priceM = (int)floor(($nextPriceSec % 3600) / 60);
+    $priceS = (int)($nextPriceSec % 60);
     ?>
 
     <!-- Painel Executivo: Telemetria de Quota, Token e Ciclos Operacionais -->
@@ -86,42 +131,45 @@
 
         <!-- Widget 1: Contador Mensal de Requisições (Quota API) -->
         <div style="background: var(--bg-panel, #1d2327); border: 1px solid var(--border, rgba(255,255,255,0.15)); border-radius: 8px; padding: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 6px; flex-wrap: wrap;">
                 <span style="font-size: 13px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
                     <i class="fas fa-chart-line" style="color: #45f3ff;"></i> Requisições da API
                 </span>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="font-size: 11px; font-weight: 700; color: #45f3ff; background: rgba(69,243,255,0.12); border: 1px solid rgba(69,243,255,0.3); padding: 2px 8px; border-radius: 10px;">
+                    <span id="ddQuotaUsedBadge" style="font-size: 11px; font-weight: 700; color: #45f3ff; background: rgba(69,243,255,0.12); border: 1px solid rgba(69,243,255,0.3); padding: 2px 8px; border-radius: 10px;">
                         <?= $pctUsedFormatted ?>% Usado
                     </span>
-                    <span style="font-size: 11px; font-weight: 700; color: #4ade80; background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.3); padding: 2px 8px; border-radius: 10px;">
+                    <span id="ddQuotaFreeBadge" style="font-size: 11px; font-weight: 700; color: #4ade80; background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.3); padding: 2px 8px; border-radius: 10px;">
                         <?= $pctFreeFormatted ?>% Livre
                     </span>
                 </div>
             </div>
 
             <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-                <div style="font-size: 24px; font-weight: 800; color: #fff; font-family: monospace;">
+                <div id="ddQuotaCount" style="font-size: 24px; font-weight: 800; color: #fff; font-family: monospace;">
                     <?= number_format($requestsUsed, 0, ',', '.') ?> <span style="font-size: 14px; font-weight: 500; color: #94a3b8;">/ <?= number_format($quotaLimit, 0, ',', '.') ?></span>
                 </div>
-                <span style="font-size: 15px; font-weight: 700; color: #45f3ff; font-family: monospace;">
+                <span id="ddQuotaPctLabel" style="font-size: 15px; font-weight: 700; color: #45f3ff; font-family: monospace;">
                     (<?= $pctUsedFormatted ?>%)
                 </span>
             </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8; margin-bottom: 8px;">
                 <span>Cota oficial do mês (<?= htmlspecialchars((string)($apiUsage['current_month'] ?? date('Y-m'))) ?>)</span>
-                <span style="color: #60a5fa; font-weight: 600; font-family: monospace;"><?= $pctUsedFormatted ?>% de 100%</span>
+                <span id="ddQuotaPctOf" style="color: #60a5fa; font-weight: 600; font-family: monospace;"><?= $pctUsedFormatted ?>% de 100%</span>
             </div>
 
             <!-- Barra de Progresso Visual (0% a 100%) -->
             <div style="width: 100%; height: 10px; background: rgba(255,255,255,0.08); border-radius: 5px; overflow: hidden; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.05); position: relative;">
-                <div style="width: <?= min(100.0, max(2.0, $pctUsed)) ?>%; height: 100%; background: linear-gradient(90deg, #45f3ff 0%, #10b981 100%); border-radius: 5px; box-shadow: 0 0 10px rgba(69,243,255,0.4); transition: width 0.4s ease;"></div>
+                <div id="ddQuotaBar" style="width: <?= $requestsUsed > 0 ? min(100.0, max(2.0, $pctUsed)) : 0 ?>%; height: 100%; background: linear-gradient(90deg, #45f3ff 0%, #10b981 100%); border-radius: 5px; box-shadow: 0 0 10px rgba(69,243,255,0.4); transition: width 0.4s ease;"></div>
             </div>
 
-            <div style="font-size: 11px; color: #94a3b8; display: flex; justify-content: space-between; align-items: center;">
-                <span>Total histórico: <strong style="color: #fff;"><?= number_format((int)($apiUsage['requests_total'] ?? 0), 0, ',', '.') ?></strong></span>
-                <span style="color: #4ade80; font-weight: 600;"><i class="fas fa-shield-alt"></i> Quota Saudável</span>
+            <div style="font-size: 11px; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span>Total histórico: <strong id="ddQuotaTotal" style="color: #fff;"><?= number_format($requestsTotal, 0, ',', '.') ?></strong></span>
+                <span style="color: <?= $pctUsed >= 85 ? '#f87171' : '#4ade80' ?>; font-weight: 600;"><i class="fas fa-shield-alt"></i> <?= $pctUsed >= 85 ? 'Atenção à Cota' : 'Quota Saudável' ?></span>
+            </div>
+            <div id="ddQuotaLastReq" style="font-size: 10px; color: #64748b; margin-top: 6px;">
+                Última requisição: <?= $lastRequestAt > 0 ? date('d/m/Y H:i:s', $lastRequestAt) : 'Nenhuma registrada ainda' ?>
             </div>
         </div>
 
@@ -131,9 +179,17 @@
                 <span style="font-size: 13px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
                     <i class="fas fa-key" style="color: #f97316;"></i> Validade do Token
                 </span>
-                <?php if ($hasAccessToken && $atRemaining > 0): ?>
+                <?php if ($tokenState === 'active'): ?>
                     <span style="font-size: 11px; font-weight: 700; color: #4ade80; background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.3); padding: 2px 8px; border-radius: 10px;">
                         🟢 Ativo
+                    </span>
+                <?php elseif ($tokenState === 'manual'): ?>
+                    <span style="font-size: 11px; font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.15); border: 1px solid rgba(56,189,248,0.3); padding: 2px 8px; border-radius: 10px;">
+                        🔵 Manual
+                    </span>
+                <?php elseif ($tokenState === 'expired'): ?>
+                    <span style="font-size: 11px; font-weight: 700; color: #f87171; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); padding: 2px 8px; border-radius: 10px;">
+                        🔴 Expirado
                     </span>
                 <?php else: ?>
                     <span style="font-size: 11px; font-weight: 700; color: #f59e0b; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.3); padding: 2px 8px; border-radius: 10px;">
@@ -142,24 +198,41 @@
                 <?php endif; ?>
             </div>
 
-            <?php if ($hasAccessToken && $atRemaining > 0): ?>
-                <div style="font-size: 24px; font-weight: 800; color: #fff; margin-bottom: 4px; font-family: monospace;">
+            <?php if ($tokenState === 'active'): ?>
+                <div id="ddTokenCountdown" data-remaining="<?= $atRemaining ?>" style="font-size: 24px; font-weight: 800; color: #fff; margin-bottom: 4px; font-family: monospace;">
                     <?= $atDays ?><span style="font-size: 14px; font-weight: 600; color: #94a3b8;">d</span>
                     <?= $atHours ?><span style="font-size: 14px; font-weight: 600; color: #94a3b8;">h</span>
                     <?= $atMinutes ?><span style="font-size: 14px; font-weight: 600; color: #94a3b8;">m</span>
                 </div>
 
-                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 12px;">
+                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 10px;">
                     Expira em <?= date('d/m/Y \à\s H:i', $atExpiresAt) ?>
+                    <?php if ($rtDays > 0): ?>
+                        • Refresh: <strong style="color: #cbd5e1;"><?= $rtDays ?>d</strong>
+                    <?php endif; ?>
                 </div>
 
                 <div style="background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.25); border-radius: 6px; padding: 7px 10px; font-size: 11px; color: #4ade80; display: flex; align-items: center; gap: 7px;">
                     <i class="fas fa-sync-alt fa-spin"></i>
                     <span>Renovação automática ativa (30 min antes)</span>
                 </div>
+            <?php elseif ($tokenState === 'manual'): ?>
+                <div style="font-size: 15px; font-weight: 700; color: #38bdf8; margin-bottom: 6px;">
+                    Token configurado manualmente
+                </div>
+                <div style="font-size: 12px; color: #94a3b8; margin-bottom: 10px; line-height: 1.45;">
+                    O Access Token está salvo. Para exibir a contagem regressiva de validade e ativar a renovação automática, conecte via OAuth2 abaixo.
+                </div>
+            <?php elseif ($tokenState === 'expired'): ?>
+                <div style="font-size: 15px; font-weight: 700; color: #f87171; margin-bottom: 6px;">
+                    Token Expirado
+                </div>
+                <div style="font-size: 12px; color: #fca5a5; margin-bottom: 10px;">
+                    Venceu em <?= date('d/m/Y \à\s H:i', $atExpiresAt) ?>. Clique em Conectar via OAuth2 abaixo para renovar.
+                </div>
             <?php else: ?>
                 <div style="font-size: 15px; font-weight: 700; color: #f59e0b; margin-bottom: 8px;">
-                    Token não detectado
+                    Token não configurado
                 </div>
                 <div style="font-size: 12px; color: #94a3b8; margin-bottom: 12px;">
                     Clique no botão de conexão OAuth2 abaixo para autenticar.
@@ -167,36 +240,48 @@
             <?php endif; ?>
         </div>
 
-        <!-- Widget 3: Harmonização de Ciclos (6h Preço vs 24h Ofertas) -->
+        <!-- Widget 3: Harmonização de Ciclos (Sentinela vs Ofertas 24h) -->
         <div style="background: var(--bg-panel, #1d2327); border: 1px solid var(--border, rgba(255,255,255,0.15)); border-radius: 8px; padding: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <span style="font-size: 13px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
                     <i class="fas fa-clock" style="color: #FFE082;"></i> Ciclos Operacionais
                 </span>
                 <span style="font-size: 11px; font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.15); border: 1px solid rgba(56,189,248,0.3); padding: 2px 8px; border-radius: 10px;">
-                    Harmonizados
+                    <?= ($dailyEnabled && $priceEnabled) ? 'Harmonizados' : 'Parcial' ?>
                 </span>
             </div>
 
             <!-- Ciclo 24 Horas -->
             <div style="margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.07);">
-                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 2px;">
                     <span style="color: #FFE082; font-weight: 700;">🔥 Ofertas 24 Horas:</span>
-                    <strong style="color: #fff; font-family: monospace;"><?= $dailyH ?>h <?= $dailyM ?>m</strong>
+                    <?php if (!$dailyEnabled): ?>
+                        <strong style="color: #94a3b8; font-size: 11px;">Pausado</strong>
+                    <?php elseif ($dailyIsDue): ?>
+                        <strong style="color: #4ade80; font-size: 11px;">Pronto p/ executar</strong>
+                    <?php else: ?>
+                        <strong id="ddDailyCountdown" data-remaining="<?= $nextDailySec ?>" style="color: #fff; font-family: monospace;"><?= sprintf('%02dh %02dm %02ds', $dailyH, $dailyM, $dailyS) ?></strong>
+                    <?php endif; ?>
                 </div>
                 <div style="font-size: 10px; color: #94a3b8;">
-                    Garante estabilidade dos preços promocionais do cronômetro.
+                    Última execução: <span style="color: #cbd5e1;"><?= htmlspecialchars($dailyLastDate) ?></span>
                 </div>
             </div>
 
-            <!-- Sentinela 6 Horas -->
+            <!-- Sentinela de Preços -->
             <div>
-                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px;">
-                    <span style="color: #38bdf8; font-weight: 700;">🛡️ Sentinela de Preços:</span>
-                    <strong style="color: #fff; font-family: monospace;"><?= $priceH ?>h <?= $priceM ?>m</strong>
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 2px;">
+                    <span style="color: #38bdf8; font-weight: 700;">🛡️ Sentinela (<?= $syncHours ?>h):</span>
+                    <?php if (!$priceEnabled): ?>
+                        <strong style="color: #94a3b8; font-size: 11px;">Pausado</strong>
+                    <?php elseif ($priceIsDue): ?>
+                        <strong style="color: #4ade80; font-size: 11px;">Pronto p/ executar</strong>
+                    <?php else: ?>
+                        <strong id="ddPriceCountdown" data-remaining="<?= $nextPriceSec ?>" style="color: #fff; font-family: monospace;"><?= sprintf('%02dh %02dm %02ds', $priceH, $priceM, $priceS) ?></strong>
+                    <?php endif; ?>
                 </div>
                 <div style="font-size: 10px; color: #94a3b8;">
-                    Monitora flutuação cambial (Dólar/Real) sem zerar o relógio de 24h.
+                    Última execução: <span style="color: #cbd5e1;"><?= htmlspecialchars($priceLastDate) ?></span>
                 </div>
             </div>
         </div>
@@ -401,6 +486,10 @@
                 btnTest.style.opacity = '1';
                 btnTest.innerHTML = originalHtml;
 
+                if (data && data.api_usage) {
+                    ddUpdateQuotaWidget(data.api_usage);
+                }
+
                 if (data.status === 'ok' || data.success === true) {
                     // ✔️ Conexão OK
                     badge.textContent = '✔️ Conectado & Operante';
@@ -490,6 +579,77 @@
         btn.textContent = show ? '🙈' : '👁️';
         btn.style.transform = show ? 'scale(1.15)' : 'scale(1)';
     }
+
+    function ddUpdateQuotaWidget(usage) {
+        if (!usage) return;
+        var used = Number(usage.requests_this_month || 0);
+        var limit = Math.max(1, Number(usage.monthly_quota_limit || 1000000));
+        var total = Number(usage.requests_total || used);
+        var pctUsed = Number(usage.percentage_used || 0);
+        var pctFree = Number(usage.percentage_available || Math.max(0, 100 - pctUsed));
+        var decimals = (used > 0 && pctUsed < 0.01) ? 4 : 2;
+        var fmtPctUsed = pctUsed.toFixed(decimals).replace('.', ',');
+        var fmtPctFree = pctFree.toFixed(decimals).replace('.', ',');
+
+        var elUsedBadge = document.getElementById('ddQuotaUsedBadge');
+        var elFreeBadge = document.getElementById('ddQuotaFreeBadge');
+        var elCount = document.getElementById('ddQuotaCount');
+        var elPctLabel = document.getElementById('ddQuotaPctLabel');
+        var elPctOf = document.getElementById('ddQuotaPctOf');
+        var elBar = document.getElementById('ddQuotaBar');
+        var elTotal = document.getElementById('ddQuotaTotal');
+        var elLastReq = document.getElementById('ddQuotaLastReq');
+
+        if (elUsedBadge) elUsedBadge.textContent = fmtPctUsed + '% Usado';
+        if (elFreeBadge) elFreeBadge.textContent = fmtPctFree + '% Livre';
+        if (elCount) elCount.innerHTML = used.toLocaleString('pt-BR') + ' <span style="font-size: 14px; font-weight: 500; color: #94a3b8;">/ ' + limit.toLocaleString('pt-BR') + '</span>';
+        if (elPctLabel) elPctLabel.textContent = '(' + fmtPctUsed + '%)';
+        if (elPctOf) elPctOf.textContent = fmtPctUsed + '% de 100%';
+        if (elBar) elBar.style.width = (used > 0 ? Math.min(100, Math.max(2, pctUsed)) : 0) + '%';
+        if (elTotal) elTotal.textContent = total.toLocaleString('pt-BR');
+        if (elLastReq && usage.last_request_at) {
+            var d = new Date(Number(usage.last_request_at) * 1000);
+            elLastReq.textContent = 'Última requisição: ' + d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR');
+        }
+    }
+
+    // Cronômetros ao vivo para Ciclos Operacionais e Validade do Token
+    (function initTelemetryCountdowns() {
+        function pad2(n) { return n < 10 ? '0' + n : String(n); }
+        setInterval(function() {
+            ['ddDailyCountdown', 'ddPriceCountdown'].forEach(function(id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                var rem = parseInt(el.getAttribute('data-remaining') || '0', 10);
+                if (rem <= 0) {
+                    el.textContent = 'Pronto p/ executar';
+                    el.style.color = '#4ade80';
+                    return;
+                }
+                rem -= 1;
+                el.setAttribute('data-remaining', String(rem));
+                var h = Math.floor(rem / 3600);
+                var m = Math.floor((rem % 3600) / 60);
+                var s = rem % 60;
+                el.textContent = pad2(h) + 'h ' + pad2(m) + 'm ' + pad2(s) + 's';
+            });
+
+            var tokEl = document.getElementById('ddTokenCountdown');
+            if (tokEl) {
+                var tRem = parseInt(tokEl.getAttribute('data-remaining') || '0', 10);
+                if (tRem > 0) {
+                    tRem -= 1;
+                    tokEl.setAttribute('data-remaining', String(tRem));
+                    var d = Math.floor(tRem / 86400);
+                    var th = Math.floor((tRem % 86400) / 3600);
+                    var tm = Math.floor((tRem % 3600) / 60);
+                    tokEl.innerHTML = d + '<span style="font-size: 14px; font-weight: 600; color: #94a3b8;">d</span> ' +
+                        th + '<span style="font-size: 14px; font-weight: 600; color: #94a3b8;">h</span> ' +
+                        tm + '<span style="font-size: 14px; font-weight: 600; color: #94a3b8;">m</span>';
+                }
+            }
+        }, 1000);
+    })();
     </script>
 
 </div>

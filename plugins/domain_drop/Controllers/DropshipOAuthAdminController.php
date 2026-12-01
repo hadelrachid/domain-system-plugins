@@ -84,12 +84,14 @@ class DropshipOAuthAdminController
             $res = $client->getProductDetails('1005006093867086');
 
             // Sucesso Total
+            $usageStats = (new \DomainSystem\Plugins\domain_drop\Services\ApiUsageTracker($this->basePathRoot))->getUsageStats();
             $msg = "✔️ Conexão e sincronização 100% estabelecidas com o servidor do AliExpress! Protocolo HMAC-SHA256 validado e credenciais operantes.";
             if ($this->isAjaxOrJson($request)) {
                 return new JsonResponse([
-                    'success' => true,
-                    'status'  => 'ok',
-                    'message' => $msg,
+                    'success'   => true,
+                    'status'    => 'ok',
+                    'message'   => $msg,
+                    'api_usage' => $usageStats,
                 ]);
             }
 
@@ -112,11 +114,13 @@ class DropshipOAuthAdminController
             }
 
             if ($this->isAjaxOrJson($request)) {
+                $usageStats = (new \DomainSystem\Plugins\domain_drop\Services\ApiUsageTracker($this->basePathRoot))->getUsageStats();
                 return new JsonResponse([
-                    'success' => false,
-                    'status'  => $status,
-                    'message' => $msg,
-                    'code'    => $errCode,
+                    'success'   => false,
+                    'status'    => $status,
+                    'message'   => $msg,
+                    'code'      => $errCode,
+                    'api_usage' => $usageStats,
                 ]);
             }
 
