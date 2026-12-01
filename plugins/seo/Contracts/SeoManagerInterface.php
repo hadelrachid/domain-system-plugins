@@ -37,7 +37,21 @@ interface SeoManagerInterface
     public function addMeta(string $name, string $content, string $type = 'name'): self;
 
     /**
-     * Gera o bloco de HTML de todas as tags <meta> configuradas.
+     * Adiciona um bloco estruturado JSON-LD (Schema.org) para renderização em generateTags().
+     *
+     * @param array<string, mixed> $schema
+     */
+    public function addJsonLd(array $schema): self;
+
+    /**
+     * Configura metadados OpenGraph (WhatsApp/Facebook) e Twitter Cards em lote.
+     *
+     * @param array<string, mixed> $cardData
+     */
+    public function setSocialCard(array $cardData): self;
+
+    /**
+     * Gera o bloco de HTML de todas as tags <meta> e scripts JSON-LD configurados.
      */
     public function generateTags(): string;
 

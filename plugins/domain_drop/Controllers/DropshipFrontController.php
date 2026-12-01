@@ -437,7 +437,90 @@ class DropshipFrontController
         include dirname(__DIR__) . '/views/front/product.php';
         $content = (string)ob_get_clean();
 
+        $this->applyProductSeoMetadata($product, $baseUrl);
+
         return $this->wrapWithThemeOrRaw($content, $product->title . ' - Loja Oficial');
+    }
+
+    /**
+     * Injeta Rich Snippets (Product + BreadcrumbList JSON-LD) e Social Card (WhatsApp/OpenGraph)
+     * no motor de SEO sem acoplamento rígido caso o plugin `seo` esteja desativado.
+     */
+    private function applyProductSeoMetadata(object $product, string $baseUrl): void
+    {
+        try {
+            if (!isset($GLOBALS['app'])) {
+                return;
+            }
+            $container = $GLOBALS['app']->getContainer();
+            $seoContract = \DomainSystem\Plugins\seo\Contracts\SeoManagerInterface::class;
+            if (!interface_exists($seoContract) || !$container->has($seoContract)) {
+                return;
+            }
+
+            $seo = $container->make($seoContract);
+            $title = trim((string)($product->title ?? ''));
+            $subtitle = trim((string)($product->subtitle ?? ''));
+            $rawDesc = $subtitle !== '' ? $subtitle : trim(strip_tags((string)($product->description ?? '')));
+            $description = mb_substr(preg_replace('/\s+/', ' ', $rawDesc) ?: $title, 0, 160);
+            $slug = trim((string)($product->slug ?? ''), '/');
+            $productUrl = $baseUrl !== '' && $slug !== '' ? ($baseUrl . '/produto/' . rawurlencode($slug)) : '';
+            $images = is_array($product->images ?? null) ? array_values(array_filter(array_map('strval', $product->images))) : [];
+            $primaryImage = $images[0] ?? (string)($product->imageUrl ?? '');
+            $price = (float)($product->salePriceBrl ?? 0.0);
+
+            if ($title !== '') {
+                $seo->setTitle($title . ' - Loja Oficial');
+            }
+            if ($description !== '') {
+                $seo->setDescription($description);
+            }
+            if ($productUrl !== '') {
+                $seo->setCanonical($productUrl);
+            }
+
+            if (method_exists($seo, 'setSocialCard')) {
+                $seo->setSocialCard([
+                    'type'        => 'product',
+                    'title'       => $title,
+                    'description' => $description,
+                    'image'       => $primaryImage,
+                    'url'         => $productUrl,
+                    'price'       => $price,
+                    'currency'    => 'BRL',
+                ]);
+            }
+
+            $schemaContract = \DomainSystem\Plugins\seo\Contracts\StructuredDataBuilderInterface::class;
+            if (method_exists($seo, 'addJsonLd') && interface_exists($schemaContract) && $container->has($schemaContract)) {
+                $builder = $container->make($schemaContract);
+                $seo->addJsonLd($builder->buildProduct([
+                    'name'         => $title,
+                    'description'  => $description,
+                    'images'       => !empty($images) ? $images : ($primaryImage !== '' ? [$primaryImage] : []),
+                    'sku'          => (string)($product->aliExpressId ?? $product->id ?? ''),
+                    'price'        => $price,
+                    'currency'     => 'BRL',
+                    'in_stock'     => ((string)($product->status ?? 'published')) === 'published',
+                    'url'          => $productUrl,
+                    'rating_value' => (float)($product->rating ?? 0.0),
+                    'review_count' => (int)($product->ordersCount ?? 0),
+                ]));
+
+                $crumbs = [
+                    ['name' => 'Início', 'url' => $baseUrl . '/'],
+                    ['name' => 'Loja', 'url' => $baseUrl . '/loja'],
+                ];
+                $cat = trim((string)($product->category ?? ''));
+                if ($cat !== '') {
+                    $crumbs[] = ['name' => $cat, 'url' => $baseUrl . '/loja?cat=' . rawurlencode($cat)];
+                }
+                $crumbs[] = ['name' => $title, 'url' => $productUrl];
+                $seo->addJsonLd($builder->buildBreadcrumb($crumbs));
+            }
+        } catch (\Throwable $e) {
+            // Isolamento gracioso — nunca interrompe a renderização da página do produto
+        }
     }
 
     /**

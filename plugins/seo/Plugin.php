@@ -17,6 +17,8 @@ use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
 use DomainSystem\Plugins\seo\Contracts\RobotsTxtGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\SeoManagerInterface;
 use DomainSystem\Plugins\seo\Contracts\SitemapGeneratorInterface;
+use DomainSystem\Plugins\seo\Contracts\SocialCardMetaBuilderInterface;
+use DomainSystem\Plugins\seo\Contracts\StructuredDataBuilderInterface;
 use DomainSystem\Plugins\seo\Controllers\SeoAdminController;
 use DomainSystem\Plugins\seo\Controllers\SeoPublicFeedController;
 use DomainSystem\Plugins\seo\Middlewares\SeoMiddleware;
@@ -27,7 +29,9 @@ use DomainSystem\Plugins\seo\Services\HtmlOptimizer;
 use DomainSystem\Plugins\seo\Services\NativeAssetMinifier;
 use DomainSystem\Plugins\seo\Services\PageSpeedAuditService;
 use DomainSystem\Plugins\seo\Services\RobotsTxtGenerator;
+use DomainSystem\Plugins\seo\Services\SchemaOrgBuilder;
 use DomainSystem\Plugins\seo\Services\SeoManager;
+use DomainSystem\Plugins\seo\Services\SocialCardMetaBuilder;
 use DomainSystem\Plugins\seo\Services\XmlSitemapGenerator;
 
 class Plugin extends AbstractPlugin implements OsExtensionInterface
@@ -69,10 +73,22 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         );
 
         $runtime->singleton(
+            StructuredDataBuilderInterface::class,
+            SchemaOrgBuilder::class
+        );
+
+        $runtime->singleton(
+            SocialCardMetaBuilderInterface::class,
+            SocialCardMetaBuilder::class
+        );
+
+        $runtime->singleton(
             SeoManagerInterface::class,
             function ($container) {
                 $pipeline = $container->make(AssetPipeline::class);
-                return new SeoManager($pipeline);
+                $schemaBuilder = $container->make(StructuredDataBuilderInterface::class);
+                $socialBuilder = $container->make(SocialCardMetaBuilderInterface::class);
+                return new SeoManager($pipeline, $schemaBuilder, $socialBuilder);
             }
         );
 
