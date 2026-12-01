@@ -4,6 +4,19 @@
  */
 $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
+$renderBrFlag = static function (int $width = 16, int $height = 11): string {
+    if (class_exists(\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::class)) {
+        return \DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br($width, $height);
+    }
+    $style = 'display: inline-block; vertical-align: -1.5px; border-radius: 2px; box-shadow: 0 0 2px rgba(0,0,0,0.4); margin-right: 4px;';
+    return '<svg viewBox="0 0 72 50" width="' . $width . '" height="' . $height . '" style="' . $style . '" xmlns="http://www.w3.org/2000/svg" aria-label="Bandeira do Brasil" role="img">'
+        . '<rect width="72" height="50" fill="#009b3a"/>'
+        . '<polygon points="36,6 66,25 36,44 6,25" fill="#fedf00"/>'
+        . '<circle cx="36" cy="25" r="11" fill="#002776"/>'
+        . '<path d="M26,27 Q36,20 46,24" stroke="#ffffff" stroke-width="1.8" fill="none"/>'
+        . '</svg>';
+};
+
 // 1. Carrega produtos publicados ordenados pela atualização mais recente (ciclo 24h / edições no Admin)
 $catalogProducts = [];
 $homeCycleInfo = [
@@ -92,7 +105,7 @@ if (empty($catalogProducts) && isset($miningSvc)) {
             <div style="opacity: 0.3; align-self: center;">|</div>
             <div>
                 <div style="font-size: 26px; font-weight: 800; color: #F0D060; display: inline-flex; align-items: center; gap: 8px;">
-                    <?= \DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(26, 18) ?> 3 a 7 Dias
+                    <?= $renderBrFlag(26, 18) ?> 3 a 7 Dias
                 </div>
                 <div style="font-size: 12px; color: #94a3b8; text-transform: uppercase;">Curadoria AliExpress Brasil</div>
             </div>
@@ -209,7 +222,7 @@ if (empty($catalogProducts) && isset($miningSvc)) {
                                         R$ <?= number_format($p->salePriceBrl, 2, ',', '.') ?>
                                     </div>
                                     <div style="font-size: 10.5px; color: <?= $isNational ? '#4ade80' : '#F0D060' ?>; margin-top: 2px; font-weight: <?= $isNational ? '600' : 'normal' ?>; display: flex; align-items: center; flex-wrap: wrap;">
-                                        <?= $isNational ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(15, 10) . ' Estoque no Brasil • Envio Rápido 3 a 7 dias') : '⚡ Frete Internacional Grátis & Rastreado' ?>
+                                        <?= $isNational ? ($renderBrFlag(15, 10) . ' Estoque no Brasil • Envio Rápido 3 a 7 dias') : '⚡ Frete Internacional Grátis & Rastreado' ?>
                                     </div>
                                 </div>
                             </div>

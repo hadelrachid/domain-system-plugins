@@ -5,8 +5,15 @@ $currentCat = trim((string)($_GET['cat'] ?? ''));
 $currentQ = trim((string)($_GET['q'] ?? ''));
 $currentSort = trim((string)($_GET['sort'] ?? ''));
 
-$headerTaxonomy = new \DomainSystem\Plugins\domain_drop\Services\CategoryTaxonomyService();
-$currentDeptCode = !empty($currentCat) ? ($headerTaxonomy->getDepartmentByName($currentCat)?->code ?? strtolower($currentCat)) : '';
+$currentDeptCode = '';
+if ($currentCat !== '') {
+    if (class_exists(\DomainSystem\Plugins\domain_drop\Services\CategoryTaxonomyService::class)) {
+        $headerTaxonomy = new \DomainSystem\Plugins\domain_drop\Services\CategoryTaxonomyService();
+        $currentDeptCode = $headerTaxonomy->getDepartmentByName($currentCat)?->code ?? strtolower($currentCat);
+    } else {
+        $currentDeptCode = strtolower($currentCat);
+    }
+}
 
 $customerLoggedId = 0;
 $customerLoggedName = '';
