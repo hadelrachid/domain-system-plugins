@@ -85,33 +85,30 @@ class DropshipMediaAdminController
         $cleanSlug = preg_replace('/[^a-zA-Z0-9_-]/', '-', $slug ?: 'produto') ?: 'video';
         $filename = "{$cleanSlug}-video.mp4";
 
-        if (!headers_sent()) {
-            header('Content-Type: video/mp4');
-            header('Content-Disposition: attachment; filename="' . $filename . '"');
-            header('Cache-Control: public, must-revalidate, max-age=0');
-            header('Pragma: public');
-        }
-
-        // Streaming direto do vídeo via cURL sem estourar memória do PHP
+        // Download seguro via cURL com SSL estrito e retorno via objeto Response
         $ch = curl_init($videoUrl);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, false);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
         curl_setopt($ch, CURLOPT_TIMEOUT, 120);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($curl, $data) {
-            echo $data;
-            if (ob_get_level() > 0) {
-                @ob_flush();
-            }
-            flush();
-            return strlen($data);
-        });
-        curl_exec($ch);
+        $videoBody = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-        exit;
+
+        if (!is_string($videoBody) || $videoBody === '' || $httpCode >= 400) {
+            $this->session->setFlash('error', 'Não foi possível baixar o vídeo do fornecedor no momento.');
+            return Response::redirect($baseUrl . '/admin/dropship');
+        }
+
+        return new Response($videoBody, 200, [
+            'Content-Type'        => 'video/mp4',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control'       => 'public, must-revalidate, max-age=0',
+            'Pragma'              => 'public',
+        ]);
     }
 
     public function syncImages(Request $request, string $id): ResponseInterface

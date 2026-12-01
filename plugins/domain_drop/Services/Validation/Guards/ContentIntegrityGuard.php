@@ -81,7 +81,7 @@ class ContentIntegrityGuard implements ProductValidationGuardInterface
         }
 
         // Rejeita placeholders genéricos ou URLs quebradas
-        if (preg_match('#(?:^|/)(?:404|not[_-]?found|placeholder)(?:\.|/|$)#i', $mainImg)) {
+        if (preg_match('#(?:^|[/_-])(?:404|not[_-]?found|placeholder)(?:[._/-]|$)#i', $mainImg)) {
             return ValidationResult::fail(
                 $this->getName(),
                 'Imagem principal aponta para placeholder de erro ou 404.',

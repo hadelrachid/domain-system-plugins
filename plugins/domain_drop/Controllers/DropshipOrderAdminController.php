@@ -424,9 +424,14 @@ class DropshipOrderAdminController
 
     private function isAjaxOrJson(Request $request): bool
     {
-        $serverAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
-        $serverFetch = !empty($_SERVER['HTTP_SEC_FETCH_DEST']) && $_SERVER['HTTP_SEC_FETCH_DEST'] === 'empty';
-        $serverAccept = !empty($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json');
+        $reqServer = is_array($request->server ?? null) ? $request->server : [];
+        $xrw = (string)($reqServer['HTTP_X_REQUESTED_WITH'] ?? ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+        $secFetch = (string)($reqServer['HTTP_SEC_FETCH_DEST'] ?? ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? ''));
+        $accept = (string)($reqServer['HTTP_ACCEPT'] ?? ($_SERVER['HTTP_ACCEPT'] ?? ''));
+
+        $serverAjax = $xrw !== '' && strtolower($xrw) === 'xmlhttprequest';
+        $serverFetch = $secFetch === 'empty';
+        $serverAccept = $accept !== '' && str_contains(strtolower($accept), 'application/json');
         $reqIsAjax = method_exists($request, 'isAjax') && $request->isAjax();
         return $serverAjax || $serverFetch || $serverAccept || $reqIsAjax;
     }
