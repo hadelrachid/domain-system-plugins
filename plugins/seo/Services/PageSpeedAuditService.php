@@ -208,13 +208,14 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         $httpCode = 0;
 
         try {
+            $verifySsl = self::shouldVerifySslForUrl($url);
             $ch = curl_init($url);
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_TIMEOUT        => 8,
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_SSL_VERIFYPEER => $verifySsl,
+                CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
             ]);
             $html = (string)curl_exec($ch);
             $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -357,7 +358,10 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
     {
         $url = trim($url);
         if ($url === '') {
-            return 'https://rachidd.com';
+            if (defined('BASE_URL') && is_string(BASE_URL) && preg_match('#^https?://#i', BASE_URL)) {
+                return rtrim(BASE_URL, '/');
+            }
+            return 'http://localhost';
         }
         if (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
             return 'https://' . ltrim($url, '/');
@@ -365,11 +369,25 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         return $url;
     }
 
+    /**
+     * Mantém verificação estrita de certificado SSL para domínios públicos,
+     * relaxando apenas para endereços locais de desenvolvimento.
+     */
+    public static function shouldVerifySslForUrl(string $url): bool
+    {
+        $host = strtolower(trim((string)parse_url($url, PHP_URL_HOST), '[]'));
+        if ($host === '') {
+            return true;
+        }
+        $isLocal = in_array($host, ['localhost', '127.0.0.1', '::1'], true)
+            || str_ends_with($host, '.local')
+            || str_ends_with($host, '.test');
+
+        return !$isLocal;
+    }
+
     private function isLocalAddress(string $url): bool
     {
-        $host = (string)parse_url($url, PHP_URL_HOST);
-        return in_array(strtolower($host), ['localhost', '127.0.0.1', '::1'], true)
-            || str_ends_with(strtolower($host), '.local')
-            || str_ends_with(strtolower($host), '.test');
+        return !self::shouldVerifySslForUrl($url);
     }
 }

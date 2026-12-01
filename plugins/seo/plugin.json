@@ -1,8 +1,9 @@
 {
     "slug": "seo",
     "name": "SEO & Theme Engine",
-    "version": "2.8.6",
-    "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS) e gerenciar as Meta Tags em todas as respostas de frontend.",
+    "version": "2.9.0",
+    "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS), gerenciar cache de assets e auditar performance via PageSpeed API v5.",
     "author": "Rachid",
-    "os_version": "2.8"
+    "repository": "https://github.com/hadelrachid/seo",
+    "os_version": "2.9"
 }

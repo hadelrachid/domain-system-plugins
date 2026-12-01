@@ -9,13 +9,16 @@ use DomainSystem\Core\Routing\Router;
 use DomainSystem\Core\Contracts\OsExtensionInterface;
 use DomainSystem\Core\Contracts\OsConnectorInterface;
 use DomainSystem\Core\Contracts\OsRuntimeInterface;
+use DomainSystem\Plugins\seo\Contracts\AssetCacheManagerInterface;
 use DomainSystem\Plugins\seo\Contracts\AssetMinifierInterface;
 use DomainSystem\Plugins\seo\Contracts\HtmlOptimizerInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditInterface;
+use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
 use DomainSystem\Plugins\seo\Contracts\SeoManagerInterface;
 use DomainSystem\Plugins\seo\Controllers\SeoAdminController;
 use DomainSystem\Plugins\seo\Middlewares\SeoMiddleware;
 use DomainSystem\Plugins\seo\Repositories\PdoPageSpeedAuditRepository;
+use DomainSystem\Plugins\seo\Services\AssetCacheManager;
 use DomainSystem\Plugins\seo\Services\AssetPipeline;
 use DomainSystem\Plugins\seo\Services\HtmlOptimizer;
 use DomainSystem\Plugins\seo\Services\NativeAssetMinifier;
@@ -80,9 +83,25 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         );
 
         $runtime->singleton(
-            PdoPageSpeedAuditRepository::class,
+            AssetCacheManagerInterface::class,
+            function () {
+                $baseDir = dirname(__DIR__, 3);
+                return new AssetCacheManager($baseDir . '/public/assets/cache');
+            }
+        );
+
+        $runtime->singleton(
+            PageSpeedAuditRepositoryInterface::class,
             function () use ($runtime) {
                 return new PdoPageSpeedAuditRepository($runtime->getLink('core.db'));
+            }
+        );
+
+        // Alias retrocompatível para consumers legados da classe concreta
+        $runtime->singleton(
+            PdoPageSpeedAuditRepository::class,
+            function ($container) {
+                return $container->make(PageSpeedAuditRepositoryInterface::class);
             }
         );
 
@@ -90,9 +109,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             SeoAdminController::class,
             function ($container) use ($runtime) {
                 $auditService = $container->make(PageSpeedAuditInterface::class);
-                $auditRepo = $container->make(PdoPageSpeedAuditRepository::class);
+                $auditRepo = $container->make(PageSpeedAuditRepositoryInterface::class);
+                $cacheManager = $container->make(AssetCacheManagerInterface::class);
                 $session = $runtime->getLink('core.session');
-                return new SeoAdminController($auditService, $auditRepo, $session);
+                return new SeoAdminController($auditService, $auditRepo, $session, $cacheManager);
             }
         );
 
@@ -102,6 +122,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
             $router->addRoute('GET', '/admin/seo', [SeoAdminController::class, 'index'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/audit', [SeoAdminController::class, 'runAudit'], 'seo', ['admin']);
+            $router->addRoute('POST', '/admin/seo/clear-cache', [SeoAdminController::class, 'clearCache'], 'seo', ['admin']);
             $router->addRoute('GET', '/admin/seo/ai-feed', [SeoAdminController::class, 'getAiFeed'], 'seo', ['admin']);
         });
 

@@ -35,6 +35,7 @@ $formatBadgeClass = function (int $score): array {
             <button type="button" onclick="this.parentElement.remove()" style="background: none; border: none; color: inherit; cursor: pointer; font-size: 16px;">&times;</button>
         </div>
     <?php endif; ?>
+    <div id="seo_inline_toast" style="display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 24px; font-size: 14px; align-items: center; justify-content: space-between;"></div>
 
     <!-- CABEÇALHO -->
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 28px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 20px;">
@@ -51,6 +52,9 @@ $formatBadgeClass = function (int $score): array {
             </p>
         </div>
         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+            <button type="button" id="btn_clear_seo_cache" onclick="clearSeoAssetCache()" style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background 0.2s;" onmouseover="this.style.background='rgba(245, 158, 11, 0.22)'" onmouseout="this.style.background='rgba(245, 158, 11, 0.12)'">
+                <span>🧹</span> <span id="seo_cache_label">Limpar Cache (<?= (int)($cacheStats['file_count'] ?? 0) ?> arq • <?= htmlspecialchars((string)($cacheStats['formatted_size'] ?? '0 B'), ENT_QUOTES, 'UTF-8') ?>)</span>
+            </button>
             <a href="<?= htmlspecialchars($publicTestUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
                 <span>🌐</span> Ver no PageSpeed Web Dev
             </a>
@@ -326,7 +330,7 @@ $formatBadgeClass = function (int $score): array {
             <div style="margin-bottom: 16px;">
                 <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">URL para Análise</label>
                 <input type="url" name="url" value="<?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?>" required style="width: 100%; background: #06090e; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 13px; box-sizing: border-box;">
-                <span style="font-size: 11px; color: #94a3b8; display: block; margin-top: 4px;">Padrão recomendado: https://rachidd.com</span>
+                <span style="font-size: 11px; color: #94a3b8; display: block; margin-top: 4px;">Padrão detectado: <?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
 
             <div style="margin-bottom: 22px;">
@@ -382,5 +386,55 @@ function copyAiPrompt() {
             }
         });
     }
+}
+
+function showSeoToast(message, isSuccess) {
+    var toast = document.getElementById('seo_inline_toast');
+    if (!toast) return;
+    toast.style.display = 'flex';
+    toast.style.background = isSuccess ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+    toast.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)';
+    toast.style.color = isSuccess ? '#10b981' : '#ef4444';
+    toast.innerHTML = '<div></div><button type="button" onclick="this.parentElement.style.display=\'none\'" style="background:none;border:none;color:inherit;cursor:pointer;font-size:16px;">&times;</button>';
+    toast.firstChild.textContent = message;
+}
+
+function clearSeoAssetCache() {
+    var btn = document.getElementById('btn_clear_seo_cache');
+    var label = document.getElementById('seo_cache_label');
+    if (btn) btn.disabled = true;
+    if (label) label.textContent = 'Limpando cache...';
+
+    var formData = new FormData();
+    formData.append('csrf_token', <?= json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+
+    fetch(<?= json_encode($baseUrl . '/admin/seo/clear-cache', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, {
+        method: 'POST',
+        headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token': <?= json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+        },
+        body: formData
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+        if (data && data.success) {
+            showSeoToast(data.message || 'Cache limpo com sucesso!', true);
+            if (label && data.stats) {
+                label.textContent = 'Limpar Cache (' + (data.stats.file_count || 0) + ' arq • ' + (data.stats.formatted_size || '0 B') + ')';
+            }
+        } else {
+            showSeoToast((data && data.message) ? data.message : 'Não foi possível limpar o cache.', false);
+            if (label) label.textContent = 'Limpar Cache';
+        }
+    })
+    .catch(function() {
+        showSeoToast('Erro de comunicação ao limpar o cache de assets.', false);
+        if (label) label.textContent = 'Limpar Cache';
+    })
+    .finally(function() {
+        if (btn) btn.disabled = false;
+    });
 }
 </script>

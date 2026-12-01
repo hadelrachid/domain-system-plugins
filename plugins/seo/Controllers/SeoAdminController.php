@@ -4,26 +4,27 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\seo\Controllers;
 
-use DomainSystem\Core\Contracts\RequestInterface;
 use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Responses\ViewResponse;
+use DomainSystem\Plugins\seo\Contracts\AssetCacheManagerInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditInterface;
-use DomainSystem\Plugins\seo\Repositories\PdoPageSpeedAuditRepository;
+use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
 use Throwable;
 
 /**
- * Controlador Administrativo do DomainSEO & Performance Hub.
+ * Controlador Administrativo do DomainSEO & Performance Hub (SRP / DIP).
  */
 class SeoAdminController
 {
     public function __construct(
         private readonly PageSpeedAuditInterface $auditService,
-        private readonly PdoPageSpeedAuditRepository $auditRepo,
-        private readonly ?SessionManagerInterface $session = null
+        private readonly PageSpeedAuditRepositoryInterface $auditRepo,
+        private readonly ?SessionManagerInterface $session = null,
+        private readonly ?AssetCacheManagerInterface $cacheManager = null
     ) {}
 
     public function index(Request $request): ResponseInterface
@@ -31,7 +32,14 @@ class SeoAdminController
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
         $latestPair = $this->auditRepo->getLatestPair();
         $history = $this->auditRepo->getHistory(15);
-        $defaultUrl = 'https://rachidd.com';
+        $defaultUrl = $this->resolveDefaultUrl($request);
+        $cacheStats = $this->cacheManager?->getStats() ?? [
+            'directory'      => '',
+            'exists'         => false,
+            'file_count'     => 0,
+            'total_bytes'    => 0,
+            'formatted_size' => '0 B',
+        ];
 
         $flash = $this->session ? $this->session->getFlash() : [];
         $flashMsg = $flash['msg'] ?? null;
@@ -44,6 +52,7 @@ class SeoAdminController
             'history'           => $history,
             'defaultUrl'        => $defaultUrl,
             'publicTestUrl'     => $this->auditService->getPublicTestUrl($defaultUrl),
+            'cacheStats'        => $cacheStats,
             'flashMsg'          => $flashMsg,
             'flashType'         => $flashType,
             'csrfToken'         => $this->session ? (string)$this->session->getCsrfToken() : '',
@@ -55,9 +64,25 @@ class SeoAdminController
     public function runAudit(Request $request): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
-        $targetUrl = trim((string)$request->input('url', 'https://rachidd.com'));
+
+        if (!$this->validateCsrf($request)) {
+            if ($this->isAjax($request)) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Token CSRF inválido ou expirado.',
+                ], 403);
+            }
+
+            if ($this->session) {
+                $this->session->setFlash('error', 'Token CSRF inválido ou expirado. Recarregue a página e tente novamente.');
+            }
+            return Response::redirect($baseUrl . '/admin/seo');
+        }
+
+        $defaultUrl = $this->resolveDefaultUrl($request);
+        $targetUrl = trim((string)$request->input('url', $defaultUrl));
         if ($targetUrl === '') {
-            $targetUrl = 'https://rachidd.com';
+            $targetUrl = $defaultUrl;
         }
 
         $strategy = strtolower(trim((string)$request->input('strategy', 'mobile')));
@@ -108,10 +133,110 @@ class SeoAdminController
         return Response::redirect($baseUrl . '/admin/seo');
     }
 
+    public function clearCache(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        if (!$this->validateCsrf($request)) {
+            if ($this->isAjax($request)) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Token CSRF inválido ou expirado.',
+                ], 403);
+            }
+
+            if ($this->session) {
+                $this->session->setFlash('error', 'Token CSRF inválido ou expirado.');
+            }
+            return Response::redirect($baseUrl . '/admin/seo');
+        }
+
+        $deleted = $this->cacheManager ? $this->cacheManager->clearAll() : 0;
+        $stats = $this->cacheManager ? $this->cacheManager->getStats() : [
+            'file_count'     => 0,
+            'total_bytes'    => 0,
+            'formatted_size' => '0 B',
+        ];
+
+        $message = $deleted > 0
+            ? "Cache limpo com sucesso! {$deleted} arquivo(s) minificado(s) removido(s)."
+            : 'O cache de assets já estava limpo.';
+
+        if ($this->isAjax($request)) {
+            return new JsonResponse([
+                'success'       => true,
+                'deleted_files' => $deleted,
+                'stats'         => $stats,
+                'message'       => $message,
+            ]);
+        }
+
+        if ($this->session) {
+            $this->session->setFlash('success', $message);
+        }
+
+        return Response::redirect($baseUrl . '/admin/seo');
+    }
+
     public function getAiFeed(Request $request): ResponseInterface
     {
         $summary = $this->auditRepo->getSummaryForAi();
         return new JsonResponse($summary);
+    }
+
+    /**
+     * Resolve dinamicamente a URL pública padrão do site atual (sem domínio hardcoded).
+     */
+    public function resolveDefaultUrl(?Request $request = null): string
+    {
+        if (defined('BASE_URL') && is_string(BASE_URL)) {
+            $base = rtrim(trim(BASE_URL), '/');
+            if ($base !== '' && preg_match('#^https?://#i', $base)) {
+                return $base;
+            }
+        }
+
+        $host = '';
+        if ($request !== null) {
+            $host = trim((string)$request->header('Host'));
+        }
+        if ($host === '' && !empty($_SERVER['HTTP_HOST'])) {
+            $host = trim((string)$_SERVER['HTTP_HOST']);
+        }
+
+        if ($host !== '' && preg_match('/^[a-z0-9.\-:\[\]]+$/i', $host)) {
+            $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                || (($_SERVER['SERVER_PORT'] ?? null) == 443)
+                || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+            $scheme = $https ? 'https' : 'http';
+            $basePath = defined('BASE_URL') && is_string(BASE_URL) && str_starts_with(BASE_URL, '/')
+                ? rtrim(BASE_URL, '/')
+                : '';
+            return $scheme . '://' . $host . $basePath;
+        }
+
+        return 'http://localhost';
+    }
+
+    private function validateCsrf(Request $request): bool
+    {
+        // Em produção `core.session` é sempre injetado (requireLink).
+        // Quando `$session` é omitido em testes unitários isolados, permite execução sem sessão.
+        if ($this->session === null) {
+            return true;
+        }
+
+        $expected = (string)$this->session->getCsrfToken();
+        if ($expected === '') {
+            return false;
+        }
+
+        $provided = (string)$request->input('csrf_token', '');
+        if ($provided === '') {
+            $provided = (string)$request->header('X-CSRF-Token');
+        }
+
+        return $provided !== '' && hash_equals($expected, $provided);
     }
 
     private function renderView(string $viewName, array $data = []): string

@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\seo\Repositories;
 
 use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
+use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
 use PDO;
 use Throwable;
 
 /**
  * Repositório PDO para persistência e consulta do histórico de auditorias de performance (ANSI SQL / SQLite / MySQL).
  */
-class PdoPageSpeedAuditRepository
+class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
 {
     private PDO $pdo;
     private bool $ensured = false;
@@ -120,7 +121,7 @@ class PdoPageSpeedAuditRepository
         ");
 
         $stmt->execute([
-            ':url'                 => (string)($data['url'] ?? 'https://rachidd.com'),
+            ':url'                 => (string)($data['url'] ?? 'http://localhost'),
             ':strategy'            => (string)($data['strategy'] ?? 'mobile'),
             ':score'               => (int)($data['score'] ?? 0),
             ':source'              => (string)($data['source'] ?? 'google_pagespeed_api'),
