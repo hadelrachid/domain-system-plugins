@@ -15,23 +15,23 @@ All plugins are distributed under the **MIT** license and require **Domain-Syste
 
 | Plugin / Module | Dedicated Repository | Current Status | Stable Version | Core Focus |
 | :--- | :--- | :---: | :---: | :--- |
-| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ⚡ Active Development | `v2.8.6` | Autonomous dropshipping engine with official AliExpress API (ISV App) sync, dynamic pricing, and orders. |
-| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ⚡ Active Development | `v2.8.6` | E-commerce and multi-gateway checkout engine (Pix, Credit Card, PayPal) with reactive webhooks. |
+| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ✅ Stable & Certified | `v2.10.21` | Autonomous dropshipping engine with official AliExpress API (ISV App), SOLID architecture (Assembly Line & SRP Controllers), electrical/size/color variants, Markdown/SEO tabs, `MessageToast`, and AJAX pricing. |
+| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ✅ Stable & Certified | `v2.8.8` | E-commerce and multi-gateway checkout engine (Mercado Pago Pix/Card/Orders, PayPal, Stripe) with strict SSL verification and idempotent webhooks. |
 | **Academy LMS** | [hadelrachid/academy](https://github.com/hadelrachid/academy) | ✅ Stable & Certified | `v2.8.6` | Full e-learning platform with courses, modules, multimedia player, PDF viewer, and student certificates. |
-| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Stable & Certified | `v2.8.6` | Frontend CMS engine with Full Site Editing (FSE), 14 modular blocks, and visual Drag & Drop editor. |
-| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Stable & Certified | `v2.8.6` | Search engine optimization (SEO), PageSpeed audits, native asset compression, and OpenGraph meta tags. |
+| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Stable & Certified | `v2.8.7` | Frontend CMS engine with Full Site Editing (FSE), 14 modular blocks, and visual Drag & Drop editor. |
+| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Stable & Certified | `v2.8.6` | Search engine optimization (SEO), PageSpeed performance (97% Mobile / 94% Desktop), native asset compression, and OpenGraph meta tags. |
 | **RachidD Analytics** | [hadelrachid/analytics](https://github.com/hadelrachid/analytics) | ✅ Stable & Certified | `v2.8.6` | Privacy-first real-time traffic monitoring and native dashboard metrics without third-party tracking scripts. |
 | **Online Radio** | [hadelrachid/radio_online](https://github.com/hadelrachid/radio_online) | ✅ Stable & Certified | `v2.8.6` | Live streaming audio player widget integrated into layout bars and dashboard themes. |
 | **Clock Widget** | [hadelrachid/clock_widget](https://github.com/hadelrachid/clock_widget) | ✅ Stable & Certified | `v2.8.6` | Customizable digital clock widget for CockPit header bars and admin dashboards. |
 
 ---
 
-## 🎯 Current Engineering Focus: E-Commerce & Dropshipping
+## 🏆 Production-Certified E-Commerce & Dropshipping Solution
 
-Active engineering is concentrated on the two core engines powering the **Online Dropshipping Store**:
+The two flagship engines powering the **Online Dropshipping Store** have achieved full production stability following a comprehensive SOLID architectural audit, strict SSL/CSRF hardening, and 100% automated test coverage:
 
-* **[DomainDrop](https://github.com/hadelrachid/domain_drop):** Automated AliExpress product catalog synchronization, dynamic profit margins, and resilient order fulfillment.
-* **[DomainCommerce](https://github.com/hadelrachid/commerce):** Streamlined storefront checkout, instant Pix/card payment settlement, and automated dispatch webhooks.
+* **[DomainDrop (`v2.10.21`)](https://github.com/hadelrachid/domain_drop):** Automated AliExpress product catalog curation via `ProductAssemblyLine`, OAuth2 API sync, voltage/electrical variants (127V/220V/Bivolt), interactive Markdown product tabs, SEO-editable titles/subtitles, and reactive `MessageToast` UI.
+* **[DomainCommerce (`v2.8.8`)](https://github.com/hadelrachid/commerce):** High-performance storefront checkout (97% Mobile / 94% Desktop on Google PageSpeed), instant settlement via Mercado Pago (Pix, Cards & Checkout Pro), PayPal, and Stripe, with tamper-proof server-side pricing and idempotent webhooks.
 
 ---
 

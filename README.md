@@ -15,23 +15,23 @@ Todos os módulos são distribuídos sob a licença **MIT** e exigem o **Domain-
 
 | Plugin / Módulo | Repositório Dedicado | Status Atual | Versão Estável | Foco Principal |
 | :--- | :--- | :---: | :---: | :--- |
-| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ⚡ Em Desenvolvimento Ativo | `v2.8.6` | Motor de dropshipping autônomo com API oficial do AliExpress (App ISV), precificação dinâmica e pedidos. |
-| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ⚡ Em Desenvolvimento Ativo | `v2.8.6` | Motor de comércio eletrônico, checkout desacoplado e liquidação financeira multigateway (Pix, Cartão, PayPal). |
+| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ✅ Estável e Homologado | `v2.10.21` | Motor autônomo de dropshipping com API oficial do AliExpress (App ISV), arquitetura SOLID (Linha de Montagem e Controladores SRP), variações elétricas/tamanhos/cores, abas Markdown/SEO, `MessageToast` e salvamento AJAX. |
+| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ✅ Estável e Homologado | `v2.8.8` | Motor de comércio eletrônico, checkout desacoplado e liquidação financeira multigateway (Mercado Pago Pix/Cartão/Orders, PayPal, Stripe) com SSL estrito e webhooks idempotentes. |
 | **Academy LMS** | [hadelrachid/academy](https://github.com/hadelrachid/academy) | ✅ Estável e Homologado | `v2.8.6` | Plataforma EAD completa com gestão de cursos, módulos, player multimídia, leitor de PDF e certificação. |
-| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Estável e Homologado | `v2.8.6` | Motor visual com Full Site Editing (FSE), 14 blocos modulares dinâmicos e editor visual Drag & Drop. |
-| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Estável e Homologado | `v2.8.6` | Otimização para buscadores (SEO), auditoria PageSpeed, compressão nativa de assets e meta tags OpenGraph. |
+| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Estável e Homologado | `v2.8.7` | Motor visual com Full Site Editing (FSE), 14 blocos modulares dinâmicos e editor visual Drag & Drop. |
+| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Estável e Homologado | `v2.8.6` | Otimização para buscadores (SEO), auditoria PageSpeed (97% Mobile / 94% Desktop), compressão nativa de assets e meta tags OpenGraph. |
 | **RachidD Analytics** | [hadelrachid/analytics](https://github.com/hadelrachid/analytics) | ✅ Estável e Homologado | `v2.8.6` | Monitoramento analítico de acessos em tempo real, privado e nativo, sem dependência de scripts externos. |
 | **Rádio Online** | [hadelrachid/radio_online](https://github.com/hadelrachid/radio_online) | ✅ Estável e Homologado | `v2.8.6` | Reprodutor e widget de streaming de áudio ao vivo integrado aos layouts e barras do sistema. |
 | **Clock Widget** | [hadelrachid/clock_widget](https://github.com/hadelrachid/clock_widget) | ✅ Estável e Homologado | `v2.8.6` | Widget de relógio digital customizável para cabeçalhos e dashboards do CockPit. |
 
 ---
 
-## 🎯 Foco Atual da Engenharia: Loja Virtual com Dropshipping
+## 🏆 Solução de E-Commerce & Dropshipping Homologada em Produção
 
-No momento, o ciclo mais ativo de desenvolvimento está concentrado nos dois motores que formam a **Solução de E-Commerce Dropshipping**:
+Os dois motores principais que formam a **Solução de E-Commerce Dropshipping** atingiram maturidade plena após auditoria arquitetural SOLID, endurecimento de segurança SSL/CSRF e cobertura completa por testes automatizados:
 
-* **[DomainDrop](https://github.com/hadelrachid/domain_drop):** Mineração de produtos virais, cálculo automatizado de margens de lucro/fretes e conexão direta com a API do AliExpress.
-* **[DomainCommerce](https://github.com/hadelrachid/commerce):** Checkout limpo e transparente, liquidação automática via Pix e cartão, e envio de webhooks de entrega.
+* **[DomainDrop (`v2.10.21`)](https://github.com/hadelrachid/domain_drop):** Mineração de produtos via `ProductAssemblyLine`, conexão OAuth2 oficial com a API do AliExpress, variações elétricas (127V/220V/Bivolt), abas interativas em Markdown, títulos/subtítulos editáveis para SEO e interface reativa com `MessageToast`.
+* **[DomainCommerce (`v2.8.8`)](https://github.com/hadelrachid/commerce):** Checkout limpo e transparente com alta performance (97% Mobile / 94% Desktop no PageSpeed), liquidação automática via Mercado Pago (Pix instantâneo, Cartão e Checkout Pro), PayPal e Stripe, além de webhooks idempotentes à prova de adulteração de preços.
 
 ---
 
