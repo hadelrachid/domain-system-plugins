@@ -138,11 +138,11 @@ $statusMap = [
         </div>
         <h1>📦 Rastrear Meu Pedido</h1>
         <p>
-            Informe o <strong>código do pedido</strong> (ex: <code>ORD-...</code>), seu <strong>código de rastreio dos Correios/Cainiao</strong> ou o <strong>e-mail</strong> usado na compra para acompanhar o despacho pela nossa curadoria no Brasil.
+            Informe o <strong>código exato do pedido</strong> (ex: <code>ORD-...</code>) recebido na confirmação da compra para acompanhar o despacho pela nossa curadoria no Brasil.
         </p>
 
         <form method="GET" action="<?= $baseUrl ?>/rastrear" class="ds-track-form">
-            <input type="text" name="codigo" value="<?= htmlspecialchars($searchCode, ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex: ORD-2026..., NM123456789BR ou seu@email.com" class="ds-track-input" required>
+            <input type="text" name="codigo" value="<?= htmlspecialchars($searchCode, ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex: ORD-20260415-XXXX" class="ds-track-input" required>
             <button type="submit" class="ds-track-btn">🔍 Consultar Rastreio</button>
         </form>
     </div>

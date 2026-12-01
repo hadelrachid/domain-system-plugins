@@ -193,16 +193,16 @@ $isCheckoutRedirect = str_contains($redirectVal, '/checkout/');
 
                     <div class="dd-auth-grid-2">
                         <div>
-                            <label for="reg-pass" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Senha (mín. 6 dígitos) *</label>
+                            <label for="reg-pass" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Senha (mín. 8 caracteres) *</label>
                             <div style="position: relative;">
-                                <input id="reg-pass" type="password" name="password" required minlength="6" placeholder="••••••" style="width: 100%; box-sizing: border-box; padding: 11px 42px 11px 14px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 14px;">
+                                <input id="reg-pass" type="password" name="password" required minlength="8" placeholder="••••••••" style="width: 100%; box-sizing: border-box; padding: 11px 42px 11px 14px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 14px;">
                                 <button type="button" onclick="ddTogglePass('reg-pass', this)" aria-label="Mostrar ou ocultar senha" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 6px; display: inline-flex; align-items: center; font-size: 16px;" title="Mostrar/ocultar senha">👁️</button>
                             </div>
                         </div>
                         <div>
                             <label for="reg-pass2" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Confirmar Senha *</label>
                             <div style="position: relative;">
-                                <input id="reg-pass2" type="password" name="password_confirm" required minlength="6" placeholder="••••••" style="width: 100%; box-sizing: border-box; padding: 11px 42px 11px 14px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 14px;">
+                                <input id="reg-pass2" type="password" name="password_confirm" required minlength="8" placeholder="••••••••" style="width: 100%; box-sizing: border-box; padding: 11px 42px 11px 14px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 14px;">
                                 <button type="button" onclick="ddTogglePass('reg-pass2', this)" aria-label="Mostrar ou ocultar confirmação de senha" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 6px; display: inline-flex; align-items: center; font-size: 16px;" title="Mostrar/ocultar senha">👁️</button>
                             </div>
                         </div>

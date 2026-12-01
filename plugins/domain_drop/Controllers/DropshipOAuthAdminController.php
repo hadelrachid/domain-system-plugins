@@ -310,7 +310,7 @@ class DropshipOAuthAdminController
     private function resolveOAuthCallbackUrl(string $baseUrl): string
     {
         $config = $this->loadConfig();
-        $configuredUri = trim((string)($config['oauth_redirect_uri'] ?? ''));
+        $configuredUri = trim((string)($config['oauth_redirect_uri'] ?? ($config['callback_url'] ?? '')));
         if ($configuredUri !== '') {
             return $configuredUri;
         }

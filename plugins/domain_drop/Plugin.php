@@ -125,10 +125,13 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 }
             }
 
+            $configuredGateway = trim((string)($data['gateway_url'] ?? 'https://api-sg.aliexpress.com/sync'));
+            $syncGateway = preg_replace('#/rest/?$#i', '/sync', $configuredGateway) ?: 'https://api-sg.aliexpress.com/sync';
+
             $client = new AliExpressApiClient(
                 appKey: $appKey,
                 appSecret: $appSecret,
-                gatewayUrl: 'https://api-sg.aliexpress.com/sync',
+                gatewayUrl: $syncGateway,
                 timeout: 15,
                 accessToken: $accessToken
             );
@@ -763,12 +766,37 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             // Isolamento gracioso
                         }
                     } else {
-                        // Se o pedido já existia em status pending, atualiza para paid e enriquece com dossiê
+                        // Se o pedido já existia em status pending, atualiza para paid preservando os dados existentes
                         $currStatus = strtolower((string)($existing['status'] ?? 'pending'));
                         if (in_array($currStatus, ['pending', ''], true)) {
                             $orderRepo->updateFulfillment($orderRef, 'paid');
                         }
-                        if (method_exists($orderRepo, 'updateOrderDossier')) {
+
+                        $productDto = null;
+                        $aeProductId = (string)($existing['aliexpress_product_id'] ?? '');
+                        $productTitle = (string)($existing['product_title'] ?? ('Pedido #' . $orderRef));
+                        $requestedSku = (string)($existing['selected_sku'] ?? ($payload['sku'] ?? ($payload['selected_sku'] ?? '')));
+                        $selectedColor = $existing['selected_color'] ?? null;
+                        $selectedSize = $existing['selected_size'] ?? null;
+                        $qty = max(1, (int)($existing['quantity'] ?? ($payload['quantity'] ?? 1)));
+                        $supplierUrl = $existing['supplier_url'] ?? null;
+                        $sellerName = $existing['supplier_store'] ?? null;
+                        $dossier = $existing['fulfillment_dossier'] ?? null;
+
+                        if ($itemId > 0) {
+                            try {
+                                /** @var DropshipCatalogRepositoryInterface $catRepo */
+                                $catRepo = $runtime->make(DropshipCatalogRepositoryInterface::class);
+                                $productDto = $catRepo->findById($itemId);
+                                if ($productDto !== null) {
+                                    $aeProductId = $aeProductId !== '' ? $aeProductId : $productDto->aliexpressId;
+                                    $productTitle = $productTitle !== '' ? $productTitle : $productDto->title;
+                                }
+                            } catch (Throwable $e) {
+                            }
+                        }
+
+                        if (method_exists($orderRepo, 'updateOrderDossier') && $dossier !== null) {
                             $orderRepo->updateOrderDossier($orderRef, [
                                 'selected_sku'        => $requestedSku,
                                 'selected_color'      => $selectedColor,
@@ -791,9 +819,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         $sessionId = session_id() ?: null;
 
                         $demandTracker->recordInteraction(new \DomainSystem\Plugins\domain_drop\DTO\DemandEvent(
-                            productId: $aeProductId ?: (string)$itemId,
-                            productTitle: $productTitle,
-                            categorySlug: $productDto?->category ?: 'geral',
+                            productId: ($aeProductId ?? '') !== '' ? (string)$aeProductId : (string)$itemId,
+                            productTitle: ($productTitle ?? '') !== '' ? (string)$productTitle : ('Pedido #' . $orderRef),
+                            categorySlug: isset($productDto) && $productDto !== null ? ($productDto->category ?: 'geral') : 'geral',
                             actionType: 'conversion',
                             sessionId: $sessionId,
                             customerId: $cId ?: null,

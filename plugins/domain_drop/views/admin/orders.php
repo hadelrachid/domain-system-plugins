@@ -414,6 +414,7 @@ foreach ($orders as $ordItem) {
                                     <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">
 
                                     <div style="display: flex; gap: 6px;">
+                                        <input type="text" name="aliexpress_order_id" placeholder="ID Pedido AliExpress" value="<?= $e($o['aliexpress_order_id'] ?? '') ?>" style="width: 135px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #45f3ff; padding: 6px 8px; border-radius: 4px; font-size: 11.5px; font-family: monospace;" title="ID do Pedido no AliExpress (habilita rastreio SDK)">
                                         <input type="text" name="tracking_code" placeholder="Cód. Rastreio" value="<?= $e($o['tracking_code'] ?? '') ?>" style="width: 115px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 6px 8px; border-radius: 4px; font-size: 12px;">
                                         <select name="status" style="background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 6px 8px; border-radius: 4px; font-size: 12px;">
                                             <option value="paid" <?= $ordStatus === 'paid' ? 'selected' : '' ?>>Pago</option>
@@ -427,8 +428,9 @@ foreach ($orders as $ordItem) {
                                             <option value="BR" <?= $slaOrigin === 'BR' ? 'selected' : '' ?>>🇧🇷 Brasil (7d)</option>
                                             <option value="CN" <?= $slaOrigin === 'CN' ? 'selected' : '' ?>>🇨🇳 China (25d)</option>
                                         </select>
+                                        <input type="number" name="expected_delivery_days" min="1" max="90" placeholder="SLA (d)" value="<?= (int)($o['expected_delivery_days'] ?? ($slaOrigin === 'BR' ? 7 : 25)) ?>" style="width: 62px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 5px 6px; border-radius: 4px; font-size: 11.5px;" title="Prazo esperado de entrega (dias)">
                                         <input type="email" name="seller_email" placeholder="E-mail fornecedor" value="<?= $e($o['seller_email'] ?? '') ?>" style="width: 130px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 11.5px;">
-                                        <button type="submit" style="background: rgba(69, 243, 255, 0.15); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 6px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;" title="Salvar Rastreio, Origem e Status">
+                                        <button type="submit" style="background: rgba(69, 243, 255, 0.15); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 6px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;" title="Salvar Rastreio, ID AliExpress, Origem e Status">
                                             <i class="fas fa-save"></i>
                                         </button>
                                     </div>

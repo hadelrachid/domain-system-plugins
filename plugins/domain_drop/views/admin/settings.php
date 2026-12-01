@@ -615,6 +615,19 @@
 
     // Cronômetros ao vivo para Ciclos Operacionais e Validade do Token
     (function initTelemetryCountdowns() {
+        var cronTickSent = false;
+        function triggerBackgroundCronTick() {
+            if (cronTickSent) return;
+            cronTickSent = true;
+            fetch('<?= $baseUrl ?>/dropship/cron-tick', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            }).catch(function() {});
+        }
+        <?php if ($priceEnabled && $priceIsDue): ?>
+        triggerBackgroundCronTick();
+        <?php endif; ?>
+
         function pad2(n) { return n < 10 ? '0' + n : String(n); }
         setInterval(function() {
             ['ddDailyCountdown', 'ddPriceCountdown'].forEach(function(id) {
@@ -624,6 +637,7 @@
                 if (rem <= 0) {
                     el.textContent = 'Pronto p/ executar';
                     el.style.color = '#4ade80';
+                    triggerBackgroundCronTick();
                     return;
                 }
                 rem -= 1;

@@ -2337,7 +2337,8 @@ class ProductMiningService implements ProductMiningServiceInterface
                     $newCostBrl = null;
 
                     if (!empty($remoteData) && is_array($remoteData)) {
-                        $root = $remoteData['result'] ?? $remoteData;
+                        $unwrapped = $remoteData['aliexpress_ds_product_get_response'] ?? $remoteData;
+                        $root = $unwrapped['result'] ?? $unwrapped;
                         $baseInfo = $root['ae_item_base_info_dto'] ?? [];
                         $skuDtos = $root['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o'] ?? ($root['ae_item_sku_info_dtos'] ?? []);
                         $minSkuCost = null;
@@ -2677,8 +2678,10 @@ class ProductMiningService implements ProductMiningServiceInterface
         // 2. Extrai estoque atual real a partir da mesma resposta do SDK do AliExpress
         $sdkStock = null;
         if (is_array($remote) && !empty($remote)) {
-                    $sdkNode = $remote['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o']
-                        ?? ($remote['result']['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o'] ?? null);
+                    $unwrappedRemote = $remote['aliexpress_ds_product_get_response'] ?? $remote;
+                    $sdkRoot = $unwrappedRemote['result'] ?? $unwrappedRemote;
+                    $sdkNode = $sdkRoot['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o']
+                        ?? ($sdkRoot['ae_item_sku_info_dtos'] ?? null);
                     if (is_array($sdkNode) && !empty($sdkNode)) {
                         $skuList = isset($sdkNode['sku_id']) || isset($sdkNode['id']) ? [$sdkNode] : $sdkNode;
                         $matchedStock = null;
@@ -2796,12 +2799,9 @@ class ProductMiningService implements ProductMiningServiceInterface
     public function updateConfigField(string $key, mixed $value): void
     {
         $file = $this->getConfigFilePath();
-        $config = $this->loadConfig();
-        $config[$key] = $value;
-        $dir = dirname($file);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-        @file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        AtomicConfigStorage::update($file, static function (array $config) use ($key, $value): array {
+            $config[$key] = $value;
+            return $config;
+        });
     }
 }

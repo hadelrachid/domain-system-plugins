@@ -83,7 +83,7 @@ interface ProductMiningServiceInterface
      * @param int $itemsPerCategory Quantidade de produtos frescos minerados por categoria (padrão 10 = ~80 a 100 produtos no ciclo diário de 24h)
      * @return array<string, mixed> Resumo da rodada executada
      */
-    public function runDailyAutomatedRotation(int $itemsPerCategory = 10): array;
+    public function runDailyAutomatedRotation(int $itemsPerCategory = 10, ?string $warehouseOrigin = null): array;
 
     /**
      * Retorna os metadados do ciclo diário de 24 horas:

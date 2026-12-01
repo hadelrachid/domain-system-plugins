@@ -60,7 +60,7 @@ final class ConfigOAuthTokenRepository implements OAuthTokenRepositoryInterface
             expiresIn:        $expiresIn,
             refreshExpiresIn: $refreshExpiresIn,
             account:          (string)($config['oauth_account'] ?? ''),
-            createdAt:        $expiresAt > 0 ? ($expiresAt - 2592000) : time()
+            createdAt:        time()
         );
     }
 

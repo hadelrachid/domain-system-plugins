@@ -323,8 +323,8 @@
                         body: finishData,
                         headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     }).finally(function() {
-                        if (typeof window.showDropToast === 'function') {
-                            window.showDropToast('🎉 Mineração concluída com sucesso! ' + totalMinedAll + ' novos produtos adicionados.', 'success');
+                        if (typeof window.MessageToast !== 'undefined') {
+                            window.MessageToast.success('🎉 Mineração concluída com sucesso! ' + totalMinedAll + ' novos produtos adicionados.');
                         }
                         setTimeout(function() {
                             window.location.reload();
@@ -540,8 +540,8 @@
                         if (pStageMiner) pStageMiner.textContent = minedTotal + ' produtos de ' + category + ' minerados com fotos, links e preços.';
                         if (pCountMiner) pCountMiner.textContent = minedTotal + ' / ' + limit + ' itens ativos (100%)';
 
-                        if (typeof window.showDropToast === 'function') {
-                            window.showDropToast('🎉 ' + minedTotal + ' produtos de ' + category + ' minerados com sucesso!', 'success');
+                        if (typeof window.MessageToast !== 'undefined') {
+                            window.MessageToast.success('🎉 ' + minedTotal + ' produtos de ' + category + ' minerados com sucesso!');
                         }
                         setTimeout(function() {
                             window.location.reload();
@@ -557,8 +557,8 @@
                         if (pStageMiner) pStageMiner.textContent = warnMsg;
                         if (pCountMiner) pCountMiner.textContent = '0 / ' + limit + ' itens';
 
-                        if (typeof window.showDropToast === 'function') {
-                            window.showDropToast(warnMsg, 'warning');
+                        if (typeof window.MessageToast !== 'undefined') {
+                            window.MessageToast.warning(warnMsg);
                         }
                         setTimeout(function() {
                             btnMiner.disabled = false;
@@ -578,8 +578,8 @@
                     if (pStatusMiner) pStatusMiner.innerHTML = '<i class="fas fa-exclamation-triangle" style="color: #ef4444;"></i> Erro na Mineração';
                     if (pStageMiner) pStageMiner.textContent = err.message || 'Falha na conexão com o banco ou API.';
 
-                    if (typeof window.showDropToast === 'function') {
-                        window.showDropToast(err.message || 'Erro ao minerar produtos.', 'error');
+                    if (typeof window.MessageToast !== 'undefined') {
+                        window.MessageToast.error(err.message || 'Erro ao minerar produtos.');
                     }
                     setTimeout(function() {
                         btnMiner.disabled = false;
@@ -1882,11 +1882,11 @@
                     const saleEl = document.getElementById('prod-sale-brl-' + id);
                     if (saleEl) saleEl.innerText = data.sale_formatted;
 
-                    const costBrlEl = document.getElementById('prod-cost-brl-' + id);
-                    if (costBrlEl) costBrlEl.innerText = data.cost_formatted;
-
                     const costUsdEl = document.getElementById('prod-cost-usd-' + id);
-                    if (costUsdEl) costUsdEl.innerText = '$' + parseFloat(data.cost_price_usd).toFixed(2);
+                    if (costUsdEl) {
+                        const costUsdText = '$' + parseFloat(data.cost_price_usd).toFixed(2);
+                        costUsdEl.innerText = data.cost_formatted ? (costUsdText + ' (~' + data.cost_formatted + ')') : costUsdText;
+                    }
 
                     closePriceModal();
                     MessageToast.success(data.message || 'Preço atualizado com sucesso!');
@@ -2026,6 +2026,11 @@
             $freteTipo = (string)($p->attributes['frete_tipo'] ?? ($freteGratis ? 'gratis' : 'pago'));
             $freteValor = (float)($p->attributes['frete_valor'] ?? 0.0);
 
+            $itemCostUsd = (float)($p->costPriceUsd ?? 0.0);
+            $itemCostBrl = round($itemCostUsd * (float)($rate ?? 5.50), 2);
+            $itemSaleBrl = (float)($p->salePriceBrl ?? 0.0);
+            $itemProfitBrl = round(max(0.0, $itemSaleBrl - $itemCostBrl), 2);
+
             $mediaMap[(string)(int)$p->id] = [
                 'id'                 => (int)$p->id,
                 'title'              => (string)$p->title,
@@ -2036,8 +2041,12 @@
                 'isChina'            => (bool)$isCn,
                 'origin'             => $isBr ? 'BR' : ($isCn ? 'CN' : 'GLOBAL'),
                 'category'           => (string)($p->category ?? 'Geral'),
-                'salePriceBrl'       => (float)($p->salePriceBrl ?? 0.0),
-                'saleFormatted'      => 'R$ ' . number_format((float)($p->salePriceBrl ?? 0.0), 2, ',', '.'),
+                'costPriceUsd'       => $itemCostUsd,
+                'costBrl'            => $itemCostBrl,
+                'saleBrl'            => $itemSaleBrl,
+                'profitBrl'          => $itemProfitBrl,
+                'salePriceBrl'       => $itemSaleBrl,
+                'saleFormatted'      => 'R$ ' . number_format($itemSaleBrl, 2, ',', '.'),
                 'mainImageUrl'       => (string)($p->mainImageUrl ?: ($imgs[0] ?? '')),
                 'videoUrl'           => $vUrl,
                 'downloadVideoUrl'   => $baseUrl . '/admin/dropship/download-video?id=' . (int)$p->id,
@@ -2103,7 +2112,7 @@
 
             document.getElementById('imagesModalTitle').textContent = activeImagesState.title;
             document.getElementById('imagesModalTitle').title = activeImagesState.title;
-            var directUrl = (item.attributes && item.attributes.aliexpress_url) ? item.attributes.aliexpress_url : '';
+            var directUrl = item.aliexpressUrl || item.directAeUrl || '';
             var isRealId = activeImagesState.aliexpressId && /^\d{8,24}$/.test(String(activeImagesState.aliexpressId));
             document.getElementById('imagesModalAeLink').href = directUrl
                 ? directUrl

@@ -77,8 +77,9 @@ class AliExpressApiClient implements AliExpressApiClientInterface
         $allParams = array_merge($cleanParams, $sysParams);
         $sysParams['sign'] = $this->generateSignature($apiMethod, $allParams);
 
-        // Monta a Query String dos parâmetros de sistema
-        $requestUrl = $this->gatewayUrl . '?' . http_build_query($sysParams);
+        // Monta a Query String dos parâmetros de sistema garantindo endpoint /sync para chamadas TOP
+        $syncUrl = preg_replace('#/rest/?$#i', '/sync', $this->gatewayUrl) ?: $this->gatewayUrl;
+        $requestUrl = $syncUrl . '?' . http_build_query($sysParams);
 
         return $this->sendHttpRequest($requestUrl, $cleanParams);
     }
