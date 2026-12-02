@@ -103,15 +103,23 @@ class PayPalGateway implements PaymentGatewayInterface
                     return PaymentResult::failure($orderRef, 'Falha de autenticação com o PayPal. Verifique o Client ID e Client Secret.', 'paypal');
                 }
 
+                $itemType = (string)($orderData['item_type'] ?? 'course');
+                $isProduct = in_array($itemType, ['dropship_product', 'dropship', 'product'], true);
+                $cancelPrefix = $isProduct ? '/checkout/produto/' : '/checkout/curso/';
+                $brandName = (defined('SITE_NAME') && trim((string)SITE_NAME) !== '')
+                    ? substr(trim((string)SITE_NAME), 0, 127)
+                    : ($isProduct ? 'Loja Oficial' : 'Academy');
+
                 $returnUrl = $this->resolveAbsoluteUrl('/checkout/paypal/success?order_ref=' . urlencode($orderRef));
-                $cancelUrl = $this->resolveAbsoluteUrl('/checkout/curso/' . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
+                $cancelUrl = $this->resolveAbsoluteUrl($cancelPrefix . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
 
                 $orderPayload = [
                     'intent'         => 'CAPTURE',
                     'purchase_units' => [
                         [
                             'reference_id' => $orderRef,
-                            'description'  => (string)($orderData['description'] ?? "Curso Academy - Pedido {$orderRef}"),
+                            'custom_id'    => $orderRef,
+                            'description'  => (string)($orderData['description'] ?? "Pedido {$orderRef}"),
                             'amount'       => [
                                 'currency_code' => $currency,
                                 'value'         => number_format($total, 2, '.', ''),
@@ -119,7 +127,7 @@ class PayPalGateway implements PaymentGatewayInterface
                         ],
                     ],
                     'application_context' => [
-                        'brand_name'          => 'Academy',
+                        'brand_name'          => $brandName,
                         'landing_page'        => 'BILLING',
                         'user_action'         => 'PAY_NOW',
                         'return_url'          => $returnUrl,

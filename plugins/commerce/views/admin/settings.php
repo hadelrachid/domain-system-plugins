@@ -142,7 +142,7 @@
                 Permite que alunos do mundo inteiro paguem com saldo PayPal ou cartões internacionais. Conecte com suas credenciais obtidas no Portal de Desenvolvedores do PayPal.
             </p>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
                 <div>
                     <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Client ID (Sandbox ou Live)</label>
                     <input type="text" id="pp_client_id_input" name="paypal_client_id" value="<?= htmlspecialchars((string)($settings['paypal_client_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="YS... ou Live Client ID" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
@@ -153,6 +153,10 @@
                         <input type="password" id="pp_client_secret_input" name="paypal_client_secret" value="<?= htmlspecialchars((string)($settings['paypal_client_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="E... ou Live Secret" style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
                         <button type="button" onclick="commTogglePass('pp_client_secret_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'" title="Revelar ou ocultar secret" aria-label="Mostrar ou ocultar secret">👁️</button>
                     </div>
+                </div>
+                <div>
+                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Webhook ID (Live Webhooks)</label>
+                    <input type="text" id="pp_webhook_id_input" name="paypal_webhook_id" value="<?= htmlspecialchars((string)($settings['paypal_webhook_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex: 5WH12345AB678901C" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
                 </div>
             </div>
 
@@ -200,7 +204,7 @@
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
                 <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Secret Key (<code>sk_test_...</code> ou <code>sk_live_...</code>)</label>
+                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Secret Key (<code>rk_live_...</code>, <code>sk_live_...</code> ou <code>sk_test_...</code>)</label>
                     <div style="display: flex; align-items: stretch;">
                         <input type="password" id="stripe_secret_key_input" name="stripe_secret_key" value="<?= htmlspecialchars((string)($settings['stripe_secret_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="sk_test_..." style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
                         <button type="button" onclick="commTogglePass('stripe_secret_key_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'" title="Revelar ou ocultar chave" aria-label="Mostrar ou ocultar chave">👁️</button>

@@ -57,7 +57,8 @@ class StripeGateway implements PaymentGatewayInterface
         if ($this->settings && (bool)$this->settings->get('stripe_sandbox', false)) {
             return true;
         }
-        return str_starts_with((string)$this->secretKey, 'sk_test_');
+        $k = (string)$this->secretKey;
+        return str_starts_with($k, 'sk_test_') || str_starts_with($k, 'rk_test_');
     }
 
     private function resolveAbsoluteUrl(string $path): string
@@ -97,8 +98,12 @@ class StripeGateway implements PaymentGatewayInterface
         // Se estiver em modo de produção/configurado com chaves ativas
         if ($this->isConfigured()) {
             try {
+                $itemType = (string)($orderData['item_type'] ?? 'course');
+                $cancelPrefix = in_array($itemType, ['dropship_product', 'dropship', 'product'], true)
+                    ? '/checkout/produto/'
+                    : '/checkout/curso/';
                 $successUrl = $this->resolveAbsoluteUrl('/checkout/stripe/success?session_id={CHECKOUT_SESSION_ID}&order_ref=' . urlencode($orderRef));
-                $cancelUrl = $this->resolveAbsoluteUrl('/checkout/curso/' . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
+                $cancelUrl = $this->resolveAbsoluteUrl($cancelPrefix . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
 
                 $params = [
                     'mode'                 => 'payment',
@@ -213,7 +218,7 @@ class StripeGateway implements PaymentGatewayInterface
 
             $data = json_decode((string)$res, true);
             if ($code === 200 && is_array($data) && isset($data['object'])) {
-                $env = str_starts_with($key, 'sk_test_') ? 'Modo Teste (Sandbox)' : 'Produção Real (Live)';
+                $env = (str_starts_with($key, 'sk_test_') || str_starts_with($key, 'rk_test_')) ? 'Modo Teste (Sandbox)' : 'Produção Real (Live)';
                 return [
                     'ok'      => true,
                     'message' => "Stripe Conectado com Sucesso! Chave Secreta Válida em {$env}.",
