@@ -262,6 +262,12 @@ class MercadoPagoGateway implements PaymentGatewayInterface
             return null;
         }
 
+        // Validação criptográfica HMAC (x-signature) quando o Webhook Secret estiver configurado
+        if (!$this->verifyWebhookSignature($request, (string)$paymentId)) {
+            error_log('[MercadoPagoGateway] Assinatura x-signature inválida no webhook paymentId=' . (string)$paymentId);
+            return null;
+        }
+
         // Se tiver token configurado, faz a checagem no endpoint oficial para validar a autenticidade
         if ($this->isConfigured()) {
             try {
@@ -317,6 +323,88 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         }
 
         return null;
+    }
+
+    /**
+     * Valida a assinatura HMAC-SHA256 oficial do Mercado Pago (`x-signature` + `x-request-id`)
+     * quando `mercadopago_webhook_secret` está configurado nas settings ou no ambiente.
+     */
+    public function verifyWebhookSignature(RequestInterface $request, string $paymentId): bool
+    {
+        $secret = trim((string)($this->settings?->get('mercadopago_webhook_secret', '') ?: (getenv('MERCADOPAGO_WEBHOOK_SECRET') ?: '')));
+        if ($secret === '') {
+            // Sem secret configurado: segue com validação server-to-server via GET /v1/payments/{id}
+            return true;
+        }
+
+        $xSignature = trim((string)$request->header('x-signature'));
+        $xRequestId = trim((string)$request->header('x-request-id'));
+        if ($xSignature === '') {
+            return false;
+        }
+
+        $ts = '';
+        $v1 = '';
+        foreach (explode(',', $xSignature) as $part) {
+            $kv = explode('=', trim($part), 2);
+            if (count($kv) === 2) {
+                if (trim($kv[0]) === 'ts') {
+                    $ts = trim($kv[1]);
+                } elseif (trim($kv[0]) === 'v1') {
+                    $v1 = trim($kv[1]);
+                }
+            }
+        }
+
+        if ($ts === '' || $v1 === '') {
+            return false;
+        }
+
+        $manifest = 'id:' . strtolower(trim($paymentId)) . ';';
+        if ($xRequestId !== '') {
+            $manifest .= 'request-id:' . $xRequestId . ';';
+        }
+        $manifest .= 'ts:' . $ts . ';';
+
+        $expected = hash_hmac('sha256', $manifest, $secret);
+        return hash_equals($expected, $v1);
+    }
+
+    /**
+     * Consulta ativa do status de um pagamento PIX/Cartão diretamente na API oficial do Mercado Pago
+     * (garante confirmação em tempo real no polling mesmo se o webhook atrasar ou falhar).
+     *
+     * @return array{status: string, transaction_id: string, total: float, order_ref: string}|null
+     */
+    public function checkPaymentStatus(string $transactionId): ?array
+    {
+        $txId = trim($transactionId);
+        if ($txId === '' || !$this->isConfigured() || str_starts_with($txId, 'MP_DEMO_') || str_starts_with($txId, 'MP_PIX_STATIC_')) {
+            return null;
+        }
+
+        try {
+            $endpoint = $this->apiBaseUrl . '/v1/payments/' . urlencode($txId);
+            $paymentInfo = $this->sendHttpRequest('GET', $endpoint);
+            $rawStatus = strtolower((string)($paymentInfo['status'] ?? ''));
+
+            if ($rawStatus === '') {
+                return null;
+            }
+
+            $normalized = $rawStatus === 'approved'
+                ? 'approved'
+                : ($rawStatus === 'refunded' ? 'refunded' : 'pending');
+
+            return [
+                'status'         => $normalized,
+                'transaction_id' => $txId,
+                'total'          => (float)($paymentInfo['transaction_amount'] ?? 0.0),
+                'order_ref'      => (string)($paymentInfo['external_reference'] ?? ''),
+            ];
+        } catch (Throwable $e) {
+            return null;
+        }
     }
 
     /**

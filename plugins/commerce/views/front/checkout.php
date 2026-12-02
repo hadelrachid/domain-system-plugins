@@ -207,9 +207,18 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                             $currentVal = $selectedVariantOptions[$axisName] ?? '';
                                             foreach ($options as $optVal):
                                                 $isSelected = ($optVal === $currentVal);
+                                                $optHasStock = empty($productVariants);
+                                                foreach ($productVariants as $pvCheck) {
+                                                    $pvOpts = is_object($pvCheck) ? ($pvCheck->options ?? []) : ($pvCheck['options'] ?? []);
+                                                    $pvStock = is_object($pvCheck) ? (int)($pvCheck->stock ?? 1) : (int)($pvCheck['stock'] ?? 1);
+                                                    if (($pvOpts[$axisName] ?? null) === $optVal && $pvStock > 0) {
+                                                        $optHasStock = true;
+                                                        break;
+                                                    }
+                                                }
                                             ?>
-                                                <option value="<?= htmlspecialchars($optVal) ?>" <?= $isSelected ? 'selected' : '' ?>>
-                                                    <?= htmlspecialchars($optVal) ?>
+                                                <option value="<?= htmlspecialchars($optVal) ?>" <?= $isSelected ? 'selected' : '' ?> <?= !$optHasStock ? 'disabled' : '' ?>>
+                                                    <?= htmlspecialchars($optVal) ?><?= !$optHasStock ? ' (Esgotado)' : '' ?>
                                                 </option>
                                             <?php endforeach; ?>
                                         </select>

@@ -744,6 +744,60 @@ class CheckoutController
 
         $status = (string)($order['status'] ?? 'pending');
         $isPaid = $status === 'paid';
+
+        // Confirmação ativa (fallback de webhook): se o pedido PIX ainda estiver pendente e já possuir transaction_id,
+        // consulta diretamente a API oficial do gateway para aprovar e disparar fulfillment em tempo real.
+        if (!$isPaid && $status === 'pending' && !empty($order['transaction_id'])) {
+            $gwId = (string)($order['gateway'] ?? '');
+            $gateway = $gwId !== '' ? $this->gatewayRegistry->get($gwId) : null;
+            if ($gateway !== null && method_exists($gateway, 'checkPaymentStatus')) {
+                $remote = $gateway->checkPaymentStatus((string)$order['transaction_id']);
+                if (is_array($remote) && ($remote['status'] ?? '') === 'approved') {
+                    $paidAmt = round((float)($remote['total'] ?? 0.0), 2);
+                    $expectedAmt = round((float)($order['total'] ?? 0.0), 2);
+                    if ($expectedAmt <= 0.0 || $paidAmt + 0.01 >= $expectedAmt) {
+                        $updated = $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)$order['transaction_id']);
+                        if ($updated) {
+                            $status = 'paid';
+                            $isPaid = true;
+
+                            $meta = [];
+                            if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
+                                $decodedMeta = json_decode($order['metadata_json'], true);
+                                if (is_array($decodedMeta)) {
+                                    $meta = $decodedMeta;
+                                }
+                            }
+
+                            if ($this->dispatcher !== null) {
+                                try {
+                                    $this->dispatcher->dispatch('payment.approved', [
+                                        'user_id'           => (int)$order['user_id'],
+                                        'course_id'         => (int)$order['item_id'],
+                                        'item_id'           => (int)$order['item_id'],
+                                        'item_type'         => (string)($order['item_type'] ?? 'course'),
+                                        'order_ref'         => $orderRef,
+                                        'total'             => (float)($order['total'] ?? 0.0),
+                                        'sku'               => (string)($meta['sku'] ?? ''),
+                                        'quantity'          => (int)($meta['quantity'] ?? 1),
+                                        'unit_price'        => (float)($meta['unit_price'] ?? $order['total'] ?? 0.0),
+                                        'seller_info'       => is_array($meta['seller_info'] ?? null) ? $meta['seller_info'] : [],
+                                        'customer_name'     => (string)($meta['customer_name'] ?? 'Cliente'),
+                                        'customer_email'    => (string)($meta['customer_email'] ?? ''),
+                                        'customer_phone'    => (string)($meta['customer_phone'] ?? ''),
+                                        'customer_document' => (string)($meta['customer_document'] ?? ''),
+                                        'shipping_address'  => is_array($meta['shipping_address'] ?? null) ? $meta['shipping_address'] : [],
+                                    ]);
+                                } catch (\Throwable $e) {
+                                    error_log('[CheckoutController::checkStatus] Falha ao disparar payment.approved order=' . $orderRef . ': ' . $e->getMessage());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
         $isPhysicalOrder = in_array((string)($order['item_type'] ?? ''), ['dropship_product', 'dropship', 'product'], true);
 
