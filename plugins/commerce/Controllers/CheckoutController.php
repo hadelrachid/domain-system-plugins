@@ -911,9 +911,12 @@ class CheckoutController
                 }
 
                 $txId = (string)($verified['transaction_id'] ?? $sessionId);
-                $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
-                    ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
-                    : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+                $transitioned = true;
+                if (method_exists($this->orderRepo, 'markPaidIfPending')) {
+                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                } else {
+                    $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+                }
 
                 if ($transitioned && $this->dispatcher !== null) {
                     try {
@@ -932,9 +935,12 @@ class CheckoutController
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($sessionId) && $this->isDemoModeEnabled()) {
             $txId = 'STRIPE_DEMO_' . time();
-            $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
-                ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
-                : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+            $transitioned = true;
+            if (method_exists($this->orderRepo, 'markPaidIfPending')) {
+                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+            } else {
+                $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+            }
 
             if ($transitioned && $this->dispatcher !== null) {
                 try {
@@ -1000,9 +1006,12 @@ class CheckoutController
                 }
 
                 $txId = (string)($captured['transaction_id'] ?? $token);
-                $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
-                    ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
-                    : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+                $transitioned = true;
+                if (method_exists($this->orderRepo, 'markPaidIfPending')) {
+                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                } else {
+                    $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+                }
 
                 if ($transitioned && $this->dispatcher !== null) {
                     try {
@@ -1021,9 +1030,12 @@ class CheckoutController
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($token) && $this->isDemoModeEnabled()) {
             $txId = 'PAYPAL_DEMO_' . time();
-            $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
-                ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
-                : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+            $transitioned = true;
+            if (method_exists($this->orderRepo, 'markPaidIfPending')) {
+                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+            } else {
+                $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+            }
 
             if ($transitioned && $this->dispatcher !== null) {
                 try {
