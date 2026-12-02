@@ -15,14 +15,16 @@ Todos os módulos são distribuídos sob a licença **MIT** e exigem o **Domain-
 
 | Plugin / Módulo | Repositório Dedicado | Status Atual | Versão Estável | Foco Principal |
 | :--- | :--- | :---: | :---: | :--- |
-| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ✅ Estável e Homologado | `v2.10.21` | Motor autônomo de dropshipping com API oficial do AliExpress (App ISV), arquitetura SOLID (Linha de Montagem e Controladores SRP), variações elétricas/tamanhos/cores, abas Markdown/SEO, `MessageToast` e salvamento AJAX. |
-| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ✅ Estável e Homologado | `v2.8.8` | Motor de comércio eletrônico, checkout desacoplado e liquidação financeira multigateway (Mercado Pago Pix/Cartão/Orders, PayPal, Stripe) com SSL estrito e webhooks idempotentes. |
+| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ✅ Estável e Homologado | `v2.10.26` | Motor autônomo de dropshipping com API oficial do AliExpress (App ISV), arquitetura SOLID (Linha de Montagem e Controladores SRP), variações elétricas/tamanhos/cores, frete pago/grátis sincronizado, abas Markdown/SEO, `MessageToast` e salvamento AJAX. |
+| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ✅ Estável e Homologado | `v2.8.10` | Motor de comércio eletrônico, checkout desacoplado e liquidação financeira multigateway (Mercado Pago Pix/Cartão/Orders com polling ativo e HMAC `x-signature`, PayPal, Stripe) com SSL estrito e webhooks idempotentes. |
+| **DomainMarketplace** | [hadelrachid/marketplace](https://github.com/hadelrachid/marketplace) | ✅ Estável e Homologado | `v1.0.1` | Loja oficial de **Plugins e Temas** integrada ao CockPit (`/admin/plugins/store` e `/admin/themes/store`) com instalação em 1 clique, verificação SHA-256 Zero-Trust, resolução automática de dependências e banners promocionais. |
+| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Estável e Homologado | `v2.9.4` | Otimização para buscadores (SEO), auditoria Lighthouse 4 pilares (97% Mobile / 94% Desktop), `/sitemap.xml`, `/robots.txt`, feed Google Shopping, JSON-LD Schema.org, OpenGraph/WhatsApp Cards e redirecionamentos 301/302 anti-404. |
+| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Estável e Homologado | `v2.8.9` | Motor visual com Full Site Editing (FSE), 14 blocos modulares dinâmicos, editor visual Drag & Drop e suporte completo a temas desacoplados. |
 | **Academy LMS** | [hadelrachid/academy](https://github.com/hadelrachid/academy) | ✅ Estável e Homologado | `v2.8.6` | Plataforma EAD completa com gestão de cursos, módulos, player multimídia, leitor de PDF e certificação. |
-| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Estável e Homologado | `v2.8.7` | Motor visual com Full Site Editing (FSE), 14 blocos modulares dinâmicos e editor visual Drag & Drop. |
-| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Estável e Homologado | `v2.8.6` | Otimização para buscadores (SEO), auditoria PageSpeed (97% Mobile / 94% Desktop), compressão nativa de assets e meta tags OpenGraph. |
 | **RachidD Analytics** | [hadelrachid/analytics](https://github.com/hadelrachid/analytics) | ✅ Estável e Homologado | `v2.8.6` | Monitoramento analítico de acessos em tempo real, privado e nativo, sem dependência de scripts externos. |
 | **Rádio Online** | [hadelrachid/radio_online](https://github.com/hadelrachid/radio_online) | ✅ Estável e Homologado | `v2.8.6` | Reprodutor e widget de streaming de áudio ao vivo integrado aos layouts e barras do sistema. |
 | **Clock Widget** | [hadelrachid/clock_widget](https://github.com/hadelrachid/clock_widget) | ✅ Estável e Homologado | `v2.8.6` | Widget de relógio digital customizável para cabeçalhos e dashboards do CockPit. |
+| **DomainMultiLang** | [hadelrachid/multilang](https://github.com/hadelrachid/multilang) | 🚧 Em Desenvolvimento | `Roadmap` | Internacionalização automática **Multi-Idioma (`PT / EN / ES`)** e **Multi-Moeda (`BRL / USD / EUR`)** com detecção de país/navegador, traduções em banco e SEO `hreflang`. |
 
 ---
 
@@ -30,8 +32,8 @@ Todos os módulos são distribuídos sob a licença **MIT** e exigem o **Domain-
 
 Os dois motores principais que formam a **Solução de E-Commerce Dropshipping** atingiram maturidade plena após auditoria arquitetural SOLID, endurecimento de segurança SSL/CSRF e cobertura completa por testes automatizados:
 
-* **[DomainDrop (`v2.10.21`)](https://github.com/hadelrachid/domain_drop):** Mineração de produtos via `ProductAssemblyLine`, conexão OAuth2 oficial com a API do AliExpress, variações elétricas (127V/220V/Bivolt), abas interativas em Markdown, títulos/subtítulos editáveis para SEO e interface reativa com `MessageToast`.
-* **[DomainCommerce (`v2.8.8`)](https://github.com/hadelrachid/commerce):** Checkout limpo e transparente com alta performance (97% Mobile / 94% Desktop no PageSpeed), liquidação automática via Mercado Pago (Pix instantâneo, Cartão e Checkout Pro), PayPal e Stripe, além de webhooks idempotentes à prova de adulteração de preços.
+* **[DomainDrop (`v2.10.26`)](https://github.com/hadelrachid/domain_drop):** Mineração de produtos via `ProductAssemblyLine`, conexão OAuth2 oficial com a API do AliExpress, variações elétricas (127V/220V/Bivolt), abas interativas em Markdown, títulos/subtítulos editáveis para SEO e interface reativa com `MessageToast`.
+* **[DomainCommerce (`v2.8.10`)](https://github.com/hadelrachid/commerce):** Checkout limpo e transparente com alta performance (97% Mobile / 94% Desktop no PageSpeed), liquidação automática via Mercado Pago (Pix instantâneo com polling ativo + HMAC, Cartão e Checkout Pro), PayPal e Stripe, além de webhooks idempotentes à prova de adulteração de preços.
 
 ---
 
