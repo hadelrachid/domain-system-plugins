@@ -17,6 +17,7 @@ use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
 use DomainSystem\Plugins\commerce\Contracts\SellerAwarePurchasableInterface;
+use DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder;
 
 /**
  * Controlador de Checkout e Finalização de Matrículas (SRP / DIP / Sem Superglobais).
@@ -99,6 +100,17 @@ class CheckoutController
                 $item = $this->itemResolver->resolve('course', $courseId, $resolveContext)
                      ?? $this->itemResolver->resolve('dropship_product', $courseId, $resolveContext)
                      ?? $this->itemResolver->resolve('product', $courseId, $resolveContext);
+            }
+            if ($item !== null && method_exists($item, 'hasInvalidSku') && $item->hasInvalidSku()) {
+                // Na tela HTML de checkout, se vier SKU obsoleta na URL, re-resolve sem SKU para o cliente escolher uma variação válida
+                if ($isProductRoute) {
+                    $item = $this->itemResolver->resolve('dropship_product', $courseId, [])
+                         ?? $this->itemResolver->resolve('product', $courseId, []);
+                } else {
+                    $item = $this->itemResolver->resolve('course', $courseId, [])
+                         ?? $this->itemResolver->resolve('dropship_product', $courseId, [])
+                         ?? $this->itemResolver->resolve('product', $courseId, []);
+                }
             }
             if ($item && $item->isAvailable()) {
                 $resolvedItem = $item;
@@ -370,6 +382,12 @@ class CheckoutController
                 $item = $this->itemResolver->resolve('course', $courseId, $resolveContext)
                      ?? $this->itemResolver->resolve('dropship_product', $courseId, $resolveContext);
             }
+            if ($item !== null && method_exists($item, 'hasInvalidSku') && $item->hasInvalidSku()) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'A variação (SKU) selecionada é inválida ou não está mais disponível.',
+                ], 422);
+            }
             if ($item && $item->isAvailable()) {
                 $resolvedItem = $item;
                 $course = [
@@ -449,6 +467,37 @@ class CheckoutController
             $vObj = $resolvedItem->getVariant();
             if (is_object($vObj) && !empty($vObj->skuId)) {
                 $selectedSku = (string)$vObj->skuId;
+            }
+        }
+        if ($isPhysicalOrDropship && $resolvedItem !== null) {
+            if (method_exists($resolvedItem, 'requiresVariantSelection') && $resolvedItem->requiresVariantSelection() && $selectedSku === '') {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Selecione uma variação válida (cor/tamanho) antes de finalizar a compra.',
+                ], 422);
+            }
+            if (method_exists($resolvedItem, 'getAvailableStock')) {
+                $availableStock = $resolvedItem->getAvailableStock();
+                if ($availableStock !== null && $quantity > $availableStock) {
+                    return new JsonResponse([
+                        'success' => false,
+                        'message' => $availableStock <= 0
+                            ? 'Este item ou variação está temporariamente sem estoque.'
+                            : "Estoque insuficiente. Quantidade máxima disponível: {$availableStock}.",
+                    ], 422);
+                }
+            }
+        }
+
+        $originSnapshot = 'UNKNOWN';
+        if ($resolvedItem !== null && method_exists($resolvedItem, 'getOriginSnapshot')) {
+            $originSnapshot = (string)$resolvedItem->getOriginSnapshot();
+        } elseif (is_array($sellerInfo)) {
+            $shipFromSnap = strtoupper(trim((string)($sellerInfo['ship_from'] ?? '')));
+            if (!empty($sellerInfo['is_brazil']) || $shipFromSnap === 'BR') {
+                $originSnapshot = 'BR';
+            } elseif ($shipFromSnap === 'CN') {
+                $originSnapshot = 'CN';
             }
         }
         $total = round(($unitPrice * $quantity) + $shippingPrice, 2);
@@ -533,6 +582,7 @@ class CheckoutController
                 'sku'               => $selectedSku,
                 'quantity'          => $quantity,
                 'unit_price'        => $unitPrice,
+                'origin_snapshot'   => $originSnapshot,
                 'seller_info'       => $sellerInfo,
                 'customer_name'     => $customerNamePre,
                 'customer_email'    => $customerEmailPre,
@@ -644,39 +694,52 @@ class CheckoutController
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
         if ($paymentResult->status === 'approved') {
-            $this->orderRepo->updateStatus($orderId, 'paid', $paymentResult->transactionId);
+            $transitioned = true;
+            if (method_exists($this->orderRepo, 'markPaidIfPending')) {
+                $transitioned = $this->orderRepo->markPaidIfPending($orderId, $paymentResult->transactionId);
+            } else {
+                $this->orderRepo->updateStatus($orderId, 'paid', $paymentResult->transactionId);
+            }
 
             // Dispara evento reativo do Kernel para liberar a matrícula no Academy ou registrar pedido no DomainDrop
-            if ($this->dispatcher !== null) {
-                $this->dispatcher->dispatch('payment.approved', [
-                    'user_id'           => $userId,
-                    'course_id'         => $courseId,
-                    'item_id'           => $courseId,
-                    'item_type'         => $itemType,
-                    'order_ref'         => $orderRef,
-                    'quantity'          => $quantity,
-                    'unit_price'        => $unitPrice,
-                    'total'             => $total,
-                    'seller_info'       => $sellerInfo,
-                    'sku'               => $selectedSku,
-                    'customer_name'     => $studentName,
-                    'customer_email'    => $studentEmail,
-                    'customer_phone'    => $payerPhone,
-                    'customer_document' => $payerCpf,
-                    'shipping_address'  => [
-                        'zip'             => $request->input('shipping_zip'),
-                        'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
-                        'number'          => $request->input('shipping_number'),
-                        'complement'      => $request->input('shipping_complement'),
-                        'neighborhood'    => $request->input('shipping_neighborhood'),
-                        'city'            => $request->input('shipping_city'),
-                        'state'           => $request->input('shipping_state'),
-                        'phone'           => $payerPhone,
-                        'sku'             => $selectedSku,
-                        'shipping_method' => $shippingMethod,
-                        'shipping_price'  => $shippingPrice,
+            if ($transitioned && $this->dispatcher !== null) {
+                $approvalPayload = OrderApprovalPayloadBuilder::fromOrder([
+                    'user_id'   => $userId,
+                    'item_id'   => $courseId,
+                    'item_type' => $itemType,
+                    'order_ref' => $orderRef,
+                    'total'     => $total,
+                    'metadata'  => [
+                        'sku'               => $selectedSku,
+                        'quantity'          => $quantity,
+                        'unit_price'        => $unitPrice,
+                        'origin_snapshot'   => $originSnapshot,
+                        'seller_info'       => is_array($sellerInfo) ? $sellerInfo : [],
+                        'customer_name'     => $studentName,
+                        'customer_email'    => $studentEmail,
+                        'customer_phone'    => $payerPhone,
+                        'customer_document' => $payerCpf,
+                        'shipping_address'  => [
+                            'zip'             => $request->input('shipping_zip'),
+                            'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
+                            'number'          => $request->input('shipping_number'),
+                            'complement'      => $request->input('shipping_complement'),
+                            'neighborhood'    => $request->input('shipping_neighborhood'),
+                            'city'            => $request->input('shipping_city'),
+                            'state'           => $request->input('shipping_state'),
+                            'phone'           => $payerPhone,
+                            'sku'             => $selectedSku,
+                            'shipping_method' => $shippingMethod,
+                            'shipping_price'  => $shippingPrice,
+                        ],
                     ],
                 ]);
+
+                try {
+                    $this->dispatcher->dispatch('payment.approved', $approvalPayload);
+                } catch (\Throwable $e) {
+                    error_log("[Commerce] Falha no listener payment.approved após aprovação imediata de cartão (order_ref={$orderRef}): " . $e->getMessage());
+                }
             }
 
             return new JsonResponse([
@@ -746,7 +809,8 @@ class CheckoutController
         $isPaid = $status === 'paid';
 
         // Confirmação ativa (fallback de webhook): se o pedido PIX ainda estiver pendente e já possuir transaction_id,
-        // consulta diretamente a API oficial do gateway para aprovar e disparar fulfillment em tempo real.
+        // consulta diretamente a API oficial do gateway, dispara fulfillment ANTES de marcar `paid` (retry-safe)
+        // e executa transição atômica `pending -> paid`.
         if (!$isPaid && $status === 'pending' && !empty($order['transaction_id'])) {
             $gwId = (string)($order['gateway'] ?? '');
             $gateway = $gwId !== '' ? $this->gatewayRegistry->get($gwId) : null;
@@ -756,41 +820,26 @@ class CheckoutController
                     $paidAmt = round((float)($remote['total'] ?? 0.0), 2);
                     $expectedAmt = round((float)($order['total'] ?? 0.0), 2);
                     if ($expectedAmt <= 0.0 || $paidAmt + 0.01 >= $expectedAmt) {
-                        $updated = $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)$order['transaction_id']);
-                        if ($updated) {
-                            $status = 'paid';
-                            $isPaid = true;
-
-                            $meta = [];
-                            if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
-                                $decodedMeta = json_decode($order['metadata_json'], true);
-                                if (is_array($decodedMeta)) {
-                                    $meta = $decodedMeta;
-                                }
+                        $fulfillmentOk = true;
+                        if ($this->dispatcher !== null) {
+                            try {
+                                $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, [
+                                    'order_ref' => $orderRef,
+                                ]);
+                                $this->dispatcher->dispatch('payment.approved', $eventPayload);
+                            } catch (\Throwable $e) {
+                                $fulfillmentOk = false;
+                                error_log('[CheckoutController::checkStatus] Falha ao disparar payment.approved (mantendo pending para retry) order=' . $orderRef . ': ' . $e->getMessage());
                             }
+                        }
 
-                            if ($this->dispatcher !== null) {
-                                try {
-                                    $this->dispatcher->dispatch('payment.approved', [
-                                        'user_id'           => (int)$order['user_id'],
-                                        'course_id'         => (int)$order['item_id'],
-                                        'item_id'           => (int)$order['item_id'],
-                                        'item_type'         => (string)($order['item_type'] ?? 'course'),
-                                        'order_ref'         => $orderRef,
-                                        'total'             => (float)($order['total'] ?? 0.0),
-                                        'sku'               => (string)($meta['sku'] ?? ''),
-                                        'quantity'          => (int)($meta['quantity'] ?? 1),
-                                        'unit_price'        => (float)($meta['unit_price'] ?? $order['total'] ?? 0.0),
-                                        'seller_info'       => is_array($meta['seller_info'] ?? null) ? $meta['seller_info'] : [],
-                                        'customer_name'     => (string)($meta['customer_name'] ?? 'Cliente'),
-                                        'customer_email'    => (string)($meta['customer_email'] ?? ''),
-                                        'customer_phone'    => (string)($meta['customer_phone'] ?? ''),
-                                        'customer_document' => (string)($meta['customer_document'] ?? ''),
-                                        'shipping_address'  => is_array($meta['shipping_address'] ?? null) ? $meta['shipping_address'] : [],
-                                    ]);
-                                } catch (\Throwable $e) {
-                                    error_log('[CheckoutController::checkStatus] Falha ao disparar payment.approved order=' . $orderRef . ': ' . $e->getMessage());
-                                }
+                        if ($fulfillmentOk) {
+                            $updated = method_exists($this->orderRepo, 'markPaidIfPending')
+                                ? $this->orderRepo->markPaidIfPending((int)$order['id'], (string)$order['transaction_id'])
+                                : $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)$order['transaction_id']);
+                            if ($updated) {
+                                $status = 'paid';
+                                $isPaid = true;
                             }
                         }
                     }
@@ -858,14 +907,14 @@ class CheckoutController
                 $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)($verified['transaction_id'] ?? $sessionId));
 
                 if ($this->dispatcher !== null) {
-                    $this->dispatcher->dispatch('payment.approved', [
-                        'user_id'   => (int)$order['user_id'],
-                        'course_id' => (int)$order['item_id'],
-                        'item_id'   => (int)$order['item_id'],
-                        'item_type' => (string)($order['item_type'] ?? 'course'),
-                        'order_ref' => $orderRef,
-                        'total'     => $expectedTotal,
-                    ]);
+                    try {
+                        $this->dispatcher->dispatch(
+                            'payment.approved',
+                            \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                        );
+                    } catch (\Throwable $e) {
+                        error_log('[commerce] Falha ao disparar payment.approved no retorno Stripe order=' . $orderRef . ': ' . $e->getMessage());
+                    }
                 }
 
                 return Response::redirect($approvedRedirect);
@@ -875,14 +924,14 @@ class CheckoutController
         if ((!$gateway || !$gateway->isConfigured()) && !empty($sessionId) && $this->isDemoModeEnabled()) {
             $this->orderRepo->updateStatus((int)$order['id'], 'paid', 'STRIPE_DEMO_' . time());
             if ($this->dispatcher !== null) {
-                $this->dispatcher->dispatch('payment.approved', [
-                    'user_id'   => (int)$order['user_id'],
-                    'course_id' => (int)$order['item_id'],
-                    'item_id'   => (int)$order['item_id'],
-                    'item_type' => (string)($order['item_type'] ?? 'course'),
-                    'order_ref' => $orderRef,
-                    'total'     => (float)($order['total'] ?? 0.0),
-                ]);
+                try {
+                    $this->dispatcher->dispatch(
+                        'payment.approved',
+                        \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                    );
+                } catch (\Throwable $e) {
+                    error_log('[commerce] Falha ao disparar payment.approved no Stripe Demo order=' . $orderRef . ': ' . $e->getMessage());
+                }
             }
             return Response::redirect($approvedRedirect);
         }
@@ -936,14 +985,14 @@ class CheckoutController
                 $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)($captured['transaction_id'] ?? $token));
 
                 if ($this->dispatcher !== null) {
-                    $this->dispatcher->dispatch('payment.approved', [
-                        'user_id'   => (int)$order['user_id'],
-                        'course_id' => (int)$order['item_id'],
-                        'item_id'   => (int)$order['item_id'],
-                        'item_type' => (string)($order['item_type'] ?? 'course'),
-                        'order_ref' => $orderRef,
-                        'total'     => $expectedTotal,
-                    ]);
+                    try {
+                        $this->dispatcher->dispatch(
+                            'payment.approved',
+                            \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                        );
+                    } catch (\Throwable $e) {
+                        error_log('[commerce] Falha ao disparar payment.approved no retorno PayPal order=' . $orderRef . ': ' . $e->getMessage());
+                    }
                 }
 
                 return Response::redirect($approvedRedirect);
@@ -953,14 +1002,14 @@ class CheckoutController
         if ((!$gateway || !$gateway->isConfigured()) && !empty($token) && $this->isDemoModeEnabled()) {
             $this->orderRepo->updateStatus((int)$order['id'], 'paid', 'PAYPAL_DEMO_' . time());
             if ($this->dispatcher !== null) {
-                $this->dispatcher->dispatch('payment.approved', [
-                    'user_id'   => (int)$order['user_id'],
-                    'course_id' => (int)$order['item_id'],
-                    'item_id'   => (int)$order['item_id'],
-                    'item_type' => (string)($order['item_type'] ?? 'course'),
-                    'order_ref' => $orderRef,
-                    'total'     => (float)($order['total'] ?? 0.0),
-                ]);
+                try {
+                    $this->dispatcher->dispatch(
+                        'payment.approved',
+                        \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                    );
+                } catch (\Throwable $e) {
+                    error_log('[commerce] Falha ao disparar payment.approved no PayPal Demo order=' . $orderRef . ': ' . $e->getMessage());
+                }
             }
             return Response::redirect($approvedRedirect);
         }

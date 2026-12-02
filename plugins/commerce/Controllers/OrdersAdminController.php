@@ -280,16 +280,7 @@ class OrdersAdminController
         $updated = $this->orderRepo->updateStatus($orderId, $status);
         $orderItemType = (string)($order['item_type'] ?? 'course');
         if ($updated && $previousStatus !== $status && $status === 'paid' && $this->dispatcher !== null) {
-            $eventPayload = [
-                'user_id'   => (int)$order['user_id'],
-                'course_id' => (int)$order['item_id'],
-                'order_ref' => (string)$order['order_ref'],
-            ];
-            if ($orderItemType !== 'course') {
-                $eventPayload['item_id'] = (int)$order['item_id'];
-                $eventPayload['item_type'] = $orderItemType;
-                $eventPayload['total'] = (float)($order['total'] ?? 0.0);
-            }
+            $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order);
             $this->dispatcher->dispatch('payment.approved', $eventPayload);
         } elseif ($updated && $previousStatus !== $status && $status === 'refunded' && $this->dispatcher !== null) {
             $eventPayload = [

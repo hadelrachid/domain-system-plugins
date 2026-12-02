@@ -180,6 +180,32 @@ class PdoOrderRepository implements OrderRepositoryInterface
         return $stmt->execute([$status, $now, $orderId]);
     }
 
+    /**
+     * Transição atômica `pending -> paid` (impede corrida entre polling PIX e webhook simultâneo).
+     * Retorna true somente se exatamente 1 linha mudou de `pending` para `paid`.
+     */
+    public function markPaidIfPending(int $orderId, ?string $transactionId = null): bool
+    {
+        $this->ensureTable();
+        $now = date('Y-m-d H:i:s');
+
+        if ($transactionId !== null && $transactionId !== '') {
+            $stmt = $this->pdo->prepare("
+                UPDATE commerce_orders
+                SET status = 'paid', transaction_id = ?, updated_at = ?
+                WHERE id = ? AND status = 'pending'
+            ");
+            return $stmt->execute([$transactionId, $now, $orderId]) && $stmt->rowCount() > 0;
+        }
+
+        $stmt = $this->pdo->prepare("
+            UPDATE commerce_orders
+            SET status = 'paid', updated_at = ?
+            WHERE id = ? AND status = 'pending'
+        ");
+        return $stmt->execute([$now, $orderId]) && $stmt->rowCount() > 0;
+    }
+
     public function getUserOrders(int $userId): array
     {
         $this->ensureTable();

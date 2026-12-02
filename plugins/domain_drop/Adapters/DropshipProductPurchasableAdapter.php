@@ -15,6 +15,7 @@ use DomainSystem\Plugins\domain_drop\DTO\ProductVariantDto;
 class DropshipProductPurchasableAdapter implements PurchasableItemInterface, SellerAwarePurchasableInterface
 {
     private readonly ?ProductVariantDto $variant;
+    private readonly bool $invalidSkuRequested;
 
     public function __construct(
         private readonly DropshipProductDto $product,
@@ -22,10 +23,13 @@ class DropshipProductPurchasableAdapter implements PurchasableItemInterface, Sel
     ) {
         if ($variantOrSku instanceof ProductVariantDto) {
             $this->variant = $variantOrSku;
+            $this->invalidSkuRequested = false;
         } elseif (is_string($variantOrSku) && trim($variantOrSku) !== '') {
             $this->variant = $this->product->findVariantBySku(trim($variantOrSku));
+            $this->invalidSkuRequested = ($this->variant === null);
         } else {
             $this->variant = null;
+            $this->invalidSkuRequested = false;
         }
     }
 
@@ -62,11 +66,69 @@ class DropshipProductPurchasableAdapter implements PurchasableItemInterface, Sel
 
     public function isAvailable(): bool
     {
+        if ($this->invalidSkuRequested) {
+            return false;
+        }
+
         if ($this->variant !== null && $this->variant->stock <= 0) {
             return false;
         }
 
         return in_array($this->product->status, ['published', 'active'], true);
+    }
+
+    /**
+     * Indica se uma SKU explícita foi informada no checkout e não existe no produto.
+     */
+    public function hasInvalidSku(): bool
+    {
+        return $this->invalidSkuRequested;
+    }
+
+    /**
+     * Indica se o produto possui variantes e portanto exige seleção de SKU válida.
+     */
+    public function requiresVariantSelection(): bool
+    {
+        return count($this->product->getVariants()) > 0;
+    }
+
+    /**
+     * Retorna o estoque disponível da variante selecionada (ou do produto, se rastreado).
+     * Retorna null quando não há controle numérico de estoque para o item sem variante.
+     */
+    public function getAvailableStock(): ?int
+    {
+        if ($this->variant !== null) {
+            return max(0, (int)$this->variant->stock);
+        }
+
+        $attrs = is_array($this->product->attributes) ? $this->product->attributes : [];
+        if (isset($attrs['stock']) && is_numeric($attrs['stock'])) {
+            return max(0, (int)$attrs['stock']);
+        }
+
+        return null;
+    }
+
+    /**
+     * Retorna o snapshot tri-estado de origem do produto no momento do checkout ('BR', 'CN' ou 'UNKNOWN').
+     */
+    public function getOriginSnapshot(): string
+    {
+        $sellerInfo = $this->product->getSellerInfo();
+        $attrs = is_array($this->product->attributes) ? $this->product->attributes : [];
+        $shipFrom = strtoupper(trim((string)($attrs['ship_from'] ?? ($sellerInfo['ship_from'] ?? ''))));
+
+        if (!empty($sellerInfo['is_brazil']) || !empty($attrs['origem_brasil']) || $shipFrom === 'BR') {
+            return 'BR';
+        }
+
+        if (!empty($attrs['origem_china']) || $shipFrom === 'CN') {
+            return 'CN';
+        }
+
+        return 'UNKNOWN';
     }
 
     public function getDescription(): string

@@ -581,8 +581,14 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     $orderRepo = $runtime->make(DropshipOrderRepositoryInterface::class);
                     $existing = $orderRepo->findByOrderRef($orderRef);
                     if ($existing === null) {
-                        $sellerOrigin = 'CN';
-                        $expectedDays = 25;
+                        $snapshotOrigin = strtoupper(trim((string)($payload['origin_snapshot'] ?? '')));
+                        if (in_array($snapshotOrigin, ['BR', 'CN'], true)) {
+                            $sellerOrigin = $snapshotOrigin;
+                            $expectedDays = $snapshotOrigin === 'BR' ? 7 : 25;
+                        } else {
+                            $sellerOrigin = 'UNKNOWN';
+                            $expectedDays = null;
+                        }
                         $sellerName = null;
                         $productSlug = null;
                         $productTitle = null;
@@ -600,11 +606,16 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                 $productDto = $catRepo->findById($itemId);
                                 if ($productDto !== null) {
                                     $sellerInfo = $productDto->getSellerInfo();
-                                    $isBr = !empty($sellerInfo['is_brazil'])
-                                        || !empty($productDto->attributes['origem_brasil'])
-                                        || (($productDto->attributes['ship_from'] ?? '') === 'BR');
-                                    $sellerOrigin = $isBr ? 'BR' : 'CN';
-                                    $expectedDays = $isBr ? 7 : 25;
+                                    if ($sellerOrigin === 'UNKNOWN') {
+                                        $shipFrom = strtoupper(trim((string)($productDto->attributes['ship_from'] ?? ($sellerInfo['ship_from'] ?? ''))));
+                                        if (!empty($sellerInfo['is_brazil']) || !empty($productDto->attributes['origem_brasil']) || $shipFrom === 'BR') {
+                                            $sellerOrigin = 'BR';
+                                            $expectedDays = 7;
+                                        } elseif (!empty($productDto->attributes['origem_china']) || $shipFrom === 'CN') {
+                                            $sellerOrigin = 'CN';
+                                            $expectedDays = 25;
+                                        }
+                                    }
                                     $sellerName = (string)($sellerInfo['store_name'] ?? '');
                                     $productSlug = $productDto->slug;
                                     $productTitle = $productDto->title;
@@ -833,7 +844,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         ));
                     } catch (Throwable $e) {}
                 } catch (Throwable $e) {
-                    error_log('[DomainDrop] Falha ao registrar pedido em payment.approved: ' . $e->getMessage());
+                    error_log('[DomainDrop] Falha crítica ao persistir pedido em payment.approved: ' . $e->getMessage());
+                    throw $e;
                 }
             }
         });

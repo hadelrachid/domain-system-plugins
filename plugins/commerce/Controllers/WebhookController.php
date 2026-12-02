@@ -120,35 +120,13 @@ class WebhookController
                 return new JsonResponse(['received' => true, 'action' => 'amount_mismatch'], 200);
             }
 
-            // Reidrata metadados completos (SKU, endereço, CPF, telefone, quantidade) salvos no checkout
-            $meta = [];
-            if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
-                $decodedMeta = json_decode($order['metadata_json'], true);
-                if (is_array($decodedMeta)) {
-                    $meta = $decodedMeta;
-                }
-            }
-
             // Dispara fulfillment ANTES de marcar como `paid` para preservar idempotência em retry caso o downstream falhe
             if ($this->dispatcher !== null) {
                 try {
-                    $this->dispatcher->dispatch('payment.approved', [
-                        'user_id'           => (int)$order['user_id'],
-                        'course_id'         => (int)$order['item_id'],
-                        'item_id'           => (int)$order['item_id'],
-                        'item_type'         => (string)($order['item_type'] ?? 'course'),
-                        'order_ref'         => $orderRef,
-                        'total'             => (float)($order['total'] ?? 0.0),
-                        'sku'               => (string)($meta['sku'] ?? ''),
-                        'quantity'          => (int)($meta['quantity'] ?? 1),
-                        'unit_price'        => (float)($meta['unit_price'] ?? $order['total'] ?? 0.0),
-                        'seller_info'       => is_array($meta['seller_info'] ?? null) ? $meta['seller_info'] : [],
-                        'customer_name'     => (string)($meta['customer_name'] ?? 'Cliente'),
-                        'customer_email'    => (string)($meta['customer_email'] ?? ''),
-                        'customer_phone'    => (string)($meta['customer_phone'] ?? ''),
-                        'customer_document' => (string)($meta['customer_document'] ?? ''),
-                        'shipping_address'  => is_array($meta['shipping_address'] ?? null) ? $meta['shipping_address'] : [],
+                    $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, [
+                        'order_ref' => $orderRef,
                     ]);
+                    $this->dispatcher->dispatch('payment.approved', $eventPayload);
                 } catch (Throwable $e) {
                     error_log('[commerce] Falha ao disparar fulfillment (payment.approved) order=' . $orderRef . ': ' . $e->getMessage());
                     return new JsonResponse(['received' => false, 'error' => 'fulfillment_dispatch_failed'], 500);
@@ -157,12 +135,19 @@ class WebhookController
 
             $txId = (string)($result['transaction_id'] ?? '');
             try {
-                $updated = $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+                $updated = method_exists($this->orderRepo, 'markPaidIfPending')
+                    ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
+                    : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
             } catch (Throwable $e) {
                 error_log('[commerce] Erro ao atualizar pedido pendente para pago order=' . $orderRef . ': ' . $e->getMessage());
                 return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
             }
             if (!$updated) {
+                // Outro fluxo (ex: polling PIX) pode ter marcado como pago simultaneamente
+                $rechecked = $this->orderRepo->findByOrderRef($orderRef);
+                if ($rechecked && ($rechecked['status'] ?? '') === 'paid') {
+                    return new JsonResponse(['received' => true, 'action' => 'duplicate'], 200);
+                }
                 error_log('[commerce] Falha ao atualizar pedido pendente para pago order=' . $orderRef);
                 return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
             }

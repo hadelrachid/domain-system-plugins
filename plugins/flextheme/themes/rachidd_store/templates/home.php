@@ -40,15 +40,6 @@ try {
 } catch (\Throwable $e) {
     $catalogProducts = [];
 }
-
-// 2. Se o catálogo estiver vazio, adquire e persiste os produtos campeões de vendas
-if (empty($catalogProducts) && isset($miningSvc)) {
-    try {
-        $catalogProducts = $miningSvc->mineTrendingProducts('Eletrônicos & Gadget', 12, true, 'volume_desc');
-    } catch (\Throwable $e) {
-        $catalogProducts = [];
-    }
-}
 ?>
 
 <!-- HERO SECTION: As Mil e Uma Noites ✨ Lâmpada de Aladim -->
