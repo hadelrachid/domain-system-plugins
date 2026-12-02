@@ -120,18 +120,6 @@ class WebhookController
                 return new JsonResponse(['received' => true, 'action' => 'amount_mismatch'], 200);
             }
 
-            $txId = (string)($result['transaction_id'] ?? '');
-            try {
-                $updated = $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
-            } catch (Throwable $e) {
-                error_log('[commerce] Erro ao atualizar pedido pendente para pago order=' . $orderRef . ': ' . $e->getMessage());
-                return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
-            }
-            if (!$updated) {
-                error_log('[commerce] Falha ao atualizar pedido pendente para pago order=' . $orderRef);
-                return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
-            }
-
             // Reidrata metadados completos (SKU, endereço, CPF, telefone, quantidade) salvos no checkout
             $meta = [];
             if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
@@ -141,6 +129,7 @@ class WebhookController
                 }
             }
 
+            // Dispara fulfillment ANTES de marcar como `paid` para preservar idempotência em retry caso o downstream falhe
             if ($this->dispatcher !== null) {
                 try {
                     $this->dispatcher->dispatch('payment.approved', [
@@ -164,6 +153,18 @@ class WebhookController
                     error_log('[commerce] Falha ao disparar fulfillment (payment.approved) order=' . $orderRef . ': ' . $e->getMessage());
                     return new JsonResponse(['received' => false, 'error' => 'fulfillment_dispatch_failed'], 500);
                 }
+            }
+
+            $txId = (string)($result['transaction_id'] ?? '');
+            try {
+                $updated = $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+            } catch (Throwable $e) {
+                error_log('[commerce] Erro ao atualizar pedido pendente para pago order=' . $orderRef . ': ' . $e->getMessage());
+                return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
+            }
+            if (!$updated) {
+                error_log('[commerce] Falha ao atualizar pedido pendente para pago order=' . $orderRef);
+                return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
             }
 
             return new JsonResponse([
