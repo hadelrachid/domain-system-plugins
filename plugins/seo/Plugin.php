@@ -15,6 +15,8 @@ use DomainSystem\Plugins\seo\Contracts\HtmlOptimizerInterface;
 use DomainSystem\Plugins\seo\Contracts\MerchantFeedGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
+use DomainSystem\Plugins\seo\Contracts\RedirectRepositoryInterface;
+use DomainSystem\Plugins\seo\Contracts\RedirectResolverInterface;
 use DomainSystem\Plugins\seo\Contracts\RobotsTxtGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\SeoManagerInterface;
 use DomainSystem\Plugins\seo\Contracts\SitemapGeneratorInterface;
@@ -22,14 +24,18 @@ use DomainSystem\Plugins\seo\Contracts\SocialCardMetaBuilderInterface;
 use DomainSystem\Plugins\seo\Contracts\StructuredDataBuilderInterface;
 use DomainSystem\Plugins\seo\Controllers\SeoAdminController;
 use DomainSystem\Plugins\seo\Controllers\SeoPublicFeedController;
+use DomainSystem\Plugins\seo\Controllers\SeoRedirectAdminController;
+use DomainSystem\Plugins\seo\Middlewares\RedirectMiddleware;
 use DomainSystem\Plugins\seo\Middlewares\SeoMiddleware;
 use DomainSystem\Plugins\seo\Repositories\PdoPageSpeedAuditRepository;
+use DomainSystem\Plugins\seo\Repositories\PdoRedirectRepository;
 use DomainSystem\Plugins\seo\Services\AssetCacheManager;
 use DomainSystem\Plugins\seo\Services\AssetPipeline;
 use DomainSystem\Plugins\seo\Services\GoogleMerchantFeedGenerator;
 use DomainSystem\Plugins\seo\Services\HtmlOptimizer;
 use DomainSystem\Plugins\seo\Services\NativeAssetMinifier;
 use DomainSystem\Plugins\seo\Services\PageSpeedAuditService;
+use DomainSystem\Plugins\seo\Services\RedirectResolver;
 use DomainSystem\Plugins\seo\Services\RobotsTxtGenerator;
 use DomainSystem\Plugins\seo\Services\SchemaOrgBuilder;
 use DomainSystem\Plugins\seo\Services\SeoManager;
@@ -48,6 +54,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->requireLink('core.db');
         $os->requireLink('core.session');
         $os->provideLink('core.seo', SeoManagerInterface::class);
+        $os->provideHook('seo.sitemap.collect');
+        $os->provideHook('seo.robots.disallow');
+        $os->provideHook('seo.merchant_feed.collect');
+        $os->listenHook('router.before_dispatch');
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
     }
@@ -129,13 +139,49 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         );
 
         $runtime->singleton(
+            RedirectRepositoryInterface::class,
+            function () use ($runtime) {
+                return new PdoRedirectRepository($runtime->getLink('core.db'));
+            }
+        );
+
+        $runtime->singleton(
+            RedirectResolverInterface::class,
+            function ($container) {
+                return new RedirectResolver($container->make(RedirectRepositoryInterface::class));
+            }
+        );
+
+        $runtime->singleton(
+            RedirectMiddleware::class,
+            function ($container) {
+                return new RedirectMiddleware(
+                    $container->make(RedirectResolverInterface::class),
+                    $container->make(RedirectRepositoryInterface::class)
+                );
+            }
+        );
+
+        $runtime->singleton(
+            SeoRedirectAdminController::class,
+            function ($container) use ($runtime) {
+                return new SeoRedirectAdminController(
+                    $container->make(RedirectRepositoryInterface::class),
+                    $container->make(RedirectResolverInterface::class),
+                    $runtime->getLink('core.session')
+                );
+            }
+        );
+
+        $runtime->singleton(
             SeoAdminController::class,
             function ($container) use ($runtime) {
                 $auditService = $container->make(PageSpeedAuditInterface::class);
                 $auditRepo = $container->make(PageSpeedAuditRepositoryInterface::class);
                 $cacheManager = $container->make(AssetCacheManagerInterface::class);
+                $redirectRepo = $container->make(RedirectRepositoryInterface::class);
                 $session = $runtime->getLink('core.session');
-                return new SeoAdminController($auditService, $auditRepo, $session, $cacheManager);
+                return new SeoAdminController($auditService, $auditRepo, $session, $cacheManager, $redirectRepo);
             }
         );
 
@@ -166,8 +212,20 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
         );
 
-        // 3. Registra o Middleware Global e Rotas Administrativas/Públicas no Router
+        // 3. Intercepta redirecionamentos 301/302 ANTES do dispatch (garante Anti-404 inclusive em URLs multi-segmento)
+        $runtime->onHook('router.before_dispatch', function (string $uri) use ($runtime): void {
+            $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+            /** @var RedirectMiddleware $redirectMw */
+            $redirectMw = $runtime->make(RedirectMiddleware::class);
+            $response = $redirectMw->resolveRedirectResponse($uri, $method);
+            if ($response !== null) {
+                throw new \DomainSystem\Core\Exceptions\HttpResponseException($response);
+            }
+        }, -50);
+
+        // 4. Registra os Middlewares Globais e Rotas Administrativas/Públicas no Router
         $runtime->onHook('router.register', function (Router $router) use ($runtime) {
+            $router->addGlobalMiddleware(RedirectMiddleware::class);
             $router->addGlobalMiddleware(SeoMiddleware::class);
 
             // Rotas públicas consumidas por Googlebot, crawlers e Google Merchant Center
@@ -179,6 +237,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/seo/audit', [SeoAdminController::class, 'runAudit'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/clear-cache', [SeoAdminController::class, 'clearCache'], 'seo', ['admin']);
             $router->addRoute('GET', '/admin/seo/ai-feed', [SeoAdminController::class, 'getAiFeed'], 'seo', ['admin']);
+
+            // Gestão de Redirecionamentos 301/302 (Anti-404)
+            $router->addRoute('GET', '/admin/seo/redirects', [SeoRedirectAdminController::class, 'index'], 'seo', ['admin']);
+            $router->addRoute('POST', '/admin/seo/redirects/save', [SeoRedirectAdminController::class, 'save'], 'seo', ['admin']);
+            $router->addRoute('POST', '/admin/seo/redirects/delete', [SeoRedirectAdminController::class, 'delete'], 'seo', ['admin']);
         });
 
         // 4. Menu Lateral no Cockpit Admin

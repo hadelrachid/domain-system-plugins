@@ -460,14 +460,17 @@ class DropshipFrontController
 
             $seo = $container->make($seoContract);
             $title = trim((string)($product->title ?? ''));
-            $subtitle = trim((string)($product->subtitle ?? ''));
-            $rawDesc = $subtitle !== '' ? $subtitle : trim(strip_tags((string)($product->description ?? '')));
+            $rawDesc = trim(strip_tags((string)($product->description ?? '')));
             $description = mb_substr(preg_replace('/\s+/', ' ', $rawDesc) ?: $title, 0, 160);
             $slug = trim((string)($product->slug ?? ''), '/');
             $productUrl = $baseUrl !== '' && $slug !== '' ? ($baseUrl . '/produto/' . rawurlencode($slug)) : '';
             $images = is_array($product->images ?? null) ? array_values(array_filter(array_map('strval', $product->images))) : [];
-            $primaryImage = $images[0] ?? (string)($product->imageUrl ?? '');
+            $primaryImage = $images[0] ?? (string)($product->mainImageUrl ?? '');
             $price = (float)($product->salePriceBrl ?? 0.0);
+            $sku = trim((string)($product->aliexpressId ?? ''));
+            if ($sku === '') {
+                $sku = (string)($product->id ?? '');
+            }
 
             if ($title !== '') {
                 $seo->setTitle($title . ' - Loja Oficial');
@@ -498,7 +501,7 @@ class DropshipFrontController
                     'name'         => $title,
                     'description'  => $description,
                     'images'       => !empty($images) ? $images : ($primaryImage !== '' ? [$primaryImage] : []),
-                    'sku'          => (string)($product->aliExpressId ?? $product->id ?? ''),
+                    'sku'          => $sku,
                     'price'        => $price,
                     'currency'     => 'BRL',
                     'in_stock'     => ((string)($product->status ?? 'published')) === 'published',

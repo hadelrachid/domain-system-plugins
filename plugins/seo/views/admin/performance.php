@@ -131,15 +131,15 @@ $formatBadgeClass = function (int $score): array {
             <div style="background: rgba(0,0,0,0.25); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.04);">
                 <div>
                     <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">LCP (Maior Bloco)</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= $latestMobile['lcp'] ?? '--' ?></div>
+                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= htmlspecialchars((string)($latestMobile['lcp'] ?? '--'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
                 <div>
                     <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">CLS (Estabilidade)</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= $latestMobile['cls'] ?? '--' ?></div>
+                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= htmlspecialchars((string)($latestMobile['cls'] ?? '--'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
                 <div>
                     <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">TTFB (Servidor)</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= $latestMobile['ttfb'] ?? '--' ?></div>
+                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= htmlspecialchars((string)($latestMobile['ttfb'] ?? '--'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
             </div>
         </div>
@@ -201,15 +201,15 @@ $formatBadgeClass = function (int $score): array {
             <div style="background: rgba(0,0,0,0.25); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.04);">
                 <div>
                     <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">LCP (Maior Bloco)</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= $latestDesktop['lcp'] ?? '--' ?></div>
+                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= htmlspecialchars((string)($latestDesktop['lcp'] ?? '--'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
                 <div>
                     <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">CLS (Estabilidade)</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= $latestDesktop['cls'] ?? '--' ?></div>
+                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= htmlspecialchars((string)($latestDesktop['cls'] ?? '--'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
                 <div>
                     <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">TTFB (Servidor)</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= $latestDesktop['ttfb'] ?? '--' ?></div>
+                    <div style="font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px;"><?= htmlspecialchars((string)($latestDesktop['ttfb'] ?? '--'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
             </div>
         </div>
@@ -284,7 +284,7 @@ $formatBadgeClass = function (int $score): array {
                         📋 Copiar Prompt
                     </button>
                 </div>
-                <textarea id="ai_prompt_text" readonly style="width: 100%; height: 110px; background: transparent; border: none; color: #94a3b8; font-family: monospace; font-size: 12px; resize: none; outline: none; line-height: 1.5;">Olá I.A.! Por favor, leia a última auditoria de performance do DomainSEO (em /admin/seo/ai-feed) para a loja https://rachidd.com. Verifique as oportunidades de melhoria identificadas no PageSpeed e aplique as otimizações necessárias nos arquivos CSS, scripts e imagens para elevar o score de performance.</textarea>
+                <textarea id="ai_prompt_text" readonly style="width: 100%; height: 110px; background: transparent; border: none; color: #94a3b8; font-family: monospace; font-size: 12px; resize: none; outline: none; line-height: 1.5;">Olá I.A.! Por favor, leia a última auditoria de performance do DomainSEO (em /admin/seo/ai-feed) para o site <?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?>. Verifique as oportunidades de melhoria identificadas no PageSpeed e aplique as otimizações necessárias nos arquivos CSS, scripts e imagens para elevar o score dos 4 pilares Lighthouse.</textarea>
             </div>
 
             <div style="display: flex; gap: 10px;">
@@ -356,6 +356,84 @@ $formatBadgeClass = function (int $score): array {
             </div>
         <?php else: ?>
             <p style="font-size: 13px; color: #94a3b8; margin: 0;">Nenhum histórico disponível ainda. Dispare a primeira auditoria acima.</p>
+        <?php endif; ?>
+    </div>
+
+    <!-- GESTÃO DE REDIRECIONAMENTOS 301/302 (ANTI-404) -->
+    <div id="redirects" style="background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 22px; margin-top: 24px;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px;">
+            <div>
+                <h3 style="font-size: 16px; font-weight: 700; margin: 0; color: #fff; display: flex; align-items: center; gap: 8px;">
+                    <span>🔀</span> Redirecionamentos 301 / 302 (Anti-404)
+                </h3>
+                <p style="margin: 4px 0 0 0; font-size: 12px; color: #94a3b8;">
+                    Preserve o ranqueamento SEO ao renomear URLs. Proteção ativa contra loops circulares e destinos inseguros.
+                </p>
+            </div>
+        </div>
+
+        <form action="<?= $baseUrl ?>/admin/seo/redirects/save" method="POST" style="display: grid; grid-template-columns: 1fr 1.2fr 120px auto; gap: 10px; align-items: end; margin-bottom: 18px;">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+            <div>
+                <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase;">Origem (Path Antigo)</label>
+                <input type="text" name="source_path" placeholder="/produto-antigo" required style="width: 100%; background: #06090e; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 10px; color: #fff; font-size: 13px; box-sizing: border-box;">
+            </div>
+            <div>
+                <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase;">Destino (Novo Path ou URL HTTPS)</label>
+                <input type="text" name="target_url" placeholder="/produto/novo-slug" required style="width: 100%; background: #06090e; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 10px; color: #fff; font-size: 13px; box-sizing: border-box;">
+            </div>
+            <div>
+                <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase;">Código</label>
+                <select name="status_code" style="width: 100%; background: #06090e; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 10px; color: #fff; font-size: 13px; box-sizing: border-box;">
+                    <option value="301" selected>301 (Perm.)</option>
+                    <option value="302">302 (Temp.)</option>
+                </select>
+            </div>
+            <button type="submit" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; padding: 10px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer;">
+                + Salvar Regra
+            </button>
+        </form>
+
+        <?php $redirectRows = is_array($redirects ?? null) ? $redirects : []; ?>
+        <?php if (!empty($redirectRows)): ?>
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); color: #94a3b8; font-size: 11px; text-transform: uppercase;">
+                            <th style="padding: 8px 10px;">Origem</th>
+                            <th style="padding: 8px 10px;">Destino</th>
+                            <th style="padding: 8px 10px;">Tipo</th>
+                            <th style="padding: 8px 10px;">Hits</th>
+                            <th style="padding: 8px 10px; text-align: right;">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($redirectRows as $r): ?>
+                            <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+                                <td style="padding: 10px; color: #f8fafc; font-family: monospace;"><?= htmlspecialchars((string)$r['source_path'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td style="padding: 10px; color: #38bdf8; font-family: monospace;"><?= htmlspecialchars((string)$r['target_url'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td style="padding: 10px;">
+                                    <span style="background: rgba(56, 189, 248, 0.14); color: #38bdf8; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700;">
+                                        <?= (int)$r['status_code'] ?>
+                                    </span>
+                                </td>
+                                <td style="padding: 10px; color: #cbd5e1;"><?= (int)$r['hits'] ?></td>
+                                <td style="padding: 10px; text-align: right;">
+                                    <form action="<?= $baseUrl ?>/admin/seo/redirects/delete" method="POST" style="display: inline;">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                                        <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+                                        <button type="submit" style="background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
+                                            Remover
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php else: ?>
+            <p style="font-size: 13px; color: #94a3b8; margin: 0;">Nenhuma regra de redirecionamento cadastrada ainda.</p>
         <?php endif; ?>
     </div>
 

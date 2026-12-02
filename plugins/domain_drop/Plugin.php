@@ -980,16 +980,21 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     $price = (float)($product->salePriceBrl ?? 0.0);
                     $slug = trim((string)($product->slug ?? ''), '/');
                     $images = is_array($product->images ?? null) ? array_values(array_filter(array_map('strval', $product->images))) : [];
-                    $image = trim((string)($images[0] ?? ($product->imageUrl ?? '')));
+                    $image = trim((string)($images[0] ?? ($product->mainImageUrl ?? '')));
 
                     if ($price <= 0 || $slug === '' || !preg_match('#^https://#i', $image)) {
                         continue;
                     }
 
+                    $productId = trim((string)($product->aliexpressId ?? ''));
+                    if ($productId === '') {
+                        $productId = (string)($product->id ?? '');
+                    }
+
                     $items[] = [
-                        'id'           => (string)($product->aliExpressId ?: $product->id),
+                        'id'           => $productId,
                         'title'        => (string)($product->title ?? ''),
-                        'description'  => (string)($product->subtitle ?: strip_tags((string)($product->description ?? ''))),
+                        'description'  => strip_tags((string)($product->description ?? '')),
                         'link'         => $base . '/produto/' . rawurlencode($slug),
                         'image_link'   => $image,
                         'availability' => 'in_stock',

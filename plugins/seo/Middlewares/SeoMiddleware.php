@@ -25,16 +25,24 @@ class SeoMiddleware
         // 1. Executa a rota (Controller)
         $response = $next($request);
 
-        // Se for JsonResponse, rota admin, API, webhook ou se a resposta contiver cabeçalho JSON, ignora minificação/envelopamento
+        // Se for JsonResponse, 3xx Redirect, rota admin/API/webhook/feeds ou resposta não-HTML (JSON/XML/texto puro), ignora minificação/envelopamento
         $uri = strtok($request->uri(), '?') ?: '/';
         $contentType = strtolower((string)($response instanceof Response ? $response->getHeader('Content-Type') : ''));
+        $statusCode = $response instanceof Response ? $response->getStatusCode() : 200;
         if (
             $response instanceof \DomainSystem\Core\Http\Responses\JsonResponse ||
+            ($statusCode >= 300 && $statusCode < 400) ||
             strpos($uri, '/admin') === 0 ||
             strpos($uri, '/api') === 0 ||
             strpos($uri, '/webhook') === 0 ||
             strpos($uri, '/checkout/process') === 0 ||
-            str_contains($contentType, 'application/json')
+            strpos($uri, '/feed/') === 0 ||
+            $uri === '/sitemap.xml' ||
+            $uri === '/robots.txt' ||
+            str_contains($contentType, 'application/json') ||
+            str_contains($contentType, 'application/xml') ||
+            str_contains($contentType, 'text/xml') ||
+            str_contains($contentType, 'text/plain')
         ) {
             return $response;
         }

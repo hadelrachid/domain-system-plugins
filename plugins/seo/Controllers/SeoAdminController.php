@@ -13,6 +13,7 @@ use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\seo\Contracts\AssetCacheManagerInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
+use DomainSystem\Plugins\seo\Contracts\RedirectRepositoryInterface;
 use Throwable;
 
 /**
@@ -24,7 +25,8 @@ class SeoAdminController
         private readonly PageSpeedAuditInterface $auditService,
         private readonly PageSpeedAuditRepositoryInterface $auditRepo,
         private readonly ?SessionManagerInterface $session = null,
-        private readonly ?AssetCacheManagerInterface $cacheManager = null
+        private readonly ?AssetCacheManagerInterface $cacheManager = null,
+        private readonly ?RedirectRepositoryInterface $redirectRepo = null
     ) {}
 
     public function index(Request $request): ResponseInterface
@@ -53,6 +55,7 @@ class SeoAdminController
             'defaultUrl'        => $defaultUrl,
             'publicTestUrl'     => $this->auditService->getPublicTestUrl($defaultUrl),
             'cacheStats'        => $cacheStats,
+            'redirects'         => $this->redirectRepo ? $this->redirectRepo->listAll() : [],
             'flashMsg'          => $flashMsg,
             'flashType'         => $flashType,
             'csrfToken'         => $this->session ? (string)$this->session->getCsrfToken() : '',

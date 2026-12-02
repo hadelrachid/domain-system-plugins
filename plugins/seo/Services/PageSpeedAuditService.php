@@ -268,7 +268,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
                 'description' => "Foram encontradas {$missingLazy} de {$imgCount} imagens sem carregamento sob demanda (lazy-loading).",
                 'savings'     => "Economia de até {$missingLazy} requisições no carregamento inicial.",
                 'score'       => max(40, 100 - ($missingLazy * 10)),
-                'files'       => ['src/Plugins/flextheme/themes/rachidd_store/templates/home.php', 'product.php'],
+                'files'       => ['templates do tema ativo (home.php, product.php)'],
             ];
         }
 
