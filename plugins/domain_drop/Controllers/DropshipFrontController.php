@@ -463,7 +463,20 @@ class DropshipFrontController
             $rawDesc = trim(strip_tags((string)($product->description ?? '')));
             $description = mb_substr(preg_replace('/\s+/', ' ', $rawDesc) ?: $title, 0, 160);
             $slug = trim((string)($product->slug ?? ''), '/');
-            $productUrl = $baseUrl !== '' && $slug !== '' ? ($baseUrl . '/produto/' . rawurlencode($slug)) : '';
+            $absBase = $baseUrl;
+            if (!str_starts_with($absBase, 'http://') && !str_starts_with($absBase, 'https://')) {
+                if (defined('APP_URL') && (str_starts_with((string)APP_URL, 'http://') || str_starts_with((string)APP_URL, 'https://'))) {
+                    $absBase = rtrim((string)APP_URL, '/') . $baseUrl;
+                } else {
+                    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                    $rawHost = (string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? ''));
+                    if ($rawHost !== '' && preg_match('/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/', $rawHost)) {
+                        $absBase = $scheme . '://' . $rawHost . $baseUrl;
+                    }
+                }
+            }
+            $absBase = rtrim($absBase, '/');
+            $productUrl = $slug !== '' ? ($absBase . '/produto/' . rawurlencode($slug)) : '';
             $images = is_array($product->images ?? null) ? array_values(array_filter(array_map('strval', $product->images))) : [];
             $primaryImage = $images[0] ?? (string)($product->mainImageUrl ?? '');
             $price = (float)($product->salePriceBrl ?? 0.0);
@@ -511,12 +524,12 @@ class DropshipFrontController
                 ]));
 
                 $crumbs = [
-                    ['name' => 'Início', 'url' => $baseUrl . '/'],
-                    ['name' => 'Loja', 'url' => $baseUrl . '/loja'],
+                    ['name' => 'Início', 'url' => $absBase . '/'],
+                    ['name' => 'Loja', 'url' => $absBase . '/loja'],
                 ];
                 $cat = trim((string)($product->category ?? ''));
                 if ($cat !== '') {
-                    $crumbs[] = ['name' => $cat, 'url' => $baseUrl . '/loja?cat=' . rawurlencode($cat)];
+                    $crumbs[] = ['name' => $cat, 'url' => $absBase . '/loja?cat=' . rawurlencode($cat)];
                 }
                 $crumbs[] = ['name' => $title, 'url' => $productUrl];
                 $seo->addJsonLd($builder->buildBreadcrumb($crumbs));

@@ -105,6 +105,8 @@ foreach ($orders as $ordItem) {
                 <option value="paid" <?= (($status ?? '') === 'paid') ? 'selected' : '' ?>>Pago (Aguardando Despacho)</option>
                 <option value="shipped" <?= (($status ?? '') === 'shipped') ? 'selected' : '' ?>>Enviado / Com Rastreio</option>
                 <option value="delivered" <?= (($status ?? '') === 'delivered') ? 'selected' : '' ?>>Entregue</option>
+                <option value="refunded" <?= (($status ?? '') === 'refunded') ? 'selected' : '' ?>>Reembolsado</option>
+                <option value="cancelled" <?= (($status ?? '') === 'cancelled') ? 'selected' : '' ?>>Cancelado</option>
             </select>
 
             <button type="submit" style="background: rgba(255,255,255,0.06); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;">
@@ -150,6 +152,8 @@ foreach ($orders as $ordItem) {
                             'paid'      => ['bg' => 'rgba(40, 167, 69, 0.15)', 'color' => '#5cd67d', 'label' => 'Pago'],
                             'shipped'   => ['bg' => 'rgba(69, 243, 255, 0.15)', 'color' => '#45f3ff', 'label' => 'Enviado'],
                             'delivered' => ['bg' => 'rgba(16, 185, 129, 0.18)', 'color' => '#34d399', 'label' => 'Entregue'],
+                            'refunded'  => ['bg' => 'rgba(239, 68, 68, 0.18)', 'color' => '#f87171', 'label' => 'Reembolsado'],
+                            'cancelled' => ['bg' => 'rgba(148, 163, 184, 0.18)', 'color' => '#94a3b8', 'label' => 'Cancelado'],
                         ];
                         $b = $badges[$ordStatus] ?? ['bg' => 'rgba(255,255,255,0.1)', 'color' => '#fff', 'label' => $ordStatus];
 
@@ -420,6 +424,8 @@ foreach ($orders as $ordItem) {
                                             <option value="paid" <?= $ordStatus === 'paid' ? 'selected' : '' ?>>Pago</option>
                                             <option value="shipped" <?= $ordStatus === 'shipped' ? 'selected' : '' ?>>Enviado</option>
                                             <option value="delivered" <?= $ordStatus === 'delivered' ? 'selected' : '' ?>>Entregue</option>
+                                            <option value="refunded" <?= $ordStatus === 'refunded' ? 'selected' : '' ?>>Reembolsado</option>
+                                            <option value="cancelled" <?= $ordStatus === 'cancelled' ? 'selected' : '' ?>>Cancelado</option>
                                         </select>
                                     </div>
 

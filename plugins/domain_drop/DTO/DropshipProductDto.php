@@ -27,7 +27,9 @@ final class DropshipProductDto
         public readonly int $ordersCount = 0,
         public readonly array $attributes = [],
         public readonly string $status = 'published',
-        public readonly ?int $id = null
+        public readonly ?int $id = null,
+        public readonly ?string $updatedAt = null,
+        public readonly ?string $createdAt = null
     ) {
     }
 

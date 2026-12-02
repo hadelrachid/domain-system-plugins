@@ -175,7 +175,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                 </div>
                             <?php endif; ?>
                         </div>
-                        <span id="checkout_subtotal_val" style="color: var(--accent-green); font-weight: 800; font-size: 1.05rem; white-space: nowrap;">R$ <?= $formattedTotal ?></span>
+                        <span id="checkout_subtotal_val" style="color: var(--accent-green); font-weight: 800; font-size: 1.05rem; white-space: nowrap;">R$ <?= number_format($unitPrice * $quantity, 2, ',', '.') ?></span>
                     </div>
 
                     <?php if ($isPhysicalOrDropship && $hasVariants): ?>
@@ -690,7 +690,10 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
             var shippingLineVal = document.getElementById('checkout_shipping_line_val');
             if (shippingLineVal) {
                 if (shippingExtraPrice > 0) {
-                    shippingLineVal.textContent = '+ R$ ' + formatBrlAmount(shippingExtraPrice) + ' (Sedex - ' + getFormattedWeightForQty(currentQty) + ')';
+                    var shipTag = (method === 'express')
+                        ? (' (Sedex - ' + getFormattedWeightForQty(currentQty) + ')')
+                        : ' (Padrão)';
+                    shippingLineVal.textContent = '+ R$ ' + formatBrlAmount(shippingExtraPrice) + shipTag;
                     shippingLineVal.style.color = '#45f3ff';
                 } else {
                     shippingLineVal.textContent = 'GRÁTIS (Padrão)';

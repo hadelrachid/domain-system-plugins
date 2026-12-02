@@ -20,6 +20,9 @@ $shipping = $dropshipOrder['shipping_address'] ?? null;
 if (is_string($shipping)) {
     $shipping = json_decode($shipping, true);
 }
+$orderStatus = strtolower(trim((string)($order['status'] ?? 'pending')));
+$isPaid = ($orderStatus === 'paid');
+$isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
 ?>
 <section class="ds-success-page">
     <style>
@@ -51,11 +54,25 @@ if (is_string($shipping)) {
     </style>
 
     <div class="success-box">
-        <div class="success-badge">✓</div>
-        <h1 class="order-title">Pagamento Aprovado!</h1>
-        <p class="order-subtitle">
-            Obrigado, <strong><?= $customerName ?></strong>! Seu pedido na <strong>RachidD.com</strong> foi confirmado e nossa curadoria já acionou o fornecedor para envio com rastreio e garantia de entrega.
-        </p>
+        <?php if ($isPaid): ?>
+            <div class="success-badge">✓</div>
+            <h1 class="order-title">Pagamento Aprovado!</h1>
+            <p class="order-subtitle">
+                Obrigado, <strong><?= $customerName ?></strong>! Seu pedido na <strong>RachidD.com</strong> foi confirmado e nossa curadoria já acionou o fornecedor para envio com rastreio e garantia de entrega.
+            </p>
+        <?php elseif ($isFailed): ?>
+            <div class="success-badge" style="background: rgba(239,68,68,0.15); border-color: #ef4444; color: #ef4444; box-shadow: 0 0 24px rgba(239,68,68,0.25);">✕</div>
+            <h1 class="order-title">Pagamento Não Concluído</h1>
+            <p class="order-subtitle">
+                Olá, <strong><?= $customerName ?></strong>. Este pedido consta como <strong><?= htmlspecialchars($orderStatus, ENT_QUOTES, 'UTF-8') ?></strong>. Caso tenha sido cancelado ou recusado, você pode tentar novamente pela loja.
+            </p>
+        <?php else: ?>
+            <div class="success-badge" style="background: rgba(245,158,11,0.15); border-color: #f59e0b; color: #f59e0b; box-shadow: 0 0 24px rgba(245,158,11,0.25);">⏳</div>
+            <h1 class="order-title">Aguardando Confirmação</h1>
+            <p class="order-subtitle">
+                Recebemos seu pedido, <strong><?= $customerName ?></strong>! Assim que a instituição financeira confirmar o pagamento, o envio será liberado automaticamente e você receberá um e-mail.
+            </p>
+        <?php endif; ?>
 
         <!-- Detalhes do Pedido -->
         <div class="info-card">
@@ -75,11 +92,17 @@ if (is_string($shipping)) {
             </div>
             <div class="info-row">
                 <span style="color: var(--text-muted);">Status do Pagamento:</span>
-                <span style="color: var(--accent-green); font-weight: 700;">● Aprovado</span>
+                <?php if ($isPaid): ?>
+                    <span style="color: var(--accent-green); font-weight: 700;">● Aprovado</span>
+                <?php elseif ($isFailed): ?>
+                    <span style="color: #ef4444; font-weight: 700;">● Cancelado / Recusado</span>
+                <?php else: ?>
+                    <span style="color: #f59e0b; font-weight: 700;">● Aguardando Confirmação</span>
+                <?php endif; ?>
             </div>
             <div class="info-row">
                 <span style="color: var(--text-muted);">Status de Envio:</span>
-                <span style="color: #60a5fa; font-weight: 600;">Em Separação no Fabricante</span>
+                <span style="color: #60a5fa; font-weight: 600;"><?= $isPaid ? 'Em Separação no Fabricante' : 'Aguardando Aprovação Financeira' ?></span>
             </div>
             <div class="info-row">
                 <span style="color: var(--text-muted);">Frete com Seguro:</span>

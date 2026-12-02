@@ -121,7 +121,7 @@ HTML;
         $productTitle = htmlspecialchars((string)($order['product_title'] ?? 'Item do Catálogo Dropshipping'), ENT_QUOTES, 'UTF-8');
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
         $trackUrl = $baseUrl . '/minha-conta?rastrear=' . urlencode($trackingCode);
-        $publicTrackUrl = $baseUrl . '/rastreio?codigo=' . urlencode($trackingCode);
+        $publicTrackUrl = $baseUrl . '/rastrear?codigo=' . urlencode($trackingCode);
 
         $subject = "🚚 Seu Pedido #{$orderRef} foi Despachado! Rastreio: {$trackingCode}";
 

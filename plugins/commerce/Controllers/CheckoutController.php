@@ -558,13 +558,15 @@ class CheckoutController
         $orderRef = 'ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3));
         $customerNamePre = trim((string)(
             $request->input('customer_name')
-            ?? ($isPhysicalOrDropship
+            ?: $request->input('payer_name')
+            ?: ($isPhysicalOrDropship
                 ? ($this->session->get('customer_name') ?: $this->session->get('user_name') ?: $this->session->get('academy_student_name') ?: 'Cliente')
                 : ($this->session->get('academy_student_name') ?: $this->session->get('customer_name') ?: $this->session->get('user_name') ?: 'Aluno'))
         ));
         $customerEmailPre = trim((string)(
             $request->input('customer_email')
-            ?? ($isPhysicalOrDropship
+            ?: $request->input('payer_email')
+            ?: ($isPhysicalOrDropship
                 ? ($this->session->get('customer_email') ?: $this->session->get('user_email') ?: $this->session->get('academy_student_email') ?: '')
                 : ($this->session->get('academy_student_email') ?: $this->session->get('customer_email') ?: $this->session->get('user_email') ?: ''))
         ));
@@ -876,9 +878,13 @@ class CheckoutController
         }
 
         $isPhysical = in_array((string)($order['item_type'] ?? ''), ['dropship_product', 'dropship', 'product'], true);
+        $fallbackBase = $isPhysical ? ($baseUrl . '/minha-conta') : ($baseUrl . '/aluno/painel');
         $approvedRedirect = $isPhysical
             ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef) . '?payment_status=approved&gateway=stripe')
             : ($baseUrl . '/aluno/painel?payment_status=approved&gateway=stripe&order_ref=' . urlencode($orderRef));
+        $pendingRedirect = $isPhysical
+            ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef) . '?payment_status=pending&gateway=stripe')
+            : ($baseUrl . '/aluno/painel?payment_status=pending&gateway=stripe&order_ref=' . urlencode($orderRef));
 
         if (($order['status'] ?? '') === 'paid') {
             return Response::redirect($approvedRedirect);
@@ -889,7 +895,7 @@ class CheckoutController
             $verified = $gateway->verifySession($sessionId);
             if ($verified && ($verified['status'] ?? '') === 'approved') {
                 if (!empty($verified['order_ref']) && (string)$verified['order_ref'] !== $orderRef) {
-                    return Response::redirect($baseUrl . '/aluno/painel?payment_status=error&message=' . urlencode('Sessão de pagamento não pertence a este pedido.'));
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Sessão de pagamento não pertence a este pedido.'));
                 }
 
                 $expectedTotal = (float)($order['total'] ?? 0.0);
@@ -901,16 +907,19 @@ class CheckoutController
                         $paidTotal,
                         $expectedTotal
                     ));
-                    return Response::redirect($baseUrl . '/aluno/painel?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
                 }
 
-                $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)($verified['transaction_id'] ?? $sessionId));
+                $txId = (string)($verified['transaction_id'] ?? $sessionId);
+                $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
+                    ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
+                    : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
 
-                if ($this->dispatcher !== null) {
+                if ($transitioned && $this->dispatcher !== null) {
                     try {
                         $this->dispatcher->dispatch(
                             'payment.approved',
-                            \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
                         );
                     } catch (\Throwable $e) {
                         error_log('[commerce] Falha ao disparar payment.approved no retorno Stripe order=' . $orderRef . ': ' . $e->getMessage());
@@ -922,12 +931,16 @@ class CheckoutController
         }
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($sessionId) && $this->isDemoModeEnabled()) {
-            $this->orderRepo->updateStatus((int)$order['id'], 'paid', 'STRIPE_DEMO_' . time());
-            if ($this->dispatcher !== null) {
+            $txId = 'STRIPE_DEMO_' . time();
+            $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
+                ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
+                : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+
+            if ($transitioned && $this->dispatcher !== null) {
                 try {
                     $this->dispatcher->dispatch(
                         'payment.approved',
-                        \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                        OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
                     );
                 } catch (\Throwable $e) {
                     error_log('[commerce] Falha ao disparar payment.approved no Stripe Demo order=' . $orderRef . ': ' . $e->getMessage());
@@ -936,7 +949,7 @@ class CheckoutController
             return Response::redirect($approvedRedirect);
         }
 
-        return Response::redirect($baseUrl . '/aluno/painel?payment_status=pending&gateway=stripe&order_ref=' . urlencode($orderRef));
+        return Response::redirect($pendingRedirect);
     }
 
     /**
@@ -954,9 +967,13 @@ class CheckoutController
         }
 
         $isPhysical = in_array((string)($order['item_type'] ?? ''), ['dropship_product', 'dropship', 'product'], true);
+        $fallbackBase = $isPhysical ? ($baseUrl . '/minha-conta') : ($baseUrl . '/aluno/painel');
         $approvedRedirect = $isPhysical
             ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef) . '?payment_status=approved&gateway=paypal')
             : ($baseUrl . '/aluno/painel?payment_status=approved&gateway=paypal&order_ref=' . urlencode($orderRef));
+        $pendingRedirect = $isPhysical
+            ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef) . '?payment_status=pending&gateway=paypal')
+            : ($baseUrl . '/aluno/painel?payment_status=pending&gateway=paypal&order_ref=' . urlencode($orderRef));
 
         if (($order['status'] ?? '') === 'paid') {
             return Response::redirect($approvedRedirect);
@@ -967,7 +984,7 @@ class CheckoutController
             $captured = $gateway->captureOrder($token);
             if ($captured && ($captured['status'] ?? '') === 'approved') {
                 if (!empty($captured['order_ref']) && (string)$captured['order_ref'] !== $orderRef) {
-                    return Response::redirect($baseUrl . '/aluno/painel?payment_status=error&message=' . urlencode('Transação PayPal não pertence a este pedido.'));
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Transação PayPal não pertence a este pedido.'));
                 }
 
                 $expectedTotal = (float)($order['total'] ?? 0.0);
@@ -979,16 +996,19 @@ class CheckoutController
                         $paidTotal,
                         $expectedTotal
                     ));
-                    return Response::redirect($baseUrl . '/aluno/painel?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
                 }
 
-                $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)($captured['transaction_id'] ?? $token));
+                $txId = (string)($captured['transaction_id'] ?? $token);
+                $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
+                    ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
+                    : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
 
-                if ($this->dispatcher !== null) {
+                if ($transitioned && $this->dispatcher !== null) {
                     try {
                         $this->dispatcher->dispatch(
                             'payment.approved',
-                            \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
                         );
                     } catch (\Throwable $e) {
                         error_log('[commerce] Falha ao disparar payment.approved no retorno PayPal order=' . $orderRef . ': ' . $e->getMessage());
@@ -1000,12 +1020,16 @@ class CheckoutController
         }
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($token) && $this->isDemoModeEnabled()) {
-            $this->orderRepo->updateStatus((int)$order['id'], 'paid', 'PAYPAL_DEMO_' . time());
-            if ($this->dispatcher !== null) {
+            $txId = 'PAYPAL_DEMO_' . time();
+            $transitioned = method_exists($this->orderRepo, 'markPaidIfPending')
+                ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
+                : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+
+            if ($transitioned && $this->dispatcher !== null) {
                 try {
                     $this->dispatcher->dispatch(
                         'payment.approved',
-                        \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                        OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
                     );
                 } catch (\Throwable $e) {
                     error_log('[commerce] Falha ao disparar payment.approved no PayPal Demo order=' . $orderRef . ': ' . $e->getMessage());
@@ -1014,7 +1038,7 @@ class CheckoutController
             return Response::redirect($approvedRedirect);
         }
 
-        return Response::redirect($baseUrl . '/aluno/painel?payment_status=pending&gateway=paypal&order_ref=' . urlencode($orderRef));
+        return Response::redirect($pendingRedirect);
     }
 
     private function canAccessOrder(array $order): bool

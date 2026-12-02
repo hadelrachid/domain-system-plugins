@@ -137,13 +137,15 @@ try {
         </div>
 
         <script>
-            if (window.initRachidDCycleCountdown) {
-                window.initRachidDCycleCountdown({
-                    remainingSeconds: <?= $homeRemSeconds ?>,
-                    singleElementId: 'flash-timer',
-                    cronUrl: '<?= $baseUrl ?>/dropship/cron-tick'
-                });
-            }
+            document.addEventListener('DOMContentLoaded', function() {
+                if (window.initRachidDCycleCountdown) {
+                    window.initRachidDCycleCountdown({
+                        remainingSeconds: <?= $homeRemSeconds ?>,
+                        singleElementId: 'flash-timer',
+                        cronUrl: '<?= $baseUrl ?>/dropship/cron-tick'
+                    });
+                }
+            });
         </script>
 
         <!-- Product Grid -->

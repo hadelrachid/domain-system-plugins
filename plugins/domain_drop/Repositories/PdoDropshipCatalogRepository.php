@@ -1002,7 +1002,9 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             ordersCount: (int)($row['orders_count'] ?? 0),
             attributes: $attributes,
             status: (string)($row['status'] ?? 'published'),
-            id: (int)$row['id']
+            id: (int)$row['id'],
+            updatedAt: isset($row['updated_at']) && $row['updated_at'] !== '' ? (string)$row['updated_at'] : null,
+            createdAt: isset($row['created_at']) && $row['created_at'] !== '' ? (string)$row['created_at'] : null
         );
     }
 }

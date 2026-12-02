@@ -182,7 +182,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         return new AliExpressApiClient(
                             appKey: $appKey,
                             appSecret: $appSecret,
-                            gatewayUrl: 'https://api-sg.aliexpress.com/sync',
+                            gatewayUrl: $syncGateway,
                             timeout: 15,
                             accessToken: $newToken
                         );
@@ -413,7 +413,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
             $session = null;
             try {
-                $session = $runtime->make(\DomainSystem\Core\Contracts\SessionManagerInterface::class);
+                $session = $runtime->getLink('core.session');
             } catch (Throwable $e) {
             }
 

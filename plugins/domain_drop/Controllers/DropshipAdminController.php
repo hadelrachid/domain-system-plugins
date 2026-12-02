@@ -806,7 +806,11 @@ class DropshipAdminController
         } else {
             $freteGratis = false;
             if ($freteValor <= 0.0) {
-                return new JsonResponse(['success' => false, 'message' => 'Informe um valor maior que R$ 0,00 para frete pago/expresso.'], 422);
+                if ($this->isAjaxOrJson($request)) {
+                    return new JsonResponse(['success' => false, 'message' => 'Informe um valor maior que R$ 0,00 para frete pago/expresso.'], 422);
+                }
+                $this->session->setFlash('error', 'Informe um valor maior que R$ 0,00 para frete pago/expresso.');
+                return Response::redirect($baseUrl . '/admin/dropship/catalog');
             }
         }
 
@@ -816,7 +820,11 @@ class DropshipAdminController
             $parsedAe = parse_url($aliexpressUrl);
             $aeScheme = strtolower((string)($parsedAe['scheme'] ?? ''));
             if (!filter_var($aliexpressUrl, FILTER_VALIDATE_URL) || !in_array($aeScheme, ['http', 'https'], true)) {
-                return new JsonResponse(['success' => false, 'message' => 'URL do fornecedor inválida. Utilize http:// ou https://.'], 422);
+                if ($this->isAjaxOrJson($request)) {
+                    return new JsonResponse(['success' => false, 'message' => 'URL do fornecedor inválida. Utilize http:// ou https://.'], 422);
+                }
+                $this->session->setFlash('error', 'URL do fornecedor inválida. Utilize http:// ou https://.');
+                return Response::redirect($baseUrl . '/admin/dropship/catalog');
             }
         }
 

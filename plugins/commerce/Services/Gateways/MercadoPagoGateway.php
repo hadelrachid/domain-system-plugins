@@ -512,8 +512,12 @@ class MercadoPagoGateway implements PaymentGatewayInterface
     ): ?PaymentResult {
         $endpoint = $this->apiBaseUrl . '/checkout/preferences';
         $itemType = (string)($orderData['item_type'] ?? 'course');
-        $backUrl = in_array($itemType, ['dropship_product', 'physical_product'], true)
+        $isProduct = in_array($itemType, ['dropship_product', 'physical_product', 'dropship', 'product'], true);
+        $backUrl = $isProduct
             ? ($baseUrl . '/checkout/sucesso/' . rawurlencode($orderRef))
+            : ($baseUrl . '/aluno/painel');
+        $failureBackUrl = $isProduct
+            ? ($baseUrl . '/checkout/produto/' . (int)($orderData['item_id'] ?? 0))
             : ($baseUrl . '/aluno/painel');
 
         $prefPayload = [
@@ -533,7 +537,7 @@ class MercadoPagoGateway implements PaymentGatewayInterface
             ],
             'back_urls' => [
                 'success' => $backUrl . '?payment_status=approved&order_ref=' . urlencode($orderRef),
-                'failure' => $backUrl . '?payment_status=failure&order_ref=' . urlencode($orderRef),
+                'failure' => $failureBackUrl . '?payment_status=failure&order_ref=' . urlencode($orderRef),
                 'pending' => $backUrl . '?payment_status=pending&order_ref=' . urlencode($orderRef),
             ],
             'auto_return'          => 'approved',
