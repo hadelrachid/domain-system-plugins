@@ -12,6 +12,7 @@ use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Plugins\seo\Contracts\AssetCacheManagerInterface;
 use DomainSystem\Plugins\seo\Contracts\AssetMinifierInterface;
 use DomainSystem\Plugins\seo\Contracts\HtmlOptimizerInterface;
+use DomainSystem\Plugins\seo\Contracts\MerchantFeedGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditInterface;
 use DomainSystem\Plugins\seo\Contracts\PageSpeedAuditRepositoryInterface;
 use DomainSystem\Plugins\seo\Contracts\RobotsTxtGeneratorInterface;
@@ -25,6 +26,7 @@ use DomainSystem\Plugins\seo\Middlewares\SeoMiddleware;
 use DomainSystem\Plugins\seo\Repositories\PdoPageSpeedAuditRepository;
 use DomainSystem\Plugins\seo\Services\AssetCacheManager;
 use DomainSystem\Plugins\seo\Services\AssetPipeline;
+use DomainSystem\Plugins\seo\Services\GoogleMerchantFeedGenerator;
 use DomainSystem\Plugins\seo\Services\HtmlOptimizer;
 use DomainSystem\Plugins\seo\Services\NativeAssetMinifier;
 use DomainSystem\Plugins\seo\Services\PageSpeedAuditService;
@@ -148,12 +150,18 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         );
 
         $runtime->singleton(
+            MerchantFeedGeneratorInterface::class,
+            GoogleMerchantFeedGenerator::class
+        );
+
+        $runtime->singleton(
             SeoPublicFeedController::class,
             function ($container) use ($runtime) {
                 return new SeoPublicFeedController(
                     $container->make(SitemapGeneratorInterface::class),
                     $container->make(RobotsTxtGeneratorInterface::class),
-                    $runtime
+                    $runtime,
+                    $container->make(MerchantFeedGeneratorInterface::class)
                 );
             }
         );
@@ -162,9 +170,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->onHook('router.register', function (Router $router) use ($runtime) {
             $router->addGlobalMiddleware(SeoMiddleware::class);
 
-            // Rotas públicas consumidas por Googlebot e crawlers
+            // Rotas públicas consumidas por Googlebot, crawlers e Google Merchant Center
             $router->addRoute('GET', '/sitemap.xml', [SeoPublicFeedController::class, 'sitemap'], 'seo');
             $router->addRoute('GET', '/robots.txt', [SeoPublicFeedController::class, 'robots'], 'seo');
+            $router->addRoute('GET', '/feed/google-shopping.xml', [SeoPublicFeedController::class, 'googleShoppingFeed'], 'seo');
 
             $router->addRoute('GET', '/admin/seo', [SeoAdminController::class, 'index'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/audit', [SeoAdminController::class, 'runAudit'], 'seo', ['admin']);

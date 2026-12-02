@@ -48,8 +48,15 @@ $formatBadgeClass = function (int $score): array {
                 </span>
             </div>
             <p style="margin: 6px 0 0 0; color: #94a3b8; font-size: 14px;">
-                Auditorias contínuas de Core Web Vitals e feed inteligente de diagnósticos para otimização semanal por I.A.
+                Auditorias contínuas de Core Web Vitals (4 pilares Lighthouse) e feeds públicos SEO para crawlers &amp; I.A.
             </p>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12px;">
+                <a href="<?= htmlspecialchars($baseUrl . '/sitemap.xml', ENT_QUOTES, 'UTF-8') ?>" target="_blank" style="color: #38bdf8; text-decoration: none;">🗺️ /sitemap.xml</a>
+                <span style="color: #475569;">•</span>
+                <a href="<?= htmlspecialchars($baseUrl . '/robots.txt', ENT_QUOTES, 'UTF-8') ?>" target="_blank" style="color: #38bdf8; text-decoration: none;">🤖 /robots.txt</a>
+                <span style="color: #475569;">•</span>
+                <a href="<?= htmlspecialchars($baseUrl . '/feed/google-shopping.xml', ENT_QUOTES, 'UTF-8') ?>" target="_blank" style="color: #38bdf8; text-decoration: none;">🛍️ /feed/google-shopping.xml</a>
+            </div>
         </div>
         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
             <button type="button" id="btn_clear_seo_cache" onclick="clearSeoAssetCache()" style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background 0.2s;" onmouseover="this.style.background='rgba(245, 158, 11, 0.22)'" onmouseout="this.style.background='rgba(245, 158, 11, 0.12)'">
@@ -101,6 +108,25 @@ $formatBadgeClass = function (int $score): array {
                 </div>
             </div>
 
+            <!-- 4 PILARES LIGHTHOUSE MOBILE -->
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; text-align: center;">
+                <?php
+                $mPillars = [
+                    'Perf.' => $latestMobile['score'] ?? null,
+                    'SEO' => $latestMobile['seo_score'] ?? null,
+                    'Acess.' => $latestMobile['accessibility_score'] ?? null,
+                    'Práticas' => $latestMobile['best_practices_score'] ?? null,
+                ];
+                foreach ($mPillars as $pLabel => $pVal):
+                    $pColor = $pVal !== null ? $formatScoreColor((int)$pVal) : '#64748b';
+                ?>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 6px 4px;">
+                        <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;"><?= $pLabel ?></div>
+                        <div style="font-size: 14px; font-weight: 800; color: <?= $pColor ?>;"><?= $pVal !== null ? (int)$pVal : '--' ?></div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+
             <!-- CORE WEB VITALS MOBILE -->
             <div style="background: rgba(0,0,0,0.25); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.04);">
                 <div>
@@ -150,6 +176,25 @@ $formatBadgeClass = function (int $score): array {
                         <div>Nenhuma auditoria desktop realizada ainda. Clique em "Executar Auditoria" para analisar.</div>
                     <?php endif; ?>
                 </div>
+            </div>
+
+            <!-- 4 PILARES LIGHTHOUSE DESKTOP -->
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; text-align: center;">
+                <?php
+                $dPillars = [
+                    'Perf.' => $latestDesktop['score'] ?? null,
+                    'SEO' => $latestDesktop['seo_score'] ?? null,
+                    'Acess.' => $latestDesktop['accessibility_score'] ?? null,
+                    'Práticas' => $latestDesktop['best_practices_score'] ?? null,
+                ];
+                foreach ($dPillars as $pLabel => $pVal):
+                    $pColor = $pVal !== null ? $formatScoreColor((int)$pVal) : '#64748b';
+                ?>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 6px 4px;">
+                        <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;"><?= $pLabel ?></div>
+                        <div style="font-size: 14px; font-weight: 800; color: <?= $pColor ?>;"><?= $pVal !== null ? (int)$pVal : '--' ?></div>
+                    </div>
+                <?php endforeach; ?>
             </div>
 
             <!-- CORE WEB VITALS DESKTOP -->
@@ -329,7 +374,12 @@ $formatBadgeClass = function (int $score): array {
 
             <div style="margin-bottom: 16px;">
                 <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">URL para Análise</label>
-                <input type="url" name="url" value="<?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?>" required style="width: 100%; background: #06090e; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 13px; box-sizing: border-box;">
+                <input type="url" id="audit_target_url" name="url" value="<?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?>" required style="width: 100%; background: #06090e; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 13px; box-sizing: border-box;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                    <button type="button" onclick="document.getElementById('audit_target_url').value=<?= htmlspecialchars(json_encode($defaultUrl), ENT_QUOTES, 'UTF-8') ?>" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🏠 Home</button>
+                    <button type="button" onclick="document.getElementById('audit_target_url').value=<?= htmlspecialchars(json_encode(rtrim($defaultUrl, '/') . '/loja'), ENT_QUOTES, 'UTF-8') ?>" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🛍️ Loja</button>
+                    <button type="button" onclick="document.getElementById('audit_target_url').value=<?= htmlspecialchars(json_encode(rtrim($defaultUrl, '/') . '/cursos'), ENT_QUOTES, 'UTF-8') ?>" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #cbd5e1; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🎓 Cursos</button>
+                </div>
                 <span style="font-size: 11px; color: #94a3b8; display: block; margin-top: 4px;">Padrão detectado: <?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
 

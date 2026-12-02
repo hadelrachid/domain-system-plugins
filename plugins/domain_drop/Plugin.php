@@ -75,6 +75,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('flexbuilder.register_blocks');
         $os->listenHook('shortcodes.register');
         $os->listenHook('seo.sitemap.collect');
+        $os->listenHook('seo.merchant_feed.collect');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -963,6 +964,46 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 // Isolamento gracioso
             }
             return $entries;
+        });
+
+        // 9. Contribui produtos ativos (preço > 0 + imagem HTTPS) para o /feed/google-shopping.xml
+        $runtime->onHook('seo.merchant_feed.collect', function (array $items, string $baseUrl = '') use ($runtime): array {
+            try {
+                $base = rtrim($baseUrl, '/');
+                if ($base === '') {
+                    return $items;
+                }
+                $repo = $runtime->make(DropshipCatalogRepositoryInterface::class);
+                $products = $repo->list(['status' => 'published', 'sort' => 'updated_desc'], 5000);
+
+                foreach ($products as $product) {
+                    $price = (float)($product->salePriceBrl ?? 0.0);
+                    $slug = trim((string)($product->slug ?? ''), '/');
+                    $images = is_array($product->images ?? null) ? array_values(array_filter(array_map('strval', $product->images))) : [];
+                    $image = trim((string)($images[0] ?? ($product->imageUrl ?? '')));
+
+                    if ($price <= 0 || $slug === '' || !preg_match('#^https://#i', $image)) {
+                        continue;
+                    }
+
+                    $items[] = [
+                        'id'           => (string)($product->aliExpressId ?: $product->id),
+                        'title'        => (string)($product->title ?? ''),
+                        'description'  => (string)($product->subtitle ?: strip_tags((string)($product->description ?? ''))),
+                        'link'         => $base . '/produto/' . rawurlencode($slug),
+                        'image_link'   => $image,
+                        'availability' => 'in_stock',
+                        'price'        => $price,
+                        'currency'     => 'BRL',
+                        'condition'    => 'new',
+                        'brand'        => 'Loja Oficial',
+                        'product_type' => (string)($product->category ?? ''),
+                    ];
+                }
+            } catch (Throwable $e) {
+                // Isolamento gracioso
+            }
+            return $items;
         });
     }
 }

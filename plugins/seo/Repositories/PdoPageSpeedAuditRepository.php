@@ -40,6 +40,9 @@ class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
                     url VARCHAR(500) NOT NULL,
                     strategy VARCHAR(16) NOT NULL,
                     score INT NOT NULL,
+                    seo_score INT NULL,
+                    accessibility_score INT NULL,
+                    best_practices_score INT NULL,
                     source VARCHAR(32) NOT NULL DEFAULT 'google_pagespeed_api',
                     lcp VARCHAR(32) NULL,
                     cls VARCHAR(32) NULL,
@@ -62,6 +65,9 @@ class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
                     url TEXT NOT NULL,
                     strategy TEXT NOT NULL,
                     score INTEGER NOT NULL,
+                    seo_score INTEGER NULL,
+                    accessibility_score INTEGER NULL,
+                    best_practices_score INTEGER NULL,
                     source TEXT NOT NULL DEFAULT 'google_pagespeed_api',
                     lcp TEXT NULL,
                     cls TEXT NULL,
@@ -83,9 +89,25 @@ class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_seo_audit_strategy ON domain_seo_audits(strategy)");
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_seo_audit_created ON domain_seo_audits(created_at)");
             }
+            $this->ensureFourPillarColumns($driver);
             $this->ensured = true;
         } catch (Throwable $e) {
             // Silencia falha se já existir
+        }
+    }
+
+    /**
+     * Migração idempotente para bases existentes adicionando os 3 pilares complementares do Lighthouse.
+     */
+    private function ensureFourPillarColumns(string $driver): void
+    {
+        $colType = $driver === 'mysql' ? 'INT NULL' : 'INTEGER NULL';
+        foreach (['seo_score', 'accessibility_score', 'best_practices_score'] as $col) {
+            try {
+                $this->pdo->exec("ALTER TABLE domain_seo_audits ADD COLUMN {$col} {$colType}");
+            } catch (Throwable $e) {
+                // Coluna já existe — migração idempotente
+            }
         }
     }
 
@@ -110,21 +132,26 @@ class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
 
         $stmt = $this->pdo->prepare("
             INSERT INTO domain_seo_audits (
-                url, strategy, score, source, lcp, cls, inp, fcp, ttfb,
+                url, strategy, score, seo_score, accessibility_score, best_practices_score,
+                source, lcp, cls, inp, fcp, ttfb,
                 metrics_json, opportunities_json, ai_diagnostics_json,
                 raw_report_url, created_at
             ) VALUES (
-                :url, :strategy, :score, :source, :lcp, :cls, :inp, :fcp, :ttfb,
+                :url, :strategy, :score, :seo_score, :accessibility_score, :best_practices_score,
+                :source, :lcp, :cls, :inp, :fcp, :ttfb,
                 :metrics_json, :opportunities_json, :ai_diagnostics_json,
                 :raw_report_url, :created_at
             )
         ");
 
         $stmt->execute([
-            ':url'                 => (string)($data['url'] ?? 'http://localhost'),
-            ':strategy'            => (string)($data['strategy'] ?? 'mobile'),
-            ':score'               => (int)($data['score'] ?? 0),
-            ':source'              => (string)($data['source'] ?? 'google_pagespeed_api'),
+            ':url'                  => (string)($data['url'] ?? 'http://localhost'),
+            ':strategy'             => (string)($data['strategy'] ?? 'mobile'),
+            ':score'                => (int)($data['score'] ?? 0),
+            ':seo_score'            => isset($data['seo_score']) && is_numeric($data['seo_score']) ? (int)$data['seo_score'] : null,
+            ':accessibility_score'  => isset($data['accessibility_score']) && is_numeric($data['accessibility_score']) ? (int)$data['accessibility_score'] : null,
+            ':best_practices_score' => isset($data['best_practices_score']) && is_numeric($data['best_practices_score']) ? (int)$data['best_practices_score'] : null,
+            ':source'               => (string)($data['source'] ?? 'google_pagespeed_api'),
             ':lcp'                 => isset($data['lcp']) ? (string)$data['lcp'] : null,
             ':cls'                 => isset($data['cls']) ? (string)$data['cls'] : null,
             ':inp'                 => isset($data['inp']) ? (string)$data['inp'] : null,
@@ -198,22 +225,28 @@ class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
             'status'         => 'active',
             'latest_audits'  => [
                 'mobile'  => $mobile ? [
-                    'score'           => $mobile['score'],
-                    'lcp'             => $mobile['lcp'],
-                    'cls'             => $mobile['cls'],
-                    'inp'             => $mobile['inp'],
-                    'opportunities'   => $mobile['opportunities'],
-                    'ai_instructions' => $mobile['ai_diagnostics']['ai_prompt_instruction'] ?? '',
-                    'audited_at'      => $mobile['created_at'],
+                    'score'                => $mobile['score'],
+                    'seo_score'            => $mobile['seo_score'] ?? null,
+                    'accessibility_score'  => $mobile['accessibility_score'] ?? null,
+                    'best_practices_score' => $mobile['best_practices_score'] ?? null,
+                    'lcp'                  => $mobile['lcp'],
+                    'cls'                  => $mobile['cls'],
+                    'inp'                  => $mobile['inp'],
+                    'opportunities'        => $mobile['opportunities'],
+                    'ai_instructions'      => $mobile['ai_diagnostics']['ai_prompt_instruction'] ?? '',
+                    'audited_at'           => $mobile['created_at'],
                 ] : null,
                 'desktop' => $desktop ? [
-                    'score'           => $desktop['score'],
-                    'lcp'             => $desktop['lcp'],
-                    'cls'             => $desktop['cls'],
-                    'inp'             => $desktop['inp'],
-                    'opportunities'   => $desktop['opportunities'],
-                    'ai_instructions' => $desktop['ai_diagnostics']['ai_prompt_instruction'] ?? '',
-                    'audited_at'      => $desktop['created_at'],
+                    'score'                => $desktop['score'],
+                    'seo_score'            => $desktop['seo_score'] ?? null,
+                    'accessibility_score'  => $desktop['accessibility_score'] ?? null,
+                    'best_practices_score' => $desktop['best_practices_score'] ?? null,
+                    'lcp'                  => $desktop['lcp'],
+                    'cls'                  => $desktop['cls'],
+                    'inp'                  => $desktop['inp'],
+                    'opportunities'        => $desktop['opportunities'],
+                    'ai_instructions'      => $desktop['ai_diagnostics']['ai_prompt_instruction'] ?? '',
+                    'audited_at'           => $desktop['created_at'],
                 ] : null,
             ],
             'prompt_for_assistant' => "Como assistente Antigravity, leia as últimas oportunidades do PageSpeed listadas acima e aplique correções automáticas no código (compressão de assets, eliminação de CSS redundante e ajuste de dimensões/lazy de imagens).",
@@ -230,6 +263,9 @@ class PdoPageSpeedAuditRepository implements PageSpeedAuditRepositoryInterface
         $row['opportunities'] = !empty($row['opportunities_json']) ? @json_decode($row['opportunities_json'], true) : [];
         $row['ai_diagnostics'] = !empty($row['ai_diagnostics_json']) ? @json_decode($row['ai_diagnostics_json'], true) : [];
         $row['score'] = (int)($row['score'] ?? 0);
+        $row['seo_score'] = isset($row['seo_score']) && is_numeric($row['seo_score']) ? (int)$row['seo_score'] : null;
+        $row['accessibility_score'] = isset($row['accessibility_score']) && is_numeric($row['accessibility_score']) ? (int)$row['accessibility_score'] : null;
+        $row['best_practices_score'] = isset($row['best_practices_score']) && is_numeric($row['best_practices_score']) ? (int)$row['best_practices_score'] : null;
 
         return $row;
     }

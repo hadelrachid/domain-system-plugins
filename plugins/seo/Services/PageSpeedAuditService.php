@@ -53,6 +53,30 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
     }
 
     /**
+     * Monta a URL oficial da API v5 do Google PageSpeed Insights consultando
+     * os 4 pilares Lighthouse em uma única chamada.
+     */
+    public function buildGoogleApiUrl(string $url, string $strategy): string
+    {
+        $strategy = strtolower($strategy) === 'desktop' ? 'desktop' : 'mobile';
+        $parts = [
+            'url=' . rawurlencode($url),
+            'strategy=' . rawurlencode($strategy),
+            'category=performance',
+            'category=seo',
+            'category=accessibility',
+            'category=best-practices',
+            'locale=pt-BR',
+        ];
+
+        if (!empty($this->apiKey)) {
+            $parts[] = 'key=' . rawurlencode($this->apiKey);
+        }
+
+        return $this->googleApiEndpoint . '?' . implode('&', $parts);
+    }
+
+    /**
      * Consulta a API pública oficial do Google PageSpeed Insights (v5).
      * Não exige Google Cloud Console nem faturamento; opera via endpoint público.
      *
@@ -60,18 +84,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
      */
     protected function fetchFromGoogleApi(string $url, string $strategy): array
     {
-        $params = [
-            'url'      => $url,
-            'strategy' => $strategy,
-            'category' => 'performance',
-            'locale'   => 'pt-BR',
-        ];
-
-        if (!empty($this->apiKey)) {
-            $params['key'] = $this->apiKey;
-        }
-
-        $apiUrl = $this->googleApiEndpoint . '?' . http_build_query($params);
+        $apiUrl = $this->buildGoogleApiUrl($url, $strategy);
 
         $ch = curl_init($apiUrl);
         curl_setopt_array($ch, [
@@ -79,7 +92,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_TIMEOUT        => $this->timeoutSeconds,
             CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_USERAGENT      => 'DomainSEO-Engine/2.7 (Performance Audit Runner)',
+            CURLOPT_USERAGENT      => 'DomainSEO-Engine/2.9 (Performance & 4-Pillars Audit Runner)',
             CURLOPT_HTTPHEADER     => [
                 'Accept: application/json',
             ],
@@ -101,20 +114,28 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
     }
 
     /**
-     * Interpreta a payload bruta do Lighthouse e extrai as métricas e oportunidades.
+     * Interpreta a payload bruta do Lighthouse (4 pilares) e extrai métricas e oportunidades.
      *
      * @param array<string, mixed> $report
      * @return array<string, mixed>
      */
-    private function parseGoogleLighthouseReport(string $url, string $strategy, array $report, string $now): array
+    public function parseGoogleLighthouseReport(string $url, string $strategy, array $report, string $now): array
     {
         $lh = $report['lighthouseResult'] ?? [];
         $categories = $lh['categories'] ?? [];
         $audits = $lh['audits'] ?? [];
 
-        // 1. Pontuação Geral (0 a 100)
-        $rawScore = (float)($categories['performance']['score'] ?? 0.0);
-        $score = (int)round($rawScore * 100);
+        // 1. Pontuações dos 4 Pilares Lighthouse (0 a 100)
+        $score = (int)round(((float)($categories['performance']['score'] ?? 0.0)) * 100);
+        $seoScore = isset($categories['seo']['score']) && is_numeric($categories['seo']['score'])
+            ? (int)round(((float)$categories['seo']['score']) * 100)
+            : null;
+        $accessibilityScore = isset($categories['accessibility']['score']) && is_numeric($categories['accessibility']['score'])
+            ? (int)round(((float)$categories['accessibility']['score']) * 100)
+            : null;
+        $bestPracticesScore = isset($categories['best-practices']['score']) && is_numeric($categories['best-practices']['score'])
+            ? (int)round(((float)$categories['best-practices']['score']) * 100)
+            : null;
 
         // 2. Core Web Vitals
         $lcp = (string)($audits['largest-contentful-paint']['displayValue'] ?? 'N/A');
@@ -176,10 +197,13 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         $aiDiagnostics = $this->buildAiDiagnostics($url, $strategy, $score, $lcp, $cls, $inp, $fcp, $ttfb, $opportunities);
 
         return [
-            'url'            => $url,
-            'strategy'       => $strategy,
-            'score'          => $score,
-            'source'         => 'google_pagespeed_api',
+            'url'                  => $url,
+            'strategy'             => $strategy,
+            'score'                => $score,
+            'seo_score'            => $seoScore,
+            'accessibility_score'  => $accessibilityScore,
+            'best_practices_score' => $bestPracticesScore,
+            'source'               => 'google_pagespeed_api',
             'lcp'            => $lcp,
             'cls'            => $cls,
             'inp'            => $inp,
@@ -277,17 +301,29 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
 
         $aiDiagnostics = $this->buildAiDiagnostics($url, $strategy, $score, $lcpEst, $clsEst, $inpEst, $fcpEst, $ttfbEst, $opportunities, true);
 
+        // Estimativas locais dos 3 pilares complementares (SEO, Acessibilidade e Boas Práticas)
+        $hasTitle = (bool)preg_match('/<title[^>]*>.+?<\/title>/is', $html);
+        $hasMetaDesc = (bool)preg_match('/<meta[^>]+name=["\']description["\']/i', $html);
+        $hasLang = (bool)preg_match('/<html[^>]+lang=/i', $html);
+        $imgWithAlt = preg_match_all('/<img[^>]+alt=/i', $html);
+        $seoScoreEst = 70 + ($hasTitle ? 15 : 0) + ($hasMetaDesc ? 15 : 0);
+        $a11yScoreEst = 75 + ($hasLang ? 10 : 0) + ($imgCount === 0 || $imgWithAlt >= $imgCount ? 15 : 5);
+        $bpScoreEst = str_starts_with(strtolower($url), 'https://') ? 95 : 85;
+
         return [
-            'url'            => $url,
-            'strategy'       => $strategy,
-            'score'          => $score,
-            'source'         => 'native_seo_profiler',
-            'lcp'            => $lcpEst,
-            'cls'            => $clsEst,
-            'inp'            => $inpEst,
-            'fcp'            => $fcpEst,
-            'ttfb'           => $ttfbEst,
-            'metrics'        => [
+            'url'                  => $url,
+            'strategy'             => $strategy,
+            'score'                => $score,
+            'seo_score'            => min(100, $seoScoreEst),
+            'accessibility_score'  => min(100, $a11yScoreEst),
+            'best_practices_score' => $bpScoreEst,
+            'source'               => 'native_seo_profiler',
+            'lcp'                  => $lcpEst,
+            'cls'                  => $clsEst,
+            'inp'                  => $inpEst,
+            'fcp'                  => $fcpEst,
+            'ttfb'                 => $ttfbEst,
+            'metrics'              => [
                 'html_size_kb'   => $htmlSizeKb,
                 'css_links'      => $cssCount,
                 'scripts_count'  => $scriptCount,
@@ -295,7 +331,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
                 'lazy_images'    => $lazyCount,
                 'webp_images'    => $webpCount,
                 'http_status'    => $httpCode,
-                'notice'         => $notice ?: 'Auditoria executada via Profiler Nativo do DomainSEO (para medição oficial na nuvem pelo Google, utilize um domínio público como https://rachidd.com).',
+                'notice'         => $notice ?: 'Auditoria executada via Profiler Nativo do DomainSEO (para medição oficial na nuvem pelo Google, utilize o domínio público do seu site).',
             ],
             'opportunities'  => $opportunities,
             'ai_diagnostics' => $aiDiagnostics,

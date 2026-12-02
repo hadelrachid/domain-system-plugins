@@ -8,20 +8,27 @@ use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
+use DomainSystem\Plugins\seo\Contracts\MerchantFeedGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\RobotsTxtGeneratorInterface;
 use DomainSystem\Plugins\seo\Contracts\SitemapGeneratorInterface;
+use DomainSystem\Plugins\seo\Services\GoogleMerchantFeedGenerator;
 
 /**
  * Controlador Público de Feeds SEO (SRP):
- * Serve /sitemap.xml e /robots.txt consumidos por Googlebot e crawlers.
+ * Serve /sitemap.xml, /robots.txt e /feed/google-shopping.xml consumidos por Googlebot e Google Merchant Center.
  */
 class SeoPublicFeedController
 {
+    private MerchantFeedGeneratorInterface $merchantFeedGenerator;
+
     public function __construct(
         private readonly SitemapGeneratorInterface $sitemapGenerator,
         private readonly RobotsTxtGeneratorInterface $robotsGenerator,
-        private readonly ?OsRuntimeInterface $runtime = null
-    ) {}
+        private readonly ?OsRuntimeInterface $runtime = null,
+        ?MerchantFeedGeneratorInterface $merchantFeedGenerator = null
+    ) {
+        $this->merchantFeedGenerator = $merchantFeedGenerator ?? new GoogleMerchantFeedGenerator();
+    }
 
     public function sitemap(Request $request): ResponseInterface
     {
@@ -68,6 +75,30 @@ class SeoPublicFeedController
         return new Response($txt, 200, [
             'Content-Type'  => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'public, max-age=3600',
+        ]);
+    }
+
+    public function googleShoppingFeed(Request $request): ResponseInterface
+    {
+        $baseUrl = $this->resolveBaseUrl($request);
+        $items = [];
+
+        if ($this->runtime !== null) {
+            $collected = $this->runtime->applyFilter('seo.merchant_feed.collect', $items, $baseUrl);
+            if (is_array($collected)) {
+                $items = $collected;
+            }
+        }
+
+        $xml = $this->merchantFeedGenerator->generateGoogleShoppingXml($items, [
+            'title'       => 'Catálogo Oficial — Google Shopping',
+            'link'        => $baseUrl,
+            'description' => 'Feed automatizado de produtos ativos para Google Merchant Center.',
+        ]);
+
+        return new Response($xml, 200, [
+            'Content-Type'  => 'application/xml; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=900',
         ]);
     }
 
