@@ -167,6 +167,14 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
         $mergedAttributes = $incoming->attributes;
 
+        if (!empty($overrides['sale_price_brl'])) {
+            $mergedAttributes = $this->syncVariantPrices(
+                $mergedAttributes,
+                $salePriceBrl,
+                !empty($overrides['cost_price_usd']) ? $costPriceUsd : null
+            );
+        }
+
         if (!empty($overrides['warehouse_origin'])) {
             $originKeys = [
                 'ship_from',
@@ -530,7 +538,45 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
     public function updatePrice(int $id, float $salePriceBrl, ?float $costPriceUsd = null): bool
     {
         $now = date('Y-m-d H:i:s');
+        $overrideFields = ($costPriceUsd !== null && $costPriceUsd >= 0)
+            ? ['sale_price_brl', 'cost_price_usd']
+            : ['sale_price_brl'];
+
+        // Sincroniza também o `price_brl` dentro de `attributes.variants` para que
+        // "Ver Detalhes" (product.php) e "Comprar" (Checkout Adapter) reflitam o preço editado
+        $syncedAttributesJson = null;
+        $attrStmt = $this->pdo->prepare("SELECT attributes FROM domain_drop_catalog WHERE id = ? LIMIT 1");
+        $attrStmt->execute([$id]);
+        $rawAttr = $attrStmt->fetchColumn();
+        if (is_string($rawAttr) && $rawAttr !== '') {
+            $attrs = json_decode($rawAttr, true);
+            if (!is_array($attrs)) {
+                $attrs = [];
+            }
+            $attrs = $this->syncVariantPrices(
+                $attrs,
+                $salePriceBrl,
+                ($costPriceUsd !== null && $costPriceUsd >= 0) ? $costPriceUsd : null
+            );
+            if (!isset($attrs['manual_overrides']) || !is_array($attrs['manual_overrides'])) {
+                $attrs['manual_overrides'] = [];
+            }
+            foreach ($overrideFields as $field) {
+                $attrs['manual_overrides'][$field] = $now;
+            }
+            $syncedAttributesJson = json_encode($attrs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
         if ($costPriceUsd !== null && $costPriceUsd >= 0) {
+            if ($syncedAttributesJson !== null) {
+                $stmt = $this->pdo->prepare("
+                    UPDATE domain_drop_catalog
+                    SET sale_price_brl = ?, cost_price_usd = ?, attributes = ?, updated_at = ?
+                    WHERE id = ?
+                ");
+                return $stmt->execute([$salePriceBrl, $costPriceUsd, $syncedAttributesJson, $now, $id]);
+            }
+
             $stmt = $this->pdo->prepare("
                 UPDATE domain_drop_catalog
                 SET sale_price_brl = ?, cost_price_usd = ?, updated_at = ?
@@ -538,9 +584,18 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             ");
             $ok = $stmt->execute([$salePriceBrl, $costPriceUsd, $now, $id]);
             if ($ok) {
-                $this->markManualOverrides($id, ['sale_price_brl', 'cost_price_usd'], $now);
+                $this->markManualOverrides($id, $overrideFields, $now);
             }
             return $ok;
+        }
+
+        if ($syncedAttributesJson !== null) {
+            $stmt = $this->pdo->prepare("
+                UPDATE domain_drop_catalog
+                SET sale_price_brl = ?, attributes = ?, updated_at = ?
+                WHERE id = ?
+            ");
+            return $stmt->execute([$salePriceBrl, $syncedAttributesJson, $now, $id]);
         }
 
         $stmt = $this->pdo->prepare("
@@ -550,9 +605,60 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
         ");
         $ok = $stmt->execute([$salePriceBrl, $now, $id]);
         if ($ok) {
-            $this->markManualOverrides($id, ['sale_price_brl'], $now);
+            $this->markManualOverrides($id, $overrideFields, $now);
         }
         return $ok;
+    }
+
+    /**
+     * Sincroniza os preços das variantes SKU (`attributes['variants'][*]['price_brl']`)
+     * com o preço de venda manual (`sale_price_brl`), mantendo proporção entre variações
+     * e garantindo que a variante base coincida exatamente com o preço exibido no card.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
+     */
+    private function syncVariantPrices(array $attributes, float $newSalePriceBrl, ?float $newCostPriceUsd = null): array
+    {
+        if ($newSalePriceBrl <= 0.0 || empty($attributes['variants']) || !is_array($attributes['variants'])) {
+            return $attributes;
+        }
+
+        $positivePrices = [];
+        foreach ($attributes['variants'] as $v) {
+            if (is_array($v) && isset($v['price_brl']) && is_numeric($v['price_brl']) && (float)$v['price_brl'] > 0.0) {
+                $positivePrices[] = (float)$v['price_brl'];
+            }
+        }
+
+        $minPrice = !empty($positivePrices) ? min($positivePrices) : 0.0;
+        $needsSync = ($minPrice <= 0.0) || (abs($minPrice - $newSalePriceBrl) > 0.01);
+
+        if (!$needsSync && $newCostPriceUsd === null) {
+            return $attributes;
+        }
+
+        $ratio = ($minPrice > 0.0) ? ($newSalePriceBrl / $minPrice) : 1.0;
+
+        foreach ($attributes['variants'] as &$v) {
+            if (!is_array($v)) {
+                continue;
+            }
+            if ($needsSync) {
+                $oldPrice = isset($v['price_brl']) && is_numeric($v['price_brl']) ? (float)$v['price_brl'] : 0.0;
+                if ($oldPrice <= 0.0 || $minPrice <= 0.0 || abs($oldPrice - $minPrice) <= 0.01) {
+                    $v['price_brl'] = round($newSalePriceBrl, 2);
+                } else {
+                    $v['price_brl'] = round($oldPrice * $ratio, 2);
+                }
+            }
+            if ($newCostPriceUsd !== null && $newCostPriceUsd >= 0.0) {
+                $v['cost_price_usd'] = round($newCostPriceUsd, 2);
+            }
+        }
+        unset($v);
+
+        return $attributes;
     }
 
     public function updateCategory(int $id, string $category): bool
@@ -848,6 +954,16 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
                     }
                 }
             }
+        }
+
+        // Auto-correção em leitura para produtos cujo preço manual já foi editado antes desta correção:
+        // garante que variantes antigas nunca exibam preço divergente em "Ver Detalhes" ou "Comprar"
+        if (!empty($attributes['manual_overrides']['sale_price_brl']) && (float)($row['sale_price_brl'] ?? 0.0) > 0.0) {
+            $attributes = $this->syncVariantPrices(
+                $attributes,
+                (float)$row['sale_price_brl'],
+                !empty($attributes['manual_overrides']['cost_price_usd']) ? (float)($row['cost_price_usd'] ?? 0.0) : null
+            );
         }
 
         return new DropshipProductDto(
