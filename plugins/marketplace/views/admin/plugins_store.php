@@ -88,21 +88,39 @@ $categoryLabels = [
                 <?php
                 $missingDeps = $missingDepsBySlug[$item->slug] ?? [];
                 $searchHaystack = strtolower($item->slug . ' ' . $item->title . ' ' . $item->description . ' ' . $item->category . ' ' . implode(' ', $item->tags));
+                $catEmoji = match ($item->category) {
+                    'ecommerce' => '🛍️',
+                    'education' => '🎓',
+                    'seo'       => '⚡',
+                    'themes'    => '🎨',
+                    'security'  => '🛡️',
+                    'media'     => '📻',
+                    default     => '🧩',
+                };
                 ?>
-                <div class="mp-card" data-category="<?= htmlspecialchars($item->category, ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars($searchHaystack, ENT_QUOTES, 'UTF-8') ?>" style="background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; box-shadow: 0 4px 18px rgba(0,0,0,0.22);">
+                <div class="mp-card" data-category="<?= htmlspecialchars($item->category, ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars($searchHaystack, ENT_QUOTES, 'UTF-8') ?>" style="background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 4px 18px rgba(0,0,0,0.22);">
                     <div>
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px;">
-                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                <?php if ($item->verified): ?>
-                                    <span style="background: rgba(16, 185, 129, 0.14); color: #34d399; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 12px;">✓ Oficial</span>
-                                <?php else: ?>
-                                    <span style="background: rgba(245, 158, 11, 0.14); color: #fbbf24; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 12px;">🌐 Comunidade</span>
-                                <?php endif; ?>
-                                <span style="background: rgba(255,255,255,0.06); color: #94a3b8; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 12px;">Ring <?= (int)$item->ring ?></span>
+                        <!-- BANNER PROMOCIONAL (assets/banner.png no GitHub com fallback elegante) -->
+                        <div style="height: 120px; background: linear-gradient(135deg, #0c1938 0%, #172554 50%, #0f172a 100%); position: relative; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid rgba(255,255,255,0.06); overflow: hidden;">
+                            <div class="mp-banner-fallback" style="text-align: center; opacity: 0.9;">
+                                <div style="font-size: 32px; line-height: 1; margin-bottom: 4px;"><?= $catEmoji ?></div>
+                                <div style="font-size: 11px; font-weight: 700; color: #38bdf8; letter-spacing: 0.6px; text-transform: uppercase;"><?= htmlspecialchars($item->slug, ENT_QUOTES, 'UTF-8') ?></div>
                             </div>
-                            <span style="font-family: monospace; font-size: 12px; color: #38bdf8; font-weight: 700;">v<?= htmlspecialchars($item->version, ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php if ($item->previewImage !== ''): ?>
+                                <img src="<?= htmlspecialchars($item->previewImage, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item->title, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" onload="this.style.opacity='1';" onerror="this.remove();" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s ease;">
+                            <?php endif; ?>
+                            <div style="position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px;">
+                                <?php if ($item->verified): ?>
+                                    <span style="background: rgba(16, 185, 129, 0.92); color: #fff; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 12px;">✓ Oficial</span>
+                                <?php else: ?>
+                                    <span style="background: rgba(245, 158, 11, 0.92); color: #0f172a; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 12px;">🌐 Comunidade</span>
+                                <?php endif; ?>
+                                <span style="background: rgba(15, 23, 42, 0.85); color: #cbd5e1; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12);">Ring <?= (int)$item->ring ?></span>
+                            </div>
+                            <span style="position: absolute; top: 10px; right: 10px; background: rgba(15, 23, 42, 0.88); font-family: monospace; font-size: 11px; color: #38bdf8; font-weight: 700; padding: 3px 8px; border-radius: 8px; border: 1px solid rgba(56,189,248,0.3);">v<?= htmlspecialchars($item->version, ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
 
+                        <div style="padding: 16px 18px 8px;">
                         <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 700; color: #fff;">
                             <?= htmlspecialchars($item->title, ENT_QUOTES, 'UTF-8') ?>
                         </h3>
@@ -120,9 +138,10 @@ $categoryLabels = [
                             <span>Autor: <?= htmlspecialchars($item->author, ENT_QUOTES, 'UTF-8') ?></span>
                             <span>Tamanho: <?= htmlspecialchars($formatBytes($item->sizeBytes), ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
+                        </div>
                     </div>
 
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.06);">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px 16px; border-top: 1px solid rgba(255,255,255,0.06);">
                         <a href="<?= htmlspecialchars($item->repository, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" style="color: #94a3b8; font-size: 12px; text-decoration: none; font-weight: 600;">
                             GitHub &rarr;
                         </a>

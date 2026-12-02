@@ -104,7 +104,7 @@ foreach ($entries as $entry) {
     $sha256 = hash_file('sha256', $zipPath);
     file_put_contents($zipPath . '.sha256', $sha256);
 
-    $marketplace['plugins'][$slug] = [
+    $entryData = [
         'slug' => $slug,
         'name' => $name,
         'title' => $title,
@@ -114,8 +114,21 @@ foreach ($entries as $entry) {
         'zip_filename' => $zipFilename,
         'download_url' => "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/{$zipFilename}",
         'sha256' => $sha256,
-        'size_bytes' => filesize($zipPath)
+        'size_bytes' => filesize($zipPath),
     ];
+
+    foreach (['author', 'repository', 'category', 'preview_image'] as $optField) {
+        if (!empty($manifest[$optField]) && is_string($manifest[$optField])) {
+            $entryData[$optField] = $manifest[$optField];
+        }
+    }
+    foreach (['dependencies', 'tags'] as $arrField) {
+        if (!empty($manifest[$arrField]) && is_array($manifest[$arrField])) {
+            $entryData[$arrField] = array_values($manifest[$arrField]);
+        }
+    }
+
+    $marketplace['plugins'][$slug] = $entryData;
 
     echo "✅ Plugin '{$slug}' ({$name}) v{$version} empacotado: {$zipFilename} (" . number_format(filesize($zipPath) / 1024, 1) . " KB)\n";
     $successCount++;

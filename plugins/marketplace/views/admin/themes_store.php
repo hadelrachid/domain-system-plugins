@@ -62,14 +62,13 @@ $formatBytes = static function (int $bytes): string {
             <?php foreach ($items as $item): ?>
                 <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 6px 24px rgba(0,0,0,0.28);">
                     <div>
-                        <div style="height: 150px; background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 55%, #172554 100%); display: flex; align-items: center; justify-content: center; position: relative; border-bottom: 1px solid rgba(255,255,255,0.06);">
+                        <div style="height: 150px; background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 55%, #172554 100%); display: flex; align-items: center; justify-content: center; position: relative; border-bottom: 1px solid rgba(255,255,255,0.06); overflow: hidden;">
+                            <div style="text-align: center;">
+                                <div style="font-size: 38px; margin-bottom: 4px;">✨</div>
+                                <div style="font-size: 13px; font-weight: 700; color: #f0d060; letter-spacing: 0.5px;"><?= htmlspecialchars($item->slug, ENT_QUOTES, 'UTF-8') ?></div>
+                            </div>
                             <?php if ($item->previewImage !== ''): ?>
-                                <img src="<?= htmlspecialchars($item->previewImage, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item->title, ENT_QUOTES, 'UTF-8') ?>" style="width: 100%; height: 100%; object-fit: cover;">
-                            <?php else: ?>
-                                <div style="text-align: center;">
-                                    <div style="font-size: 38px; margin-bottom: 4px;">✨</div>
-                                    <div style="font-size: 13px; font-weight: 700; color: #f0d060; letter-spacing: 0.5px;"><?= htmlspecialchars($item->slug, ENT_QUOTES, 'UTF-8') ?></div>
-                                </div>
+                                <img src="<?= htmlspecialchars($item->previewImage, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item->title, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" onload="this.style.opacity='1';" onerror="this.remove();" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s ease;">
                             <?php endif; ?>
                             <span style="position: absolute; top: 12px; left: 12px; background: rgba(16, 185, 129, 0.9); color: #fff; font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 12px;">
                                 <?= $item->verified ? '✓ Oficial' : '🌐 Comunidade' ?>

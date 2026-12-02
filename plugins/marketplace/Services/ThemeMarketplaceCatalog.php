@@ -70,6 +70,12 @@ class ThemeMarketplaceCatalog implements MarketplaceCatalogInterface
                 ? array_values(array_filter(array_map('strval', $raw['tags'])))
                 : ['vitrine', 'tema-oficial'];
 
+            $previewImage = $this->resolvePreviewImage(
+                trim((string)($raw['preview_image'] ?? '')),
+                $repository,
+                $slug
+            );
+
             $items[] = new MarketplaceItem(
                 slug: $slug,
                 type: 'theme',
@@ -89,7 +95,7 @@ class ThemeMarketplaceCatalog implements MarketplaceCatalogInterface
                 sizeBytes: (int)($raw['size_bytes'] ?? 0),
                 dependencies: [],
                 tags: $tags,
-                previewImage: trim((string)($raw['preview_image'] ?? ''))
+                previewImage: $previewImage
             );
         }
 
@@ -231,6 +237,27 @@ class ThemeMarketplaceCatalog implements MarketplaceCatalogInterface
         ]);
         $response = @file_get_contents($url, false, $ctx);
         return is_string($response) && $response !== '' ? $response : null;
+    }
+
+    private function resolvePreviewImage(string $rawPreview, string $repository, string $slug): string
+    {
+        if ($rawPreview !== '' && preg_match('#^https://#i', $rawPreview)) {
+            return $rawPreview;
+        }
+
+        if (preg_match('#^https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?$#i', $repository, $m)) {
+            $owner = $m[1];
+            $repo = $m[2];
+            if ($rawPreview !== '') {
+                return "https://raw.githubusercontent.com/{$owner}/{$repo}/main/" . ltrim($rawPreview, '/');
+            }
+            if (strtolower($repo) === 'domain-system-themes') {
+                return "https://raw.githubusercontent.com/{$owner}/{$repo}/main/themes/{$slug}/assets/banner.png";
+            }
+            return "https://raw.githubusercontent.com/{$owner}/{$repo}/main/assets/banner.png";
+        }
+
+        return '';
     }
 
     private function getCacheFilePath(): string

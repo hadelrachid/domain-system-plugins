@@ -188,6 +188,12 @@ class PluginMarketplaceCatalog implements MarketplaceCatalogInterface
                 ? (bool)$raw['verified']
                 : isset(self::OFFICIAL_METADATA[$slug]);
 
+            $previewImage = $this->resolvePreviewImage(
+                trim((string)($raw['preview_image'] ?? '')),
+                $repository,
+                $slug
+            );
+
             $items[] = new MarketplaceItem(
                 slug: $slug,
                 type: 'plugin',
@@ -206,7 +212,8 @@ class PluginMarketplaceCatalog implements MarketplaceCatalogInterface
                 sha256: strtolower(trim((string)($raw['sha256'] ?? ''))),
                 sizeBytes: (int)($raw['size_bytes'] ?? 0),
                 dependencies: $dependencies,
-                tags: $tags
+                tags: $tags,
+                previewImage: $previewImage
             );
         }
 
@@ -354,6 +361,27 @@ class PluginMarketplaceCatalog implements MarketplaceCatalogInterface
         ]);
         $response = @file_get_contents($url, false, $ctx);
         return is_string($response) && $response !== '' ? $response : null;
+    }
+
+    private function resolvePreviewImage(string $rawPreview, string $repository, string $slug): string
+    {
+        if ($rawPreview !== '' && preg_match('#^https://#i', $rawPreview)) {
+            return $rawPreview;
+        }
+
+        if (preg_match('#^https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?$#i', $repository, $m)) {
+            $owner = $m[1];
+            $repo = $m[2];
+            if ($rawPreview !== '') {
+                return "https://raw.githubusercontent.com/{$owner}/{$repo}/main/" . ltrim($rawPreview, '/');
+            }
+            if (strtolower($repo) === 'domain-system-plugins') {
+                return "https://raw.githubusercontent.com/{$owner}/{$repo}/main/plugins/{$slug}/assets/banner.png";
+            }
+            return "https://raw.githubusercontent.com/{$owner}/{$repo}/main/assets/banner.png";
+        }
+
+        return '';
     }
 
     private function getCacheFilePath(): string
