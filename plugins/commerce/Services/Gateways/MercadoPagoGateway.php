@@ -423,7 +423,10 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         string $baseUrl
     ): ?PaymentResult {
         $endpoint = $this->apiBaseUrl . '/checkout/preferences';
-        $backUrl = $baseUrl . '/aluno/painel';
+        $itemType = (string)($orderData['item_type'] ?? 'course');
+        $backUrl = in_array($itemType, ['dropship_product', 'physical_product'], true)
+            ? ($baseUrl . '/checkout/sucesso/' . rawurlencode($orderRef))
+            : ($baseUrl . '/aluno/painel');
 
         $prefPayload = [
             'items' => [

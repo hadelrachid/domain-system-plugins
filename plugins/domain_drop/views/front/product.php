@@ -68,11 +68,16 @@ $schemaData = [
 if ($eanCode !== '') {
     $schemaData['gtin13'] = $eanCode;
 }
+$seoPluginActive = isset($GLOBALS['app'])
+    && interface_exists(\DomainSystem\Plugins\seo\Contracts\SeoManagerInterface::class)
+    && $GLOBALS['app']->getContainer()->has(\DomainSystem\Plugins\seo\Contracts\SeoManagerInterface::class);
 ?>
-<!-- Dados Estruturados Schema.org / Google Shopping & Rich Snippets -->
+<?php if (!$seoPluginActive): ?>
+<!-- Dados Estruturados Schema.org Fallback (quando plugin SEO está desativado) -->
 <script type="application/ld+json">
 <?= json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRETTY_PRINT) ?>
 </script>
+<?php endif; ?>
 
 <div class="domain-drop-product-page" style="max-width: 1200px; margin: 0 auto; padding: 24px 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #cbd5e1; box-sizing: border-box;">
 
@@ -141,15 +146,17 @@ if ($eanCode !== '') {
             <div>
                 <?php 
                 $isNational = (!empty($product->attributes['origem_brasil']) || (isset($product->attributes['ship_from']) && $product->attributes['ship_from'] === 'BR'));
-                $publicoAlvo = (string)($product->attributes['publico_alvo'] ?? ($isAdult ? 'Adulto' : 'Infantil (Kids)'));
+                $publicoAlvo = trim((string)($product->attributes['publico_alvo'] ?? ($product->attributes['Público'] ?? '')));
                 ?>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
                     <span style="background: <?= $isAdult ? 'rgba(239,68,68,0.2)' : 'rgba(255,71,71,0.15)' ?>; color: <?= $isAdult ? '#f87171' : '#ff6b6b' ?>; border: <?= $isAdult ? '1px solid rgba(239,68,68,0.4)' : 'none' ?>; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; display: inline-block;">
                         <?= $isAdult ? '🔞 ' : '' ?><?= htmlspecialchars($product->category) ?>
                     </span>
-                    <span style="background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.35); color: #93c5fd; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                        <span>🧑 Público: <?= htmlspecialchars($publicoAlvo) ?></span>
-                    </span>
+                    <?php if ($publicoAlvo !== ''): ?>
+                        <span style="background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.35); color: #93c5fd; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                            <span>🧑 Público: <?= htmlspecialchars($publicoAlvo, ENT_QUOTES, 'UTF-8') ?></span>
+                        </span>
+                    <?php endif; ?>
                     <?php if ($isNational): ?>
                         <span style="background: rgba(34,197,94,0.14); border: 1px solid rgba(34,197,94,0.4); color: #4ade80; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
                             <?= \DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(16, 11) ?> <span>Estoque no Brasil (Envio 3 a 7 dias)</span>
@@ -220,7 +227,7 @@ if ($eanCode !== '') {
                 }
                 ?>
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px; margin-bottom: 16px;">
-                    <div style="font-size: 13px; color: #94a3b8; text-decoration: line-through; margin-bottom: 4px;">
+                    <div id="product-ref-price" style="font-size: 13px; color: #94a3b8; text-decoration: line-through; margin-bottom: 4px;">
                         De: R$ <?= number_format($refPrice, 2, ',', '.') ?>
                     </div>
                     <div style="display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
@@ -1489,11 +1496,15 @@ function findAndApplyMatchingVariant() {
             }
         }
 
-        // Se tiver preço diferenciado na variação, atualiza o valor
+        // Se tiver preço diferenciado na variação, atualiza o valor e o preço de referência
         if (matched.price_brl && matched.price_brl > 0) {
             productUnitPriceBrl = parseFloat(matched.price_brl);
             if (priceDisplayEl) {
                 priceDisplayEl.textContent = 'R$ ' + productUnitPriceBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+            var refPriceEl = document.getElementById('product-ref-price');
+            if (refPriceEl) {
+                refPriceEl.textContent = 'De: R$ ' + (productUnitPriceBrl * 1.35).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             }
         }
 

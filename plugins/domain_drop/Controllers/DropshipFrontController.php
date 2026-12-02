@@ -415,7 +415,7 @@ class DropshipFrontController
             $product = $this->resolveAndPersistMinedProduct($cleanSlug);
         }
 
-        if (!$product) {
+        if (!$product || !in_array((string)$product->status, ['published', 'active'], true)) {
             return $this->render404ProductNotFound($baseUrl);
         }
 
@@ -507,7 +507,7 @@ class DropshipFrontController
                     'in_stock'     => ((string)($product->status ?? 'published')) === 'published',
                     'url'          => $productUrl,
                     'rating_value' => (float)($product->rating ?? 0.0),
-                    'review_count' => (int)($product->ordersCount ?? 0),
+                    'review_count' => (int)($product->attributes['reviews_count'] ?? 0),
                 ]));
 
                 $crumbs = [

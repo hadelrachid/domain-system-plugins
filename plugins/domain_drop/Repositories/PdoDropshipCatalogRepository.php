@@ -198,23 +198,45 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
         if (!empty($overrides['config'])) {
             $configKeys = [
+                'subtitle',
+                'subtitulo',
                 'seo_subtitle',
                 'purchase_notice',
+                'observacao_compra',
+                'additional_markdown',
+                'specifications_markdown',
                 'additional_description_md',
                 'custom_tabs',
+                'voltagens_disponiveis',
+                'tamanhos_disponiveis',
+                'cores_disponiveis',
+                'variation_axes',
                 'voltagens',
                 'tamanhos',
                 'cores',
                 'frete_gratis',
+                'frete_tipo',
                 'frete_valor',
+                'aliexpress_url',
                 'related_product_ids',
                 'variants',
             ];
             foreach ($configKeys as $key) {
                 if (array_key_exists($key, $existing->attributes)) {
                     $mergedAttributes[$key] = $existing->attributes[$key];
+                } else {
+                    unset($mergedAttributes[$key]);
                 }
             }
+        }
+
+        // Garante alinhamento final entre sale_price_brl e variants[*]['price_brl'] após aplicar overrides
+        if (!empty($mergedAttributes['variants'])) {
+            $mergedAttributes = $this->syncVariantPrices(
+                $mergedAttributes,
+                $salePriceBrl,
+                !empty($overrides['cost_price_usd']) ? $costPriceUsd : null
+            );
         }
 
         if (!empty($overrides['images'])) {
@@ -907,7 +929,7 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             }
         }
 
-        if (empty($attributes['variants']) || ($isClothing && !$isAccessory && !$hasSize)) {
+        if (empty($attributes['manual_overrides']['config']) && (empty($attributes['variants']) || ($isClothing && !$isAccessory && !$hasSize))) {
             $aeId = (string)($row['aliexpress_id'] ?? ($row['id'] ?? 'item'));
             $priceBrl = (float)($row['sale_price_brl'] ?? 0.0);
             $costUsd = (float)($row['cost_price_usd'] ?? 0.0);

@@ -258,7 +258,11 @@ class CheckoutController
 
         $unitPrice = (float)($course['price'] ?? 0.0);
         $quantity = $isPhysicalOrDropship ? max(1, min(99, (int)$request->input('qty', 1))) : 1;
-        $total = round($unitPrice * $quantity, 2);
+        $standardShippingPrice = 0.0;
+        if ($isPhysicalOrDropship && $resolvedItem !== null && method_exists($resolvedItem, 'getStandardShippingPrice')) {
+            $standardShippingPrice = (float)$resolvedItem->getStandardShippingPrice();
+        }
+        $total = round(($unitPrice * $quantity) + $standardShippingPrice, 2);
 
         $productWeightInGrams = 200;
         $expressShippingBasePrice = 19.90;
@@ -308,6 +312,7 @@ class CheckoutController
             'gateways'                 => $gateways,
             'coursePlatform'           => $coursePlatform,
             'csrfToken'                => $csrfToken,
+            'standardShippingPrice'    => $standardShippingPrice,
             'userEmail'                => $userEmail,
             'userName'                 => $userName,
             'userUsername'             => $userUsername,
@@ -426,13 +431,24 @@ class CheckoutController
         $quantity = $isPhysicalOrDropship ? max(1, min(99, (int)$request->input('quantity', 1))) : 1;
         $shippingMethod = trim((string)$request->input('shipping_method', 'standard'));
         $shippingPrice = 0.0;
-        if ($isPhysicalOrDropship && $shippingMethod === 'express') {
-            if ($resolvedItem !== null && method_exists($resolvedItem, 'getExpressShippingPrice')) {
-                $shippingPrice = $resolvedItem->getExpressShippingPrice($quantity);
-            } elseif ($resolvedItem !== null && method_exists($resolvedItem, 'getProduct') && method_exists($resolvedItem->getProduct(), 'calculateExpressShippingPrice')) {
-                $shippingPrice = $resolvedItem->getProduct()->calculateExpressShippingPrice($quantity);
-            } else {
-                $shippingPrice = 19.90;
+        if ($isPhysicalOrDropship) {
+            if ($shippingMethod === 'express') {
+                if ($resolvedItem !== null && method_exists($resolvedItem, 'getExpressShippingPrice')) {
+                    $shippingPrice = $resolvedItem->getExpressShippingPrice($quantity);
+                } elseif ($resolvedItem !== null && method_exists($resolvedItem, 'getProduct') && method_exists($resolvedItem->getProduct(), 'calculateExpressShippingPrice')) {
+                    $shippingPrice = $resolvedItem->getProduct()->calculateExpressShippingPrice($quantity);
+                } else {
+                    $shippingPrice = 19.90;
+                }
+            } elseif ($resolvedItem !== null && method_exists($resolvedItem, 'getStandardShippingPrice')) {
+                $shippingPrice = (float)$resolvedItem->getStandardShippingPrice();
+            }
+        }
+        $selectedSku = trim((string)($request->input('sku') ?? ''));
+        if ($selectedSku === '' && $resolvedItem !== null && method_exists($resolvedItem, 'getVariant')) {
+            $vObj = $resolvedItem->getVariant();
+            if (is_object($vObj) && !empty($vObj->skuId)) {
+                $selectedSku = (string)$vObj->skuId;
             }
         }
         $total = round(($unitPrice * $quantity) + $shippingPrice, 2);
@@ -491,6 +507,19 @@ class CheckoutController
         }
 
         $orderRef = 'ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3));
+        $customerNamePre = trim((string)(
+            $request->input('customer_name')
+            ?? ($isPhysicalOrDropship
+                ? ($this->session->get('customer_name') ?: $this->session->get('user_name') ?: $this->session->get('academy_student_name') ?: 'Cliente')
+                : ($this->session->get('academy_student_name') ?: $this->session->get('customer_name') ?: $this->session->get('user_name') ?: 'Aluno'))
+        ));
+        $customerEmailPre = trim((string)(
+            $request->input('customer_email')
+            ?? ($isPhysicalOrDropship
+                ? ($this->session->get('customer_email') ?: $this->session->get('user_email') ?: $this->session->get('academy_student_email') ?: '')
+                : ($this->session->get('academy_student_email') ?: $this->session->get('customer_email') ?: $this->session->get('user_email') ?: ''))
+        ));
+
         $orderId = $this->orderRepo->createOrder([
             'user_id'        => $userId,
             'item_type'      => $itemType,
@@ -500,6 +529,29 @@ class CheckoutController
             'gateway'        => $gateway->getId(),
             'payment_method' => $paymentMethod,
             'order_ref'      => $orderRef,
+            'metadata'       => [
+                'sku'               => $selectedSku,
+                'quantity'          => $quantity,
+                'unit_price'        => $unitPrice,
+                'seller_info'       => $sellerInfo,
+                'customer_name'     => $customerNamePre,
+                'customer_email'    => $customerEmailPre,
+                'customer_phone'    => $payerPhone,
+                'customer_document' => $payerCpf,
+                'shipping_address'  => [
+                    'zip'             => $request->input('shipping_zip'),
+                    'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
+                    'number'          => $request->input('shipping_number'),
+                    'complement'      => $request->input('shipping_complement'),
+                    'neighborhood'    => $request->input('shipping_neighborhood'),
+                    'city'            => $request->input('shipping_city'),
+                    'state'           => $request->input('shipping_state'),
+                    'phone'           => $payerPhone,
+                    'sku'             => $selectedSku,
+                    'shipping_method' => $shippingMethod,
+                    'shipping_price'  => $shippingPrice,
+                ],
+            ],
         ]);
 
         // Registra o order_ref como pertencente à sessão atual (permite acompanhamento seguro para guest checkout)
@@ -542,6 +594,7 @@ class CheckoutController
                 'payment_method'    => $paymentMethod,
                 'status'            => 'pending',
                 'seller_info'       => $sellerInfo,
+                'sku'               => $selectedSku,
                 'shipping_method'   => $shippingMethod,
                 'shipping_price'    => $shippingPrice,
             ]);
@@ -605,6 +658,7 @@ class CheckoutController
                     'unit_price'        => $unitPrice,
                     'total'             => $total,
                     'seller_info'       => $sellerInfo,
+                    'sku'               => $selectedSku,
                     'customer_name'     => $studentName,
                     'customer_email'    => $studentEmail,
                     'customer_phone'    => $payerPhone,
@@ -618,6 +672,7 @@ class CheckoutController
                         'city'            => $request->input('shipping_city'),
                         'state'           => $request->input('shipping_state'),
                         'phone'           => $payerPhone,
+                        'sku'             => $selectedSku,
                         'shipping_method' => $shippingMethod,
                         'shipping_price'  => $shippingPrice,
                     ],
@@ -638,6 +693,13 @@ class CheckoutController
         }
 
         if ($paymentResult->status === 'pending') {
+            if (!empty($paymentResult->transactionId)) {
+                try {
+                    $this->orderRepo->updateStatus($orderId, 'pending', (string)$paymentResult->transactionId);
+                } catch (\Throwable $e) {
+                    // Mantém fluxo mesmo se falhar gravação do txId pendente
+                }
+            }
             $payload = [
                 'success'           => true,
                 'status'            => 'pending',

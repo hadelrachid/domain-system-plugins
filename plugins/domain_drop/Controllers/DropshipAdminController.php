@@ -803,8 +803,11 @@ class DropshipAdminController
         if ($freteTipo === 'gratis') {
             $freteGratis = true;
             $freteValor = 0.0;
-        } elseif ($freteValor <= 0.0) {
-            return new JsonResponse(['success' => false, 'message' => 'Informe um valor maior que R$ 0,00 para frete pago/expresso.'], 422);
+        } else {
+            $freteGratis = false;
+            if ($freteValor <= 0.0) {
+                return new JsonResponse(['success' => false, 'message' => 'Informe um valor maior que R$ 0,00 para frete pago/expresso.'], 422);
+            }
         }
 
         // 6. Link oficial do Fornecedor / AliExpress

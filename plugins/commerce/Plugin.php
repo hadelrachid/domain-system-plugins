@@ -187,6 +187,21 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(WebhookController::class, function () use ($runtime) {
+            $dispatcher = null;
+            try {
+                $dispatcher = $runtime->getLink('core.events');
+            } catch (\Throwable $e) {}
+
+            return new WebhookController(
+                orderRepo: $runtime->make(OrderRepositoryInterface::class),
+                gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
+                dispatcher: $dispatcher,
+                db: $runtime->getLink('core.db'),
+                settings: $runtime->make(CommerceSettingsInterface::class)
+            );
+        });
+
         // 5. Menu Administrativo do DomainCommerce
         $runtime->onHook('admin.menu', function ($menus, $role = 'guest') {
             if ($role === 'admin') {

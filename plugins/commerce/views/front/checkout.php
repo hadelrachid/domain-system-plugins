@@ -162,8 +162,12 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                             🧑 <?= htmlspecialchars($publicoAlvo) ?>
                                         </span>
                                     <?php endif; ?>
-                                    <span style="background: <?= !empty($productOrigin) && str_contains($productOrigin, 'Brasil') ? 'rgba(34,197,94,0.15)' : 'rgba(168,85,247,0.15)' ?>; border: 1px solid <?= !empty($productOrigin) && str_contains($productOrigin, 'Brasil') ? 'rgba(34,197,94,0.35)' : 'rgba(168,85,247,0.35)' ?>; color: <?= !empty($productOrigin) && str_contains($productOrigin, 'Brasil') ? '#4ade80' : '#c084fc' ?>; padding: 2px 7px; border-radius: 5px; font-size: 0.72rem; font-weight: 700;">
-                                        <?= htmlspecialchars(!empty($productOrigin) ? $productOrigin : '🌐 Importação Oficial') ?>
+                                    <?php
+                                    $isBrOrigin = ($productOrigin === 'BR' || str_contains((string)$productOrigin, 'Brasil'));
+                                    $originLabel = $isBrOrigin ? '🇧🇷 Estoque no Brasil' : '🌐 Importação Oficial';
+                                    ?>
+                                    <span style="background: <?= $isBrOrigin ? 'rgba(34,197,94,0.15)' : 'rgba(168,85,247,0.15)' ?>; border: 1px solid <?= $isBrOrigin ? 'rgba(34,197,94,0.35)' : 'rgba(168,85,247,0.35)' ?>; color: <?= $isBrOrigin ? '#4ade80' : '#c084fc' ?>; padding: 2px 7px; border-radius: 5px; font-size: 0.72rem; font-weight: 700;">
+                                        <?= htmlspecialchars($originLabel, ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </div>
                                 <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 6px;">
@@ -257,9 +261,12 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                             </div>
                         </div>
 
+                        <?php $stdShipVal = (float)($standardShippingPrice ?? 0.0); ?>
                         <div class="ds-order-item" style="color: var(--text-muted); font-size: 0.84rem;">
                             <span>Frete com Rastreamento Oficial</span>
-                            <span id="checkout_shipping_line_val" style="color: var(--accent-green); font-weight: 700;">GRÁTIS (Padrão)</span>
+                            <span id="checkout_shipping_line_val" style="color: <?= $stdShipVal > 0 ? '#fbbf24' : 'var(--accent-green)' ?>; font-weight: 700;">
+                                <?= $stdShipVal > 0 ? ('R$ ' . number_format($stdShipVal, 2, ',', '.')) : 'GRÁTIS (Padrão)' ?>
+                            </span>
                         </div>
                         <div class="ds-order-item" style="color: var(--text-muted); font-size: 0.84rem;">
                             <span>Curadoria &amp; Busca AliExpress Brasil</span>
@@ -443,7 +450,9 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                     <div style="font-size: 0.76rem; color: #94a3b8;">Entrega em 3 a 7 dias úteis (Estoque Brasil) ou 15 a 25 dias (Internacional)</div>
                                 </div>
                             </div>
-                            <span style="font-weight: 800; color: #00d284; font-size: 0.92rem;">GRÁTIS</span>
+                            <span style="font-weight: 800; color: <?= ($standardShippingPrice ?? 0.0) > 0 ? '#fbbf24' : '#00d284' ?>; font-size: 0.92rem;">
+                                <?= ($standardShippingPrice ?? 0.0) > 0 ? ('R$ ' . number_format((float)$standardShippingPrice, 2, ',', '.')) : 'GRÁTIS' ?>
+                            </span>
                         </label>
                         <label id="label_shipping_express" class="ds-shipping-choice" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1.5px solid rgba(255,255,255,0.12); border-radius: 8px; cursor: pointer; background: rgba(255,255,255,0.02); transition: all 0.2s;">
                             <div style="display: flex; align-items: center; gap: 10px;">
@@ -558,12 +567,13 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
         var isItemRemoved = false;
         var hasAvailableGateway = <?= ($hasMercadoPago || $hasStripe || $hasPayPal) ? 'true' : 'false' ?>;
         var selectedMethod = 'pix';
-        var shippingExtraPrice = 0.0;
+        var standardShippingPrice = <?= json_encode((float)($standardShippingPrice ?? 0.0)) ?>;
+        var shippingExtraPrice = standardShippingPrice;
         var selectedShippingMethod = 'standard';
         var checkoutVariantsData = <?= json_encode($productVariants, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
         var checkoutVariationAxes = <?= json_encode($variationAxes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
-        function onCheckoutVariantAxisChange() {
+        function onCheckoutVariantAxisChange(silent) {
             if (!checkoutVariantsData || checkoutVariantsData.length === 0) return;
             var selects = document.querySelectorAll('.ds-checkout-variant-axis');
             var selectedOpts = {};
@@ -612,7 +622,9 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                     updateOrderTotalsUI();
                 }
 
-                showNotify('Opção selecionada: ' + (matched.title || Object.values(selectedOpts).join(' / ')), 'info');
+                if (!silent) {
+                    showNotify('Opção selecionada: ' + (matched.title || Object.values(selectedOpts).join(' / ')), 'info');
+                }
             }
         }
 
@@ -637,7 +649,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
         function updateShippingMethod(method) {
             selectedShippingMethod = method;
             var currentExpressPrice = calcExpressShippingForQty(currentQty);
-            shippingExtraPrice = (method === 'express') ? currentExpressPrice : 0.0;
+            shippingExtraPrice = (method === 'express') ? currentExpressPrice : standardShippingPrice;
 
             var stdLabel = document.getElementById('label_shipping_standard');
             var expLabel = document.getElementById('label_shipping_express');
@@ -862,6 +874,10 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
         }
 
         document.addEventListener('DOMContentLoaded', function() {
+            var skuInputInit = document.getElementById('item_sku');
+            if (checkoutVariantsData && checkoutVariantsData.length > 0 && skuInputInit && !skuInputInit.value.trim()) {
+                onCheckoutVariantAxisChange(true);
+            }
             var cpfEl = document.getElementById('payer_cpf');
             if (cpfEl && cpfEl.value) {
                 formatCpfInput(cpfEl);

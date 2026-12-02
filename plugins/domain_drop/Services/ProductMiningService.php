@@ -2390,6 +2390,12 @@ class ProductMiningService implements ProductMiningServiceInterface
                         $calculatedPrice = $this->currencyConverter->calculateSalePrice($prod->costPriceUsd, $markup, null, $volatility);
                     }
 
+                    // Respeita trava de edição manual de preço pelo Admin (manual_overrides.sale_price_brl)
+                    if (!empty($prod->attributes['manual_overrides']['sale_price_brl'])) {
+                        $unchanged++;
+                        continue;
+                    }
+
                     // Se a variação de preço for maior que R$ 0,50, atualiza o produto
                     if ($calculatedPrice > 0.0 && abs($calculatedPrice - $currentSalePrice) >= 0.50) {
                         $updatedAttrs = $prod->attributes;

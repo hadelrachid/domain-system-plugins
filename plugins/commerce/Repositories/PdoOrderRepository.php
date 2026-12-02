@@ -52,6 +52,7 @@ class PdoOrderRepository implements OrderRepositoryInterface
                 payment_method VARCHAR(32) NOT NULL,
                 order_ref VARCHAR(64) NOT NULL,
                 transaction_id VARCHAR(128) NULL,
+                metadata_json TEXT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
@@ -71,6 +72,7 @@ class PdoOrderRepository implements OrderRepositoryInterface
                     payment_method VARCHAR(32) NOT NULL,
                     order_ref VARCHAR(64) NOT NULL UNIQUE,
                     transaction_id VARCHAR(128) NULL,
+                    metadata_json LONGTEXT NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     INDEX idx_commerce_user (user_id),
@@ -88,6 +90,13 @@ class PdoOrderRepository implements OrderRepositoryInterface
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_commerce_status ON commerce_orders(status)");
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_commerce_created ON commerce_orders(created_at)");
             }
+            // Migração idempotente para bases existentes adicionando metadata_json (SKU, endereço, cliente)
+            try {
+                $colType = $driver === 'mysql' ? 'LONGTEXT NULL' : 'TEXT NULL';
+                $this->pdo->exec("ALTER TABLE commerce_orders ADD COLUMN metadata_json {$colType}");
+            } catch (Throwable $e) {
+                // Coluna já existe
+            }
             self::$ensuredConnections[$this->pdo] = true;
         } catch (Throwable $e) {
             error_log('[PdoOrderRepository] Falha ao garantir tabela commerce_orders: ' . $e->getMessage());
@@ -100,10 +109,17 @@ class PdoOrderRepository implements OrderRepositoryInterface
         $now = date('Y-m-d H:i:s');
         $orderRef = (string)($data['order_ref'] ?? ('ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3))));
 
+        $metadataJson = null;
+        if (isset($data['metadata']) && is_array($data['metadata'])) {
+            $metadataJson = json_encode($data['metadata'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } elseif (isset($data['metadata_json']) && is_string($data['metadata_json'])) {
+            $metadataJson = $data['metadata_json'];
+        }
+
         $stmt = $this->pdo->prepare("
             INSERT INTO commerce_orders (
-                user_id, item_type, item_id, total, status, gateway, payment_method, order_ref, transaction_id, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                user_id, item_type, item_id, total, status, gateway, payment_method, order_ref, transaction_id, metadata_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         $stmt->execute([
@@ -116,6 +132,7 @@ class PdoOrderRepository implements OrderRepositoryInterface
             (string)($data['payment_method'] ?? 'pix'),
             $orderRef,
             isset($data['transaction_id']) ? (string)$data['transaction_id'] : null,
+            $metadataJson,
             $now,
             $now,
         ]);

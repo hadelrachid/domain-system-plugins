@@ -114,6 +114,30 @@ class DropshipProductPurchasableAdapter implements PurchasableItemInterface, Sel
     }
 
     /**
+     * Indica se o produto possui frete padrão gratuito conforme política configurada no Admin.
+     */
+    public function isFreeShipping(): bool
+    {
+        $attrs = is_array($this->product->attributes) ? $this->product->attributes : [];
+        if (isset($attrs['frete_tipo']) && in_array($attrs['frete_tipo'], ['pago', 'expresso'], true)) {
+            return false;
+        }
+        return !isset($attrs['frete_gratis']) || (bool)$attrs['frete_gratis'];
+    }
+
+    /**
+     * Retorna o valor do frete padrão (0.00 quando grátis, ou frete_valor quando pago).
+     */
+    public function getStandardShippingPrice(): float
+    {
+        if ($this->isFreeShipping()) {
+            return 0.0;
+        }
+        $attrs = is_array($this->product->attributes) ? $this->product->attributes : [];
+        return round(max(0.0, (float)($attrs['frete_valor'] ?? 0.0)), 2);
+    }
+
+    /**
      * Calcula o frete expresso conforme faixas de peso dos Correios e quantidade comprada.
      */
     public function getExpressShippingPrice(int $quantity = 1): float

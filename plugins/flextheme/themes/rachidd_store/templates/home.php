@@ -162,7 +162,7 @@ if (empty($catalogProducts) && isset($miningSvc)) {
                     <?php 
                     $productUrl = !empty($p->slug) ? $baseUrl . '/produto/' . urlencode($p->slug) : $baseUrl . '/produto/' . (int)$p->id;
                     $checkoutUrl = $baseUrl . '/checkout/produto/' . (int)$p->id;
-                    $refPrice = $p->salePriceBrl * 1.4;
+                    $refPrice = $p->salePriceBrl * 1.35;
                     ?>
                     <article class="store-card">
                         <div style="position: relative; width: 100%; height: 230px; background: #070a0e; overflow: hidden;">
@@ -170,7 +170,7 @@ if (empty($catalogProducts) && isset($miningSvc)) {
                                 <img src="<?= htmlspecialchars($p->mainImageUrl) ?>" alt="<?= htmlspecialchars($p->title) ?>" loading="lazy" style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s ease;" onmouseover="this.style.transform='scale(1.06)'" onmouseout="this.style.transform='scale(1)'">
                             </a>
                             <span style="position: absolute; top: 10px; right: 10px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-weight: 800; font-size: 10px; padding: 3px 7px; border-radius: 4px;">
-                                -40% OFF
+                                -26% OFF
                             </span>
                             <?php if (!empty($p->category)): ?>
                                 <span style="position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.75); color: #fff; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 5px;">
@@ -213,7 +213,14 @@ if (empty($catalogProducts) && isset($miningSvc)) {
                                     <?php endif; ?>
                                 </div>
 
-                                <?php $isNational = (!empty($p->attributes['origem_brasil']) || (isset($p->attributes['ship_from']) && $p->attributes['ship_from'] === 'BR')); ?>
+                                <?php
+                                $isNational = (!empty($p->attributes['origem_brasil']) || (isset($p->attributes['ship_from']) && $p->attributes['ship_from'] === 'BR'));
+                                $isFreeShip = !isset($p->attributes['frete_gratis']) || (bool)$p->attributes['frete_gratis'];
+                                if (isset($p->attributes['frete_tipo']) && in_array($p->attributes['frete_tipo'], ['pago', 'expresso'], true)) {
+                                    $isFreeShip = false;
+                                }
+                                $shipValBrl = max(0.0, (float)($p->attributes['frete_valor'] ?? 0.0));
+                                ?>
                                 <div style="margin-bottom: 14px;">
                                     <div style="font-size: 11px; color: #94a3b8; text-decoration: line-through;">
                                         R$ <?= number_format($refPrice, 2, ',', '.') ?>
@@ -222,7 +229,11 @@ if (empty($catalogProducts) && isset($miningSvc)) {
                                         R$ <?= number_format($p->salePriceBrl, 2, ',', '.') ?>
                                     </div>
                                     <div style="font-size: 10.5px; color: <?= $isNational ? '#4ade80' : '#F0D060' ?>; margin-top: 2px; font-weight: <?= $isNational ? '600' : 'normal' ?>; display: flex; align-items: center; flex-wrap: wrap;">
-                                        <?= $isNational ? ($renderBrFlag(15, 10) . ' Estoque no Brasil • Envio Rápido 3 a 7 dias') : '⚡ Frete Internacional Grátis & Rastreado' ?>
+                                        <?php if (!$isFreeShip && $shipValBrl > 0): ?>
+                                            <?= $isNational ? ($renderBrFlag(15, 10) . ' Estoque Brasil • Frete R$ ' . number_format($shipValBrl, 2, ',', '.')) : ('🚚 Frete Rastreado R$ ' . number_format($shipValBrl, 2, ',', '.')) ?>
+                                        <?php else: ?>
+                                            <?= $isNational ? ($renderBrFlag(15, 10) . ' Estoque no Brasil • Envio Rápido 3 a 7 dias') : '⚡ Frete Internacional Grátis & Rastreado' ?>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                             </div>
