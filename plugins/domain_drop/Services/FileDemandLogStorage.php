@@ -80,13 +80,8 @@ class FileDemandLogStorage implements DemandLogStorageInterface
 
     public function getRecentInteractions(?string $yearMonth = null, int $limit = 50): array
     {
-        $filePath = $this->getFilePathForPeriod($yearMonth);
-        if (!file_exists($filePath)) {
-            return [];
-        }
-
-        $lines = @file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        if ($lines === false || empty($lines)) {
+        $lines = $this->readLinesForPeriod($yearMonth);
+        if (empty($lines)) {
             return [];
         }
 
@@ -111,13 +106,8 @@ class FileDemandLogStorage implements DemandLogStorageInterface
 
     public function getLeadEmails(?string $yearMonth = null): array
     {
-        $filePath = $this->getFilePathForPeriod($yearMonth);
-        if (!file_exists($filePath)) {
-            return [];
-        }
-
-        $lines = @file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        if ($lines === false || empty($lines)) {
+        $lines = $this->readLinesForPeriod($yearMonth);
+        if (empty($lines)) {
             return [];
         }
 
@@ -137,6 +127,157 @@ class FileDemandLogStorage implements DemandLogStorageInterface
         }
 
         return array_values(array_unique($emails));
+    }
+
+    /**
+     * Lê linhas de um período de forma transparente, combinando arquivo compactado (.json.gz)
+     * e arquivo ativo (.json) se ambos existirem na pasta mensal.
+     *
+     * @return list<string>
+     */
+    private function readLinesForPeriod(?string $yearMonth = null): array
+    {
+        $filePath = $this->getFilePathForPeriod($yearMonth);
+        $gzPath = $filePath . '.gz';
+        $lines = [];
+
+        if (is_file($gzPath) && function_exists('gzfile')) {
+            $gzLines = @gzfile($gzPath);
+            if (is_array($gzLines)) {
+                foreach ($gzLines as $l) {
+                    $t = trim((string)$l);
+                    if ($t !== '') {
+                        $lines[] = $t;
+                    }
+                }
+            }
+        }
+
+        if (is_file($filePath)) {
+            $plainLines = @file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            if (is_array($plainLines)) {
+                foreach ($plainLines as $l) {
+                    $t = trim((string)$l);
+                    if ($t !== '') {
+                        $lines[] = $t;
+                    }
+                }
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Compacta os logs JSON do período em `interactions.json.gz` (e opcionalmente `summary.json.gz`),
+     * mantendo-os 100% consultáveis pelo combobox mensal e economizando até 90% de espaço em disco.
+     *
+     * @param array<string, mixed> $summarySnapshot
+     * @return array{archived: bool, archive_path: string, original_bytes: int, compressed_bytes: int}
+     */
+    public function archiveAndCompressPeriod(string $yearMonth, array $summarySnapshot = []): array
+    {
+        $filePath = $this->getFilePathForPeriod($yearMonth);
+        $dir = dirname($filePath);
+        $gzPath = $filePath . '.gz';
+
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        $allLines = $this->readLinesForPeriod($yearMonth);
+        $originalBytes = is_file($filePath) ? (int)(@filesize($filePath) ?: 0) : 0;
+
+        if (!empty($summarySnapshot) && function_exists('gzencode')) {
+            $summaryJson = json_encode($summarySnapshot, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if (is_string($summaryJson)) {
+                $gzSummary = @gzencode($summaryJson, 9);
+                if (is_string($gzSummary)) {
+                    @file_put_contents($dir . '/summary.json.gz', $gzSummary, LOCK_EX);
+                }
+            }
+        }
+
+        if (empty($allLines) || !function_exists('gzencode')) {
+            return [
+                'archived'         => !empty($summarySnapshot),
+                'archive_path'     => $gzPath,
+                'original_bytes'   => $originalBytes,
+                'compressed_bytes' => is_file($gzPath) ? (int)(@filesize($gzPath) ?: 0) : 0,
+            ];
+        }
+
+        $payload = implode("\n", $allLines) . "\n";
+        $compressed = @gzencode($payload, 9);
+        if (!is_string($compressed)) {
+            return [
+                'archived'         => false,
+                'archive_path'     => $gzPath,
+                'original_bytes'   => $originalBytes,
+                'compressed_bytes' => 0,
+            ];
+        }
+
+        $tmp = $gzPath . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $compressed, LOCK_EX) !== false && @rename($tmp, $gzPath)) {
+            if (is_file($filePath)) {
+                @unlink($filePath);
+            }
+            return [
+                'archived'         => true,
+                'archive_path'     => $gzPath,
+                'original_bytes'   => max($originalBytes, strlen($payload)),
+                'compressed_bytes' => strlen($compressed),
+            ];
+        }
+
+        @unlink($tmp);
+        return [
+            'archived'         => false,
+            'archive_path'     => $gzPath,
+            'original_bytes'   => $originalBytes,
+            'compressed_bytes' => 0,
+        ];
+    }
+
+    /**
+     * Remove fisicamente todos os arquivos de log (ativos e compactados) de um mês específico.
+     */
+    public function clearPeriod(string $yearMonth): bool
+    {
+        $filePath = $this->getFilePathForPeriod($yearMonth);
+        $dir = dirname($filePath);
+        $removed = false;
+
+        foreach ([$filePath, $filePath . '.gz', $dir . '/summary.json.gz'] as $target) {
+            if (is_file($target) && @unlink($target)) {
+                $removed = true;
+            }
+        }
+
+        return $removed;
+    }
+
+    /**
+     * Retorna metadados de armazenamento do período (se está compactado em .gz e tamanho em bytes).
+     *
+     * @return array{is_compressed: bool, has_plain: bool, size_bytes: int, folder: string}
+     */
+    public function getPeriodStorageInfo(string $yearMonth): array
+    {
+        $filePath = $this->getFilePathForPeriod($yearMonth);
+        $gzPath = $filePath . '.gz';
+        $isCompressed = is_file($gzPath);
+        $hasPlain = is_file($filePath);
+        $size = ($isCompressed ? (int)(@filesize($gzPath) ?: 0) : 0)
+            + ($hasPlain ? (int)(@filesize($filePath) ?: 0) : 0);
+
+        return [
+            'is_compressed' => $isCompressed,
+            'has_plain'     => $hasPlain,
+            'size_bytes'    => $size,
+            'folder'        => basename(dirname($filePath)),
+        ];
     }
 
     public function purgeExpiredLogs(int $retentionYears = 2): int

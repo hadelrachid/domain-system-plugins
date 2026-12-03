@@ -1501,6 +1501,16 @@ class DropshipAdminController
         return $this->getOrderController()->demandLedger($request);
     }
 
+    public function archiveDemandMonth(Request $request): ResponseInterface
+    {
+        return $this->getOrderController()->archiveDemandMonth($request);
+    }
+
+    public function clearDemandMonth(Request $request): ResponseInterface
+    {
+        return $this->getOrderController()->clearDemandMonth($request);
+    }
+
     public function generateSignedState(string $appSecret): string
     {
         return $this->getOAuthController()->generateSignedState($appSecret);

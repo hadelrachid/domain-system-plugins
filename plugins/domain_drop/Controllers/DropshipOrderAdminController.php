@@ -451,12 +451,88 @@ class DropshipOrderAdminController
         }
 
         $csrfToken = (string)$this->session->getCsrfToken();
+        $flash = $this->session->getFlash();
+        $flashMsg = $flash['msg'] ?? null;
+        $flashType = $flash['type'] ?? null;
+        $periodStorageInfo = ($this->logStorage !== null && method_exists($this->logStorage, 'getPeriodStorageInfo'))
+            ? $this->logStorage->getPeriodStorageInfo($selectedPeriod)
+            : ['is_compressed' => false, 'has_plain' => false, 'size_bytes' => 0, 'folder' => ''];
 
         ob_start();
         include dirname(__DIR__) . '/views/admin/demand.php';
         $content = ob_get_clean();
 
         return new ViewResponse($content ?: '');
+    }
+
+    /**
+     * Arquiva e compacta em .json.gz os logs do mês selecionado (mantendo consulta ativa no combobox).
+     */
+    public function archiveDemandMonth(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $period = trim((string)$request->input('period', date('Y-m')));
+        if (!preg_match('/^\d{4}-\d{2}$/', $period)) {
+            $period = date('Y-m');
+        }
+
+        if (!$this->verifyCsrf($request)) {
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/demand?period=' . urlencode($period));
+        }
+
+        if ($this->logStorage !== null && method_exists($this->logStorage, 'archiveAndCompressPeriod')) {
+            $snapshot = [
+                'period'           => $period,
+                'archived_at'      => date('Y-m-d H:i:s'),
+                'rankings'         => $this->metricsRepo ? $this->metricsRepo->getMonthlyRankings($period, 50) : [],
+                'category_profile' => $this->metricsRepo ? $this->metricsRepo->getAudienceCategoryProfile($period) : [],
+            ];
+            $res = $this->logStorage->archiveAndCompressPeriod($period, $snapshot);
+            if (!empty($res['archived'])) {
+                $origKb = round(((int)$res['original_bytes']) / 1024, 1);
+                $compKb = round(((int)$res['compressed_bytes']) / 1024, 1);
+                $this->session->setFlash('success', "📦 Mês {$period} arquivado e compactado com sucesso ({$origKb} KB → {$compKb} KB em .json.gz)! Continua disponível para consulta no combobox.");
+            } else {
+                $this->session->setFlash('info', "Nenhum log pendente para compactar no período {$period}.");
+            }
+        }
+
+        return Response::redirect($baseUrl . '/admin/dropship/demand?period=' . urlencode($period));
+    }
+
+    /**
+     * Botão de Emergência: zera todos os registros de demanda e livro de presença do mês selecionado.
+     */
+    public function clearDemandMonth(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $period = trim((string)$request->input('period', date('Y-m')));
+        if (!preg_match('/^\d{4}-\d{2}$/', $period)) {
+            $period = date('Y-m');
+        }
+
+        if (!$this->verifyCsrf($request)) {
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/demand?period=' . urlencode($period));
+        }
+
+        $dbDeleted = 0;
+        if ($this->metricsRepo !== null && method_exists($this->metricsRepo, 'clearPeriod')) {
+            $dbDeleted = $this->metricsRepo->clearPeriod($period);
+        }
+
+        $fileCleared = false;
+        if ($this->logStorage !== null && method_exists($this->logStorage, 'clearPeriod')) {
+            $fileCleared = $this->logStorage->clearPeriod($period);
+        }
+
+        $this->session->setFlash(
+            'success',
+            "🧹 Limpeza de emergência concluída para {$period}: {$dbDeleted} registro(s) zerados no banco" . ($fileCleared ? ' e arquivos mensais removidos.' : '.')
+        );
+
+        return Response::redirect($baseUrl . '/admin/dropship/demand?period=' . urlencode($period));
     }
 
     private function verifyCsrf(Request $request): bool

@@ -256,6 +256,31 @@ final class PdoDemandMetricsRepository implements DemandMetricsRepositoryInterfa
         return $profile;
     }
 
+    /**
+     * Limpeza de emergência: zera todas as métricas e logs de atividade de um mês específico (`YYYY-MM`).
+     */
+    public function clearPeriod(string $yearMonth): int
+    {
+        if (!preg_match('/^\d{4}-\d{2}$/', $yearMonth)) {
+            return 0;
+        }
+
+        $deleted = 0;
+        $stmt = $this->pdo->prepare("DELETE FROM domain_drop_product_demand WHERE period_year_month = :period");
+        $stmt->execute([':period' => $yearMonth]);
+        $deleted += $stmt->rowCount();
+
+        try {
+            $stmtAct = $this->pdo->prepare("DELETE FROM domain_drop_demand_activity WHERE created_at LIKE :prefix");
+            $stmtAct->execute([':prefix' => $yearMonth . '%']);
+            $deleted += $stmtAct->rowCount();
+        } catch (\Throwable $e) {
+            // Tabela de atividade pode não existir em instalações SQLite mínimas
+        }
+
+        return $deleted;
+    }
+
     public function promoteInteractions(
         string $sessionId,
         int $customerId,

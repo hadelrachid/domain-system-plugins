@@ -19,50 +19,90 @@ $monthsNames = [
 ?>
 <div class="wrap" style="max-width: 1380px; margin: 20px auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f1f5f9;">
 
+    <?php if (!empty($flashMsg)): ?>
+        <div style="margin-bottom: 18px; padding: 14px 18px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; background: <?= ($flashType === 'error') ? 'rgba(239,68,68,0.15)' : 'rgba(16,185,129,0.15)' ?>; border: 1px solid <?= ($flashType === 'error') ? 'rgba(239,68,68,0.4)' : 'rgba(16,185,129,0.4)' ?>; color: <?= ($flashType === 'error') ? '#fca5a5' : '#6ee7b7' ?>;">
+            <?= htmlspecialchars((string)$flashMsg, ENT_QUOTES, 'UTF-8') ?>
+        </div>
+    <?php endif; ?>
+
     <!-- Cabeçalho -->
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 24px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
         <div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
                 <span style="font-size: 1.8rem;">📊</span>
                 <h1 style="font-size: 1.5rem; font-weight: 800; color: #fff; margin: 0; letter-spacing: -0.5px;">Inteligência de Demanda &amp; Livro de Presença</h1>
                 <span style="background: rgba(69,243,255,0.12); color: #45f3ff; border: 1px solid rgba(69,243,255,0.3); font-size: 0.75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;">
                     LIVE AUDIT
                 </span>
+                <?php if (!empty($periodStorageInfo['is_compressed'])): ?>
+                    <span style="background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.35); font-size: 0.75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;" title="Pasta: <?= htmlspecialchars((string)($periodStorageInfo['folder'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        📦 Compactado (.json.gz • <?= round(((int)($periodStorageInfo['size_bytes'] ?? 0)) / 1024, 1) ?> KB)
+                    </span>
+                <?php endif; ?>
             </div>
             <p style="color: #94a3b8; margin: 0; font-size: 0.88rem;">
                 Auditor autônomo em tempo real: contabiliza cliques, intenção de compra de fundo de funil e mapa de interesses no exato momento da interação do visitante.
             </p>
         </div>
 
-        <!-- Seletor de Período Mensal (Combobox Automático: Ano Vigente e Anterior) -->
-        <form method="GET" action="<?= htmlspecialchars($baseUrl . '/admin/dropship/demand') ?>" style="display: flex; align-items: center; gap: 8px;">
-            <label for="period" style="font-size: 0.84rem; color: #cbd5e1; font-weight: 600;">Mês de Fechamento:</label>
-            <select id="period" name="period" onchange="this.form.submit()" style="background: #0b1120; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 0.88rem; outline: none; cursor: pointer; font-weight: 600;">
-                <optgroup label="Ano Vigente (<?= $currentYear ?>)" style="background: #1e293b; color: #38bdf8;">
-                    <?php for ($m = 12; $m >= 1; $m--): 
-                        $val = sprintf('%04d-%02d', $currentYear, $m);
-                        $isCurrentMonth = ($val === date('Y-m'));
-                    ?>
-                        <option value="<?= $val ?>" <?= $selectedPeriod === $val ? 'selected' : '' ?> style="background: #0f172a; color: #fff;">
-                            <?= $monthsNames[$m] ?> / <?= $currentYear ?><?= $isCurrentMonth ? ' (Mês Atual)' : '' ?>
-                        </option>
-                    <?php endfor; ?>
-                </optgroup>
-                <optgroup label="Ano Anterior (<?= $previousYear ?>)" style="background: #1e293b; color: #94a3b8;">
-                    <?php for ($m = 12; $m >= 1; $m--): 
-                        $val = sprintf('%04d-%02d', $previousYear, $m);
-                    ?>
-                        <option value="<?= $val ?>" <?= $selectedPeriod === $val ? 'selected' : '' ?> style="background: #0f172a; color: #fff;">
-                            <?= $monthsNames[$m] ?> / <?= $previousYear ?>
-                        </option>
-                    <?php endfor; ?>
-                </optgroup>
-            </select>
-            <button type="submit" style="background: #3b82f6; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer;">
-                Filtrar
-            </button>
-        </form>
+        <!-- Seletor de Período Mensal + Ações de Arquivamento / Limpeza de Emergência -->
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <form method="GET" action="<?= htmlspecialchars($baseUrl . '/admin/dropship/demand') ?>" style="display: flex; align-items: center; gap: 8px;">
+                <label for="period" style="font-size: 0.84rem; color: #cbd5e1; font-weight: 600;">Mês de Fechamento:</label>
+                <select id="period" name="period" onchange="this.form.submit()" style="background: #0b1120; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 0.88rem; outline: none; cursor: pointer; font-weight: 600;">
+                    <optgroup label="Ano Vigente (<?= $currentYear ?>)" style="background: #1e293b; color: #38bdf8;">
+                        <?php for ($m = 12; $m >= 1; $m--): 
+                            $val = sprintf('%04d-%02d', $currentYear, $m);
+                            $isCurrentMonth = ($val === date('Y-m'));
+                        ?>
+                            <option value="<?= $val ?>" <?= $selectedPeriod === $val ? 'selected' : '' ?> style="background: #0f172a; color: #fff;">
+                                <?= $monthsNames[$m] ?> / <?= $currentYear ?><?= $isCurrentMonth ? ' (Mês Atual)' : '' ?>
+                            </option>
+                        <?php endfor; ?>
+                    </optgroup>
+                    <optgroup label="Ano Anterior (<?= $previousYear ?>)" style="background: #1e293b; color: #94a3b8;">
+                        <?php for ($m = 12; $m >= 1; $m--): 
+                            $val = sprintf('%04d-%02d', $previousYear, $m);
+                        ?>
+                            <option value="<?= $val ?>" <?= $selectedPeriod === $val ? 'selected' : '' ?> style="background: #0f172a; color: #fff;">
+                                <?= $monthsNames[$m] ?> / <?= $previousYear ?>
+                            </option>
+                        <?php endfor; ?>
+                    </optgroup>
+                </select>
+                <button type="submit" style="background: #3b82f6; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer;">
+                    Filtrar
+                </button>
+            </form>
+
+            <form method="POST" action="<?= htmlspecialchars($baseUrl . '/admin/dropship/demand/archive', ENT_QUOTES, 'UTF-8') ?>" style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string)($csrfToken ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="period" value="<?= htmlspecialchars($selectedPeriod, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; padding: 7px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;" title="Compacta os logs JSON do mês em .json.gz (mantém disponível para consulta no combobox)">
+                    📦 Compactar Mês (.gz)
+                </button>
+            </form>
+
+            <form method="POST" action="<?= htmlspecialchars($baseUrl . '/admin/dropship/demand/clear', ENT_QUOTES, 'UTF-8') ?>" style="margin: 0;" onsubmit="return confirmClearDemandMonth(event, this, '<?= htmlspecialchars($selectedPeriod, ENT_QUOTES, 'UTF-8') ?>');">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string)($csrfToken ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="period" value="<?= htmlspecialchars($selectedPeriod, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" style="background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #f87171; padding: 7px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;" title="Emergência: zera todos os cliques, rankings e arquivos de log do mês selecionado">
+                    🗑️ Zerar Mês
+                </button>
+            </form>
+        </div>
     </div>
+    <script>
+    function confirmClearDemandMonth(ev, form, period) {
+        var msg = '⚠️ EMERGÊNCIA: Deseja ZERAR todos os cliques, rankings e logs do Livro de Presença do mês ' + period + '? Esta ação não pode ser desfeita.';
+        if (window.MessageToast && typeof window.MessageToast.confirm === 'function') {
+            ev.preventDefault();
+            window.MessageToast.confirm(msg, function() { form.submit(); });
+            return false;
+        }
+        return window.confirm(msg);
+    }
+    </script>
 
     <!-- Cards de Pulso em Tempo Real -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">

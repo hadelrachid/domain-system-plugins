@@ -67,11 +67,19 @@
                 <h2 style="font-size: 1.25rem; font-weight: 800; color: #00d284; margin: 0; display: flex; align-items: center; gap: 8px;">
                     <span>🇧🇷</span> ⭐ Mercado Pago (Motor Nativo Principal)
                 </h2>
-                <div style="display: flex; align-items: center; gap: 16px;">
-                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; color: #cbd5e1;">
-                        <input type="checkbox" name="mercadopago_sandbox" value="1" <?= !empty($settings['mercadopago_sandbox']) ? 'checked' : '' ?>>
-                        Modo Sandbox (Testes)
-                    </label>
+                <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                    <?php $mpSandbox = !empty($settings['mercadopago_sandbox']); ?>
+                    <div style="display: inline-flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 5px 10px; font-size: 0.85rem;">
+                        <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: <?= $mpSandbox ? '#fbbf24' : '#94a3b8' ?>; font-weight: <?= $mpSandbox ? '700' : '400' ?>;">
+                            <input type="radio" name="mercadopago_sandbox" value="1" <?= $mpSandbox ? 'checked' : '' ?>>
+                            Sandbox (Testes)
+                        </label>
+                        <span style="color: rgba(255,255,255,0.15);">|</span>
+                        <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: <?= !$mpSandbox ? '#00d284' : '#94a3b8' ?>; font-weight: <?= !$mpSandbox ? '700' : '400' ?>;">
+                            <input type="radio" name="mercadopago_sandbox" value="0" <?= !$mpSandbox ? 'checked' : '' ?>>
+                            Produção (Live)
+                        </label>
+                    </div>
                     <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 700; color: #00d284;">
                         <input type="checkbox" name="mercadopago_enabled" value="1" <?= !empty($settings['mercadopago_enabled']) ? 'checked' : '' ?>>
                         Ativar Mercado Pago
@@ -127,11 +135,19 @@
                 <h2 style="font-size: 1.25rem; font-weight: 800; color: #45f3ff; margin: 0; display: flex; align-items: center; gap: 8px;">
                     <span>🌎</span> PayPal (Vendas Globais &amp; Moeda Estrangeira)
                 </h2>
-                <div style="display: flex; align-items: center; gap: 16px;">
-                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; color: #cbd5e1;">
-                        <input type="checkbox" name="paypal_sandbox" value="1" <?= (!isset($settings['paypal_sandbox']) || !empty($settings['paypal_sandbox'])) ? 'checked' : '' ?>>
-                        Modo Sandbox (Testes)
-                    </label>
+                <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                    <?php $ppSandbox = (!isset($settings['paypal_sandbox']) || !empty($settings['paypal_sandbox'])); ?>
+                    <div style="display: inline-flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 5px 10px; font-size: 0.85rem;">
+                        <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: <?= $ppSandbox ? '#fbbf24' : '#94a3b8' ?>; font-weight: <?= $ppSandbox ? '700' : '400' ?>;">
+                            <input type="radio" name="paypal_sandbox" value="1" <?= $ppSandbox ? 'checked' : '' ?>>
+                            Sandbox (Testes)
+                        </label>
+                        <span style="color: rgba(255,255,255,0.15);">|</span>
+                        <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: <?= !$ppSandbox ? '#00d284' : '#94a3b8' ?>; font-weight: <?= !$ppSandbox ? '700' : '400' ?>;">
+                            <input type="radio" name="paypal_sandbox" value="0" <?= !$ppSandbox ? 'checked' : '' ?>>
+                            Produção (Live)
+                        </label>
+                    </div>
                     <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 700; color: #45f3ff;">
                         <input type="checkbox" name="paypal_enabled" value="1" <?= !empty($settings['paypal_enabled']) ? 'checked' : '' ?>>
                         Ativar PayPal
@@ -187,11 +203,19 @@
                 <h2 style="font-size: 1.25rem; font-weight: 800; color: #c084fc; margin: 0; display: flex; align-items: center; gap: 8px;">
                     <span>💳</span> Stripe (Cartões Internacionais, Apple Pay &amp; Google Pay)
                 </h2>
-                <div style="display: flex; align-items: center; gap: 16px;">
-                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; color: #cbd5e1;">
-                        <input type="checkbox" name="stripe_sandbox" value="1" <?= !empty($settings['stripe_sandbox']) ? 'checked' : '' ?>>
-                        Modo Teste
-                    </label>
+                <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                    <?php $stSandbox = !empty($settings['stripe_sandbox']); ?>
+                    <div style="display: inline-flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 5px 10px; font-size: 0.85rem;">
+                        <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: <?= $stSandbox ? '#fbbf24' : '#94a3b8' ?>; font-weight: <?= $stSandbox ? '700' : '400' ?>;">
+                            <input type="radio" name="stripe_sandbox" value="1" <?= $stSandbox ? 'checked' : '' ?>>
+                            Sandbox (Teste)
+                        </label>
+                        <span style="color: rgba(255,255,255,0.15);">|</span>
+                        <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: <?= !$stSandbox ? '#00d284' : '#94a3b8' ?>; font-weight: <?= !$stSandbox ? '700' : '400' ?>;">
+                            <input type="radio" name="stripe_sandbox" value="0" <?= !$stSandbox ? 'checked' : '' ?>>
+                            Produção (Live)
+                        </label>
+                    </div>
                     <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 700; color: #c084fc;">
                         <input type="checkbox" name="stripe_enabled" value="1" <?= !empty($settings['stripe_enabled']) ? 'checked' : '' ?>>
                         Ativar Stripe
@@ -446,8 +470,8 @@
         function testPayPalCredentials() {
             var clientId = (document.getElementById('pp_client_id_input') || {}).value || '';
             var clientSecret = (document.getElementById('pp_client_secret_input') || {}).value || '';
-            var sandboxEl = document.querySelector('input[name="paypal_sandbox"]');
-            var isSandbox = sandboxEl ? !!sandboxEl.checked : false;
+            var sandboxEl = document.querySelector('input[name="paypal_sandbox"]:checked');
+            var isSandbox = sandboxEl ? (sandboxEl.value === '1') : false;
             var box = document.getElementById('pp_status_box');
             var btn = document.getElementById('btn_test_paypal');
 
