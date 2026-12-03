@@ -223,9 +223,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
         }, -50);
 
-        // 4. Registra os Middlewares Globais e Rotas Administrativas/Públicas no Router
+        // 4. Registra o Middleware Global de SEO e Rotas Administrativas/Públicas no Router
+        // (RedirectMiddleware já roda uma única vez em router.before_dispatch, evitando consulta duplicada ao BD)
         $runtime->onHook('router.register', function (Router $router) use ($runtime) {
-            $router->addGlobalMiddleware(RedirectMiddleware::class);
             $router->addGlobalMiddleware(SeoMiddleware::class);
 
             // Rotas públicas consumidas por Googlebot, crawlers e Google Merchant Center

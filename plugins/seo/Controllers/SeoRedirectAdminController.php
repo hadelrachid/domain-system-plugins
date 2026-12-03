@@ -137,7 +137,7 @@ class SeoRedirectAdminController
     private function validateCsrf(Request $request): bool
     {
         if ($this->session === null) {
-            return true;
+            return false;
         }
 
         $expected = (string)$this->session->getCsrfToken();

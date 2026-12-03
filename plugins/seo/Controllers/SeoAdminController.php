@@ -88,6 +88,24 @@ class SeoAdminController
             $targetUrl = $defaultUrl;
         }
 
+        // Proteção anti-SSRF: permite apenas URLs públicas seguras ou o próprio host configurado
+        $ownHost = strtolower(trim((string)parse_url($defaultUrl, PHP_URL_HOST), '[]'));
+        $targetHost = strtolower(trim((string)parse_url($targetUrl, PHP_URL_HOST), '[]'));
+        $targetScheme = strtolower((string)parse_url($targetUrl, PHP_URL_SCHEME));
+        $isOwnHost = ($ownHost !== '' && $targetHost === $ownHost && in_array($targetScheme, ['http', 'https'], true));
+        if (!$isOwnHost && !\DomainSystem\Plugins\seo\Services\PageSpeedAuditService::isSafeRemoteUrl($targetUrl)) {
+            if ($this->isAjax($request)) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'URL inválida ou bloqueada por política de segurança (SSRF).',
+                ], 422);
+            }
+            if ($this->session) {
+                $this->session->setFlash('error', 'URL inválida ou bloqueada por política de segurança.');
+            }
+            return Response::redirect($baseUrl . '/admin/seo');
+        }
+
         $strategy = strtolower(trim((string)$request->input('strategy', 'mobile')));
         $runBoth = (bool)$request->input('both', false) || $strategy === 'both';
 
@@ -96,16 +114,22 @@ class SeoAdminController
         try {
             if ($runBoth) {
                 $mob = $this->auditService->audit($targetUrl, 'mobile');
-                $this->auditRepo->save($mob);
+                if (($mob['is_persistable'] ?? true) === true) {
+                    $this->auditRepo->save($mob);
+                }
                 $results['mobile'] = $mob;
 
                 $desk = $this->auditService->audit($targetUrl, 'desktop');
-                $this->auditRepo->save($desk);
+                if (($desk['is_persistable'] ?? true) === true) {
+                    $this->auditRepo->save($desk);
+                }
                 $results['desktop'] = $desk;
             } else {
                 $strat = in_array($strategy, ['mobile', 'desktop'], true) ? $strategy : 'mobile';
                 $audit = $this->auditService->audit($targetUrl, $strat);
-                $this->auditRepo->save($audit);
+                if (($audit['is_persistable'] ?? true) === true) {
+                    $this->auditRepo->save($audit);
+                }
                 $results[$strat] = $audit;
             }
 
@@ -121,15 +145,16 @@ class SeoAdminController
                 $this->session->setFlash('success', 'Auditoria Google PageSpeed executada com sucesso!');
             }
         } catch (Throwable $e) {
+            error_log('[DomainSEO] Falha ao executar auditoria: ' . $e->getMessage());
             if ($this->isAjax($request)) {
                 return new JsonResponse([
                     'success' => false,
-                    'message' => 'Falha ao executar auditoria: ' . $e->getMessage(),
+                    'message' => 'Falha ao executar auditoria de performance.',
                 ], 500);
             }
 
             if ($this->session) {
-                $this->session->setFlash('error', 'Falha ao executar auditoria: ' . $e->getMessage());
+                $this->session->setFlash('error', 'Falha ao executar auditoria de performance.');
             }
         }
 
@@ -223,10 +248,9 @@ class SeoAdminController
 
     private function validateCsrf(Request $request): bool
     {
-        // Em produção `core.session` é sempre injetado (requireLink).
-        // Quando `$session` é omitido em testes unitários isolados, permite execução sem sessão.
+        // Fail-closed: sem sessão válida, nenhuma mutação administrativa é autorizada
         if ($this->session === null) {
-            return true;
+            return false;
         }
 
         $expected = (string)$this->session->getCsrfToken();

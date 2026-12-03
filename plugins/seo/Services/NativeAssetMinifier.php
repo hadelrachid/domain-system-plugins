@@ -6,35 +6,45 @@ namespace DomainSystem\Plugins\seo\Services;
 
 use DomainSystem\Plugins\seo\Contracts\AssetMinifierInterface;
 
+/**
+ * Minificador nativo seguro (sem parser externo).
+ *
+ * - CSS: protege strings e funções matemáticas (calc/min/max/clamp) e preserva espaços
+ *   significativos em seletores descendentes (ex: `.b :hover`) e combinadores (`+`, `~`, `>`).
+ * - JS: política conservadora (normalização de quebras de linha) para nunca corromper
+ *   strings, template literals ou regex literals contendo `//` ou `/*`.
+ */
 class NativeAssetMinifier implements AssetMinifierInterface
 {
     public function minifyCss(string $css): string
     {
         // 1. Remove comentários CSS /* ... */
-        $css = preg_replace('!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $css);
-        // 2. Remove espaços em branco redundantes ao redor de delimitadores e seletores
-        $css = preg_replace('/\s*([{}|:;,>+~])\s*/', '$1', $css);
-        // 3. Remove ponto e vírgula antes de fechar chaves
+        $css = preg_replace('!/\*.*?\*/!s', '', $css) ?? $css;
+
+        // 2. Protege strings e funções matemáticas onde espaços são significativos
+        $keep = [];
+        $stash = static function (array $m) use (&$keep): string {
+            $token = "\x01" . count($keep) . "\x02";
+            $keep[$token] = $m[0];
+            return $token;
+        };
+
+        $css = preg_replace_callback('/"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'/s', $stash, $css) ?? $css;
+        $css = preg_replace_callback('/\b(?:calc|min|max|clamp)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/i', $stash, $css) ?? $css;
+
+        // 3. Compacta espaços apenas onde é sempre seguro (NÃO remove espaço antes de ":" nem em + ~ >)
+        $css = preg_replace('/\s+/', ' ', $css) ?? $css;
+        $css = preg_replace('/\s*([{};,])\s*/', '$1', $css) ?? $css;
+        $css = preg_replace('/:\s+/', ':', $css) ?? $css;
         $css = str_replace(';}', '}', $css);
-        // 4. Colapsa espaços múltiplos em um único espaço
-        $css = preg_replace('/\s+/', ' ', $css);
-        return trim($css);
+
+        return trim(strtr($css, $keep));
     }
 
     public function minifyJs(string $js): string
     {
-        // 1. Remove comentários multi-linhas /* ... */
-        $js = preg_replace('!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $js);
-        // 2. Processa linha a linha de forma segura, removendo indentação e linhas vazias
-        $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $js));
-        $cleaned = [];
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-            if ($trimmed !== '' && !str_starts_with($trimmed, '//')) {
-                $trimmed = preg_replace('/(?<!:|\'|"|\/)\/\/.*$/', '', $trimmed);
-                $cleaned[] = trim($trimmed);
-            }
-        }
-        return implode("\n", $cleaned);
+        // Sem um lexer JS completo, regex de comentários corrompe strings, template literals e regexes.
+        // A concatenação + cache de bundle já elimina múltiplas requisições HTTP com 100% de segurança.
+        return trim(str_replace(["\r\n", "\r"], "\n", $js));
     }
 }

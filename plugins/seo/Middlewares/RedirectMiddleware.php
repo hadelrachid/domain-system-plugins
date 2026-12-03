@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\seo\Middlewares;
 
+use Closure;
+use DomainSystem\Core\Contracts\MiddlewareInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Plugins\seo\Contracts\RedirectRepositoryInterface;
@@ -12,16 +14,16 @@ use Throwable;
 
 /**
  * Middleware leve de Redirecionamentos 301/302 (Anti-404).
- * Executa antes do dispatch (via router.before_dispatch e middleware global) apenas em GET/HEAD de rotas públicas.
+ * Executa antes do dispatch (via router.before_dispatch) apenas em GET/HEAD de rotas públicas.
  */
-class RedirectMiddleware
+class RedirectMiddleware implements MiddlewareInterface
 {
     public function __construct(
         private readonly RedirectResolverInterface $resolver,
         private readonly RedirectRepositoryInterface $repository
     ) {}
 
-    public function handle(Request $request, callable $next, array $routeConfig = [])
+    public function handle(Request $request, Closure $next, array $routeConfig = []): mixed
     {
         $redirectResponse = $this->resolveRedirectResponse($request->uri(), $request->method());
         if ($redirectResponse !== null) {

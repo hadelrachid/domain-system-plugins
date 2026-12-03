@@ -124,6 +124,23 @@ class SeoManager implements SeoManagerInterface
         return $this;
     }
 
+    /**
+     * Reinicia todo o estado mutável da página (isolamento entre requisições em workers persistentes).
+     */
+    public function reset(): void
+    {
+        $this->title = 'Domain System OS';
+        $this->description = '';
+        $this->canonical = '';
+        $this->favicon = '';
+        $this->metaTags = [];
+        $this->jsonLdSchemas = [];
+        $this->socialCardData = [];
+        if ($this->pipeline !== null) {
+            $this->pipeline->reset();
+        }
+    }
+
     public function generateTags(): string
     {
         $html = "<title>" . htmlspecialchars($this->title, ENT_QUOTES, 'UTF-8') . "</title>\n";

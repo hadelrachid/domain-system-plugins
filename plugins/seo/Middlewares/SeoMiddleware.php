@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\seo\Middlewares;
 
+use Closure;
+use DomainSystem\Core\Contracts\MiddlewareInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Plugins\seo\Contracts\HtmlOptimizerInterface;
 use DomainSystem\Plugins\seo\Contracts\SeoManagerInterface;
 
-class SeoMiddleware
+class SeoMiddleware implements MiddlewareInterface
 {
     private HtmlOptimizerInterface $htmlOptimizer;
     private SeoManagerInterface $seo;
@@ -20,7 +22,7 @@ class SeoMiddleware
         $this->seo = $seo;
     }
 
-    public function handle(Request $request, callable $next, array $routeConfig)
+    public function handle(Request $request, Closure $next, array $routeConfig = []): mixed
     {
         // 1. Executa a rota (Controller)
         $response = $next($request);

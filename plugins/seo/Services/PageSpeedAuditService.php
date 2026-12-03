@@ -139,8 +139,8 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
 
         // 2. Core Web Vitals
         $lcp = (string)($audits['largest-contentful-paint']['displayValue'] ?? 'N/A');
-        $cls = (string)($audits['cumulative-layout-shift']['displayValue'] ?? '0');
-        $inp = (string)($audits['max-potential-fid']['displayValue'] ?? ($audits['interaction-to-next-paint']['displayValue'] ?? 'N/A'));
+        $cls = (string)($audits['cumulative-layout-shift']['displayValue'] ?? 'N/A');
+        $inp = $this->extractInpDisplayValue($audits, is_array($report['loadingExperience'] ?? null) ? $report['loadingExperience'] : []);
         $fcp = (string)($audits['first-contentful-paint']['displayValue'] ?? 'N/A');
         $ttfb = (string)($audits['server-response-time']['displayValue'] ?? 'N/A');
 
@@ -204,6 +204,8 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             'accessibility_score'  => $accessibilityScore,
             'best_practices_score' => $bestPracticesScore,
             'source'               => 'google_pagespeed_api',
+            'is_estimated'         => false,
+            'is_persistable'       => true,
             'lcp'            => $lcp,
             'cls'            => $cls,
             'inp'            => $inp,
@@ -231,21 +233,23 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         $html = '';
         $httpCode = 0;
 
-        try {
-            $verifySsl = self::shouldVerifySslForUrl($url);
-            $ch = curl_init($url);
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_TIMEOUT        => 8,
-                CURLOPT_SSL_VERIFYPEER => $verifySsl,
-                CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
-            ]);
-            $html = (string)curl_exec($ch);
-            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-        } catch (Throwable $e) {
-            $html = '';
+        if (self::isSafeRemoteUrl($url)) {
+            try {
+                $ch = curl_init($url);
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                    CURLOPT_TIMEOUT        => 8,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                ]);
+                $html = (string)curl_exec($ch);
+                $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                curl_close($ch);
+            } catch (Throwable $e) {
+                $html = '';
+            }
         }
 
         $loadDurationMs = (int)round((microtime(true) - $startTime) * 1000);
@@ -293,10 +297,11 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         }
         $score = max(50, min(99, $score));
 
-        $lcpEst = ($strategy === 'mobile' ? '1.8 s' : '0.9 s');
-        $clsEst = '0.01';
-        $inpEst = '45 ms';
-        $fcpEst = ($strategy === 'mobile' ? '1.2 s' : '0.6 s');
+        // Métricas de laboratório NÃO são fabricadas localmente — apenas o TTFB e o DOM são medidos
+        $lcpEst = 'Não medido';
+        $clsEst = 'Não medido';
+        $inpEst = 'Não medido';
+        $fcpEst = 'Não medido';
         $ttfbEst = "{$loadDurationMs} ms";
 
         $aiDiagnostics = $this->buildAiDiagnostics($url, $strategy, $score, $lcpEst, $clsEst, $inpEst, $fcpEst, $ttfbEst, $opportunities, true);
@@ -318,6 +323,8 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             'accessibility_score'  => min(100, $a11yScoreEst),
             'best_practices_score' => $bpScoreEst,
             'source'               => 'native_seo_profiler',
+            'is_estimated'         => true,
+            'is_persistable'       => false,
             'lcp'                  => $lcpEst,
             'cls'                  => $clsEst,
             'inp'                  => $inpEst,
@@ -406,6 +413,82 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
     }
 
     /**
+     * Extrai INP priorizando dado de campo (CrUX) e depois auditorias oficiais de INP (nunca max-potential-fid).
+     *
+     * @param array<string, mixed> $audits
+     * @param array<string, mixed> $loadingExperience
+     */
+    private function extractInpDisplayValue(array $audits, array $loadingExperience): string
+    {
+        $fieldMs = $loadingExperience['metrics']['INTERACTION_TO_NEXT_PAINT']['percentile'] ?? null;
+        if (is_numeric($fieldMs)) {
+            return (int)round((float)$fieldMs) . ' ms';
+        }
+
+        foreach (['interaction-to-next-paint', 'experimental-interaction-to-next-paint'] as $auditId) {
+            if (!empty($audits[$auditId]['displayValue'])) {
+                return (string)$audits[$auditId]['displayValue'];
+            }
+            if (isset($audits[$auditId]['numericValue']) && is_numeric($audits[$auditId]['numericValue'])) {
+                return (int)round((float)$audits[$auditId]['numericValue']) . ' ms';
+            }
+        }
+
+        return 'N/A';
+    }
+
+    /**
+     * Valida se uma URL remota é segura contra SSRF (esquema http/https, sem credenciais,
+     * porta padrão e nenhum IP privado, loopback, link-local ou reservado).
+     */
+    public static function isSafeRemoteUrl(string $url): bool
+    {
+        $parts = parse_url(trim($url));
+        if (!is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        $host = strtolower(trim((string)($parts['host'] ?? ''), '[]'));
+        if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return false;
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        if (isset($parts['port']) && !in_array((int)$parts['port'], [80, 443], true)) {
+            return false;
+        }
+
+        if (in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0'], true)
+            || str_ends_with($host, '.local')
+            || str_ends_with($host, '.internal')
+            || str_ends_with($host, '.test')
+        ) {
+            return false;
+        }
+
+        // Se o host já for um endereço IP literal, valida diretamente contra faixas privadas/reservadas
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
+        // Resolve DNS (IPv4) e rejeita se qualquer IP resolvido apontar para faixa privada/reservada
+        $ips = @gethostbynamel($host);
+        if (is_array($ips) && !empty($ips)) {
+            foreach ($ips as $ip) {
+                if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Mantém verificação estrita de certificado SSL para domínios públicos,
      * relaxando apenas para endereços locais de desenvolvimento.
      */
@@ -424,6 +507,6 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
 
     private function isLocalAddress(string $url): bool
     {
-        return !self::shouldVerifySslForUrl($url);
+        return !self::isSafeRemoteUrl($url);
     }
 }

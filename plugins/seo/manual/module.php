@@ -22,7 +22,7 @@ return new class implements ManualModuleInterface {
 
     public function getBadge(): string
     {
-        return 'Módulo Auto-Descoberto • SEO v2.6.0';
+        return 'Módulo Auto-Descoberto • SEO v2.9.5';
     }
 
     public function getAccentColor(): string

@@ -121,6 +121,14 @@ class RedirectResolver implements RedirectResolverInterface
             }
         }
 
+        $raw = rawurldecode($raw);
+        if (class_exists(\Normalizer::class)) {
+            $normalizedUnicode = \Normalizer::normalize($raw, \Normalizer::FORM_C);
+            if (is_string($normalizedUnicode)) {
+                $raw = $normalizedUnicode;
+            }
+        }
+
         $raw = '/' . ltrim($raw, '/');
         if ($raw !== '/') {
             $raw = rtrim($raw, '/');
