@@ -595,6 +595,75 @@ class AliExpressApiClient implements AliExpressApiClientInterface
     }
 
     /**
+     * Cria um pedido oficial de Dropshipping no AliExpress (com suporte a Auto Pay via ds_extend_request).
+     * Endpoint oficial: aliexpress.ds.order.create
+     *
+     * @param array<string, mixed> $logisticsAddress Endereço normalizado do comprador (inclui CPF para BR)
+     * @param array<int, array<string, mixed>> $productItems Lista de itens (product_id, product_count, sku_attr, etc.)
+     * @param bool $tryToPay Quando true, aciona o Pagamento Automático (Auto Pay) vinculado na conta AliExpress
+     * @param string $payCurrency Moeda de cobrança do Auto Pay (padrão 'BRL')
+     * @return array<string, mixed>
+     */
+    public function createDropshipOrder(
+        array $logisticsAddress,
+        array $productItems,
+        bool $tryToPay = true,
+        string $payCurrency = 'BRL'
+    ): array {
+        $placeOrderDto = [
+            'logistics_address' => $logisticsAddress,
+            'product_items'     => $productItems,
+        ];
+
+        $params = [
+            'param_place_order_request4_open_api_d_t_o' => json_encode($placeOrderDto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'ds_extend_request' => json_encode([
+                'payment' => [
+                    'pay_currency' => strtoupper(trim($payCurrency)) ?: 'BRL',
+                    'try_to_pay'   => $tryToPay ? 'true' : 'false',
+                ],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
+
+        try {
+            $response = $this->execute('aliexpress.ds.order.create', $params, $this->accessToken);
+            $this->lastError = null;
+            return $response['aliexpress_ds_order_create_response'] ?? $response;
+        } catch (Throwable $e) {
+            $this->lastError = $e->getMessage();
+            error_log("[AliExpressApiClient] createDropshipOrder falhou: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Consulta o status, pagamento e código de rastreamento de um pedido criado no AliExpress.
+     * Endpoint oficial: aliexpress.ds.order.get
+     *
+     * @param string|int $orderId ID numérico do pedido no AliExpress
+     * @return array<string, mixed>
+     */
+    public function getDropshipOrder(string|int $orderId): array
+    {
+        $cleanId = preg_replace('/\D/', '', (string)$orderId) ?: '';
+        if ($cleanId === '') {
+            return [];
+        }
+
+        try {
+            $response = $this->execute('aliexpress.ds.order.get', [
+                'single_order_query' => json_encode(['order_id' => $cleanId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ], $this->accessToken);
+            $this->lastError = null;
+            return $response['aliexpress_ds_order_get_response'] ?? $response;
+        } catch (Throwable $e) {
+            $this->lastError = $e->getMessage();
+            error_log("[AliExpressApiClient] getDropshipOrder falhou: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Algoritmo Oficial de Assinatura IOP da AliExpress Open Platform.
      * 1. Ordena parâmetros alfabeticamente por chave (ksort).
      * 2. Concatena chave e valor em string corrida.

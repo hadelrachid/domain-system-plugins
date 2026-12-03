@@ -143,6 +143,50 @@ class DropshipOrderAdminController
     }
 
     /**
+     * Despacha um pedido pago para o AliExpress via API oficial (`aliexpress.ds.order.create` + Auto Pay).
+     * Ação sempre controlada manualmente pelo administrador com CSRF + confirmação na UI.
+     */
+    public function dispatchToAliExpress(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = trim((string)$request->input('order_ref', ''));
+        $tryToPayRaw = $request->input('try_to_pay', '1');
+        $tryToPay = ($tryToPayRaw === true || $tryToPayRaw === 1 || $tryToPayRaw === '1' || $tryToPayRaw === 'true');
+
+        if ($this->apiClient === null || $this->orderRepo === null) {
+            $msg = 'Cliente da API AliExpress ou repositório de pedidos não configurado.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 500);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $dispatcher = new \DomainSystem\Plugins\domain_drop\Services\AliExpressOrderDispatchService(
+            $this->apiClient,
+            $this->orderRepo
+        );
+        $res = $dispatcher->dispatchOrder($orderRef, $tryToPay);
+
+        if ($isAjax) {
+            return new JsonResponse($res, $res['success'] ? 200 : 422);
+        }
+
+        $this->session->setFlash($res['success'] ? 'success' : 'error', (string)$res['message']);
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
      * Consulta o SDK oficial do AliExpress para verificar se o item chegou ao destino.
      */
     public function checkOrderSdk(Request $request, string $id): ResponseInterface

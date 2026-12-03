@@ -441,6 +441,16 @@ foreach ($orders as $ordItem) {
                                         </button>
                                     </div>
                                 </form>
+                                <?php if ($ordStatus === 'paid' && empty($o['aliexpress_order_id']) && !empty($o['aliexpress_product_id'])): ?>
+                                    <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end;" onsubmit="return confirmAliExpressAutoPay(event, this, '<?= $e($o['order_ref'] ?? '') ?>', '<?= $e($o['product_title'] ?? 'Produto') ?>', <?= (int)($o['quantity'] ?? 1) ?>);">
+                                        <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                                        <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">
+                                        <input type="hidden" name="try_to_pay" value="1">
+                                        <button type="submit" style="background: linear-gradient(135deg, rgba(16,185,129,0.22), rgba(5,150,105,0.28)); border: 1px solid rgba(16,185,129,0.55); color: #34d399; padding: 6px 12px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="Cria o pedido no AliExpress via API oficial e aciona o Pagamento Automático (Auto Pay)">
+                                            <span>🚀</span> Enviar ao AliExpress (Auto Pay)
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -487,5 +497,17 @@ function copyDossierClipboard(btn, text) {
             delete btn.dataset.origHtml;
         }
     }, 2500);
+}
+
+function confirmAliExpressAutoPay(ev, form, orderRef, productTitle, qty) {
+    var msg = 'Confirmar envio do pedido ' + orderRef + ' (' + qty + 'x ' + productTitle + ') para a API oficial do AliExpress com Pagamento Automático (Auto Pay) ativado?';
+    if (window.MessageToast && typeof window.MessageToast.confirm === 'function') {
+        ev.preventDefault();
+        window.MessageToast.confirm(msg, function() {
+            form.submit();
+        });
+        return false;
+    }
+    return window.confirm(msg);
 }
 </script>

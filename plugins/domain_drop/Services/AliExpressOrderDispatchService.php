@@ -1,0 +1,297 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_drop\Services;
+
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
+use Throwable;
+
+/**
+ * Serviço especializado no despacho controlado de pedidos pagos para o AliExpress
+ * via API oficial `aliexpress.ds.order.create` com suporte a Auto Pay (`try_to_pay`).
+ *
+ * Regras de segurança:
+ * - Nunca despacha pedido sem status `paid` ou que já possua `aliexpress_order_id` (anti-duplicidade).
+ * - Exige `aliexpress_product_id`, endereço de entrega e CPF (para destino BR).
+ * - Persiste imediatamente o `aliexpress_order_id` retornado para travar reenvios.
+ */
+final class AliExpressOrderDispatchService
+{
+    /** @var array<string, string> */
+    private const BR_STATES = [
+        'AC' => 'Acre',
+        'AL' => 'Alagoas',
+        'AP' => 'Amapa',
+        'AM' => 'Amazonas',
+        'BA' => 'Bahia',
+        'CE' => 'Ceara',
+        'DF' => 'Distrito Federal',
+        'ES' => 'Espirito Santo',
+        'GO' => 'Goias',
+        'MA' => 'Maranhao',
+        'MT' => 'Mato Grosso',
+        'MS' => 'Mato Grosso do Sul',
+        'MG' => 'Minas Gerais',
+        'PA' => 'Para',
+        'PB' => 'Paraiba',
+        'PR' => 'Parana',
+        'PE' => 'Pernambuco',
+        'PI' => 'Piaui',
+        'RJ' => 'Rio de Janeiro',
+        'RN' => 'Rio Grande do Norte',
+        'RS' => 'Rio Grande do Sul',
+        'RO' => 'Rondonia',
+        'RR' => 'Roraima',
+        'SC' => 'Santa Catarina',
+        'SP' => 'Sao Paulo',
+        'SE' => 'Sergipe',
+        'TO' => 'Tocantins',
+    ];
+
+    public function __construct(
+        private readonly AliExpressApiClientInterface $apiClient,
+        private readonly DropshipOrderRepositoryInterface $orderRepo
+    ) {
+    }
+
+    /**
+     * Despacha um pedido local pago para o AliExpress com Auto Pay opcional.
+     *
+     * @return array{
+     *   success: bool,
+     *   message: string,
+     *   aliexpress_order_id?: string,
+     *   order_list?: array<int, string>,
+     *   error_code?: string
+     * }
+     */
+    public function dispatchOrder(string $orderRef, bool $tryToPay = true, string $payCurrency = 'BRL'): array
+    {
+        $orderRef = trim($orderRef);
+        if ($orderRef === '') {
+            return ['success' => false, 'message' => 'Referência do pedido não informada.'];
+        }
+
+        $order = $this->orderRepo->findByOrderRef($orderRef);
+        if (!is_array($order)) {
+            return ['success' => false, 'message' => "Pedido {$orderRef} não encontrado no DomainDrop."];
+        }
+
+        $existingAeId = trim((string)($order['aliexpress_order_id'] ?? ''));
+        if ($existingAeId !== '') {
+            return [
+                'success'             => false,
+                'message'             => "Este pedido já foi enviado ao AliExpress anteriormente (ID: {$existingAeId}). Envio duplicado bloqueado.",
+                'aliexpress_order_id' => $existingAeId,
+            ];
+        }
+
+        $status = strtolower(trim((string)($order['status'] ?? '')));
+        if ($status !== 'paid') {
+            return [
+                'success' => false,
+                'message' => "Apenas pedidos com status 'paid' podem ser despachados via API (status atual: {$status}).",
+            ];
+        }
+
+        $aeProductId = preg_replace('/\D/', '', (string)($order['aliexpress_product_id'] ?? '')) ?: '';
+        if ($aeProductId === '') {
+            return [
+                'success' => false,
+                'message' => 'ID numérico do produto no AliExpress ausente neste pedido.',
+            ];
+        }
+
+        $shipAddr = $this->normalizeShippingAddress($order['shipping_address'] ?? []);
+        $validationError = $this->validateBrazilianAddress($order, $shipAddr);
+        if ($validationError !== null) {
+            return ['success' => false, 'message' => $validationError];
+        }
+
+        $logisticsAddress = $this->buildLogisticsAddress($order, $shipAddr);
+        $productItems = $this->buildProductItems($order, $aeProductId);
+
+        try {
+            if (method_exists($this->apiClient, 'createDropshipOrder')) {
+                $response = $this->apiClient->createDropshipOrder($logisticsAddress, $productItems, $tryToPay, $payCurrency);
+            } else {
+                $raw = $this->apiClient->execute('aliexpress.ds.order.create', [
+                    'param_place_order_request4_open_api_d_t_o' => json_encode([
+                        'logistics_address' => $logisticsAddress,
+                        'product_items'     => $productItems,
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'ds_extend_request' => json_encode([
+                        'payment' => [
+                            'pay_currency' => strtoupper(trim($payCurrency)) ?: 'BRL',
+                            'try_to_pay'   => $tryToPay ? 'true' : 'false',
+                        ],
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ]);
+                $response = $raw['aliexpress_ds_order_create_response'] ?? $raw;
+            }
+        } catch (Throwable $e) {
+            return [
+                'success' => false,
+                'message' => 'Falha de comunicação com a API AliExpress: ' . $e->getMessage(),
+            ];
+        }
+
+        $result = is_array($response['result'] ?? null) ? $response['result'] : $response;
+        $isSuccess = (bool)($result['is_success'] ?? false);
+        $orderList = $this->extractOrderList($result);
+
+        if (!$isSuccess || empty($orderList)) {
+            $errCode = (string)($result['error_code'] ?? ($response['error_response']['code'] ?? 'UNKNOWN'));
+            $errMsg = (string)($result['error_msg'] ?? ($response['error_response']['msg'] ?? ($this->apiClient->getLastError() ?: 'Erro desconhecido ao criar pedido no AliExpress.')));
+            return [
+                'success'    => false,
+                'message'    => "AliExpress recusou o pedido ({$errCode}): {$errMsg}",
+                'error_code' => $errCode,
+            ];
+        }
+
+        $primaryAeOrderId = $orderList[0];
+        $this->orderRepo->updateFulfillment(
+            $orderRef,
+            'paid',
+            $primaryAeOrderId,
+            !empty($order['tracking_code']) ? (string)$order['tracking_code'] : null
+        );
+
+        return [
+            'success'             => true,
+            'message'             => $tryToPay
+                ? "Pedido criado e enviado ao Auto Pay no AliExpress com sucesso! ID AliExpress: {$primaryAeOrderId}"
+                : "Pedido criado no AliExpress (aguardando pagamento). ID AliExpress: {$primaryAeOrderId}",
+            'aliexpress_order_id' => $primaryAeOrderId,
+            'order_list'          => $orderList,
+        ];
+    }
+
+    /**
+     * @param mixed $raw
+     * @return array<string, mixed>
+     */
+    private function normalizeShippingAddress(mixed $raw): array
+    {
+        if (is_array($raw)) {
+            return $raw;
+        }
+        if (is_string($raw) && trim($raw) !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return [];
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $shipAddr
+     */
+    private function validateBrazilianAddress(array $order, array $shipAddr): ?string
+    {
+        $street = trim((string)($shipAddr['street'] ?? ''));
+        $city = trim((string)($shipAddr['city'] ?? ''));
+        $state = trim((string)($shipAddr['state'] ?? ''));
+        $zip = preg_replace('/\D/', '', (string)($shipAddr['zip'] ?? '')) ?: '';
+        $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
+
+        if ($street === '' || $city === '' || $state === '' || strlen($zip) < 8) {
+            return 'Endereço de entrega incompleto (rua, cidade, estado e CEP de 8 dígitos são obrigatórios para enviar ao AliExpress).';
+        }
+
+        if (strlen($cpf) !== 11 && strlen($cpf) !== 14) {
+            return 'CPF (11 dígitos) ou CNPJ (14 dígitos) do comprador é obrigatório pela Receita Federal para pedidos AliExpress no Brasil.';
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $shipAddr
+     * @return array<string, mixed>
+     */
+    public function buildLogisticsAddress(array $order, array $shipAddr): array
+    {
+        $name = trim((string)($order['customer_name'] ?? 'Cliente'));
+        $street = trim((string)($shipAddr['street'] ?? ''));
+        $number = trim((string)($shipAddr['number'] ?? ''));
+        $complement = trim((string)($shipAddr['complement'] ?? ''));
+        $neighborhood = trim((string)($shipAddr['neighborhood'] ?? ''));
+        $city = trim((string)($shipAddr['city'] ?? ''));
+        $rawState = strtoupper(trim((string)($shipAddr['state'] ?? '')));
+        $province = self::BR_STATES[$rawState] ?? ($rawState !== '' ? $rawState : 'Sao Paulo');
+        $zip = preg_replace('/\D/', '', (string)($shipAddr['zip'] ?? '')) ?: '';
+        $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
+        $phone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '11999999999';
+
+        $addressLine1 = $number !== '' ? "{$street}, {$number}" : $street;
+        $addressLine2Parts = array_values(array_filter([$neighborhood, $complement]));
+        $addressLine2 = implode(' - ', $addressLine2Parts);
+
+        return [
+            'address'        => $addressLine1,
+            'address2'       => $addressLine2,
+            'city'           => $city,
+            'contact_person' => $name,
+            'country'        => 'BR',
+            'cpf'            => $cpf,
+            'full_name'      => $name,
+            'mobile_no'      => $phone,
+            'phone_country'  => '+55',
+            'province'       => $province,
+            'zip'            => $zip,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildProductItems(array $order, string $aeProductId): array
+    {
+        $qty = max(1, (int)($order['quantity'] ?? 1));
+        $sku = trim((string)($order['selected_sku'] ?? ''));
+
+        $item = [
+            'product_count' => $qty,
+            'product_id'    => (int)$aeProductId,
+            'order_memo'    => 'Dropshipping order: please do not include invoice, price tag or promotional flyers.',
+        ];
+
+        if ($sku !== '') {
+            $item['sku_attr'] = $sku;
+        }
+
+        return [$item];
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     * @return array<int, string>
+     */
+    private function extractOrderList(array $result): array
+    {
+        $rawList = $result['order_list'] ?? [];
+        if (isset($rawList['number']) && is_array($rawList['number'])) {
+            $rawList = $rawList['number'];
+        }
+        if (!is_array($rawList)) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($rawList as $id) {
+            $clean = preg_replace('/\D/', '', (string)$id) ?: '';
+            if ($clean !== '') {
+                $ids[] = $clean;
+            }
+        }
+        return $ids;
+    }
+}
