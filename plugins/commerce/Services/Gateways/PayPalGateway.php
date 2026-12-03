@@ -226,7 +226,7 @@ class PayPalGateway implements PaymentGatewayInterface
     /**
      * Obtém o Access Token de autorização OAuth2 da API v1 do PayPal.
      */
-    public function getAccessToken(?string $clientId = null, ?string $clientSecret = null): ?string
+    public function getAccessToken(?string $clientId = null, ?string $clientSecret = null, ?bool $sandboxOverride = null): ?string
     {
         $id = trim((string)($clientId ?: $this->clientId));
         $sec = trim((string)($clientSecret ?: $this->clientSecret));
@@ -235,8 +235,12 @@ class PayPalGateway implements PaymentGatewayInterface
             return null;
         }
 
+        $baseUrl = $sandboxOverride !== null
+            ? ($sandboxOverride ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com')
+            : $this->getApiBaseUrl();
+
         try {
-            $ch = curl_init($this->getApiBaseUrl() . '/v1/oauth2/token');
+            $ch = curl_init($baseUrl . '/v1/oauth2/token');
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST           => true,
@@ -270,7 +274,7 @@ class PayPalGateway implements PaymentGatewayInterface
      *
      * @return array{ok: bool, message: string}
      */
-    public function testCredentials(?string $clientId = null, ?string $clientSecret = null): array
+    public function testCredentials(?string $clientId = null, ?string $clientSecret = null, ?bool $sandboxOverride = null): array
     {
         $id = trim((string)($clientId ?: $this->clientId));
         $sec = trim((string)($clientSecret ?: $this->clientSecret));
@@ -279,9 +283,11 @@ class PayPalGateway implements PaymentGatewayInterface
             return ['ok' => false, 'message' => 'Client ID e Client Secret do PayPal são obrigatórios para teste.'];
         }
 
-        $token = $this->getAccessToken($id, $sec);
+        $isSandbox = $sandboxOverride !== null ? $sandboxOverride : $this->isSandbox();
+        $env = $isSandbox ? 'Sandbox (Testes)' : 'Produção (Live)';
+
+        $token = $this->getAccessToken($id, $sec, $isSandbox);
         if ($token !== null) {
-            $env = $this->isSandbox() ? 'Sandbox (Testes)' : 'Produção (Live)';
             return [
                 'ok'      => true,
                 'message' => "PayPal Conectado com Sucesso! Autenticação OAuth2 aprovada em {$env}.",
@@ -290,7 +296,7 @@ class PayPalGateway implements PaymentGatewayInterface
 
         return [
             'ok'      => false,
-            'message' => 'Falha de autenticação no PayPal: Client ID ou Client Secret inválidos.',
+            'message' => "Falha de autenticação no PayPal em {$env}: Client ID ou Client Secret inválidos para este ambiente.",
         ];
     }
 

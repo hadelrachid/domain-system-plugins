@@ -240,6 +240,10 @@ class OrdersAdminController
 
         $clientId = trim((string)$request->input('client_id', ''));
         $clientSecret = trim((string)$request->input('client_secret', ''));
+        $rawSandbox = $request->input('sandbox');
+        $sandboxOverride = $rawSandbox !== null
+            ? ($rawSandbox === true || $rawSandbox === 1 || $rawSandbox === '1' || $rawSandbox === 'true')
+            : null;
 
         /** @var \DomainSystem\Plugins\commerce\Services\Gateways\PayPalGateway|null $ppGateway */
         $ppGateway = $this->gatewayRegistry->get('paypal');
@@ -247,7 +251,7 @@ class OrdersAdminController
             $ppGateway = new \DomainSystem\Plugins\commerce\Services\Gateways\PayPalGateway($clientId, $clientSecret, $this->settings);
         }
 
-        $result = $ppGateway->testCredentials($clientId, $clientSecret);
+        $result = $ppGateway->testCredentials($clientId, $clientSecret, $sandboxOverride);
 
         return new JsonResponse([
             'success' => true,

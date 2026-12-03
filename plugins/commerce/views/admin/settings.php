@@ -446,6 +446,8 @@
         function testPayPalCredentials() {
             var clientId = (document.getElementById('pp_client_id_input') || {}).value || '';
             var clientSecret = (document.getElementById('pp_client_secret_input') || {}).value || '';
+            var sandboxEl = document.querySelector('input[name="paypal_sandbox"]');
+            var isSandbox = sandboxEl ? !!sandboxEl.checked : false;
             var box = document.getElementById('pp_status_box');
             var btn = document.getElementById('btn_test_paypal');
 
@@ -464,7 +466,8 @@
                 body: JSON.stringify({
                     csrf_token: <?= json_encode($csrfToken) ?>,
                     client_id: clientId.trim(),
-                    client_secret: clientSecret.trim()
+                    client_secret: clientSecret.trim(),
+                    sandbox: isSandbox
                 })
             })
             .then(function(r) { return r.json(); })
