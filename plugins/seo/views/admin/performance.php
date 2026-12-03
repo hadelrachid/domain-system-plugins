@@ -93,6 +93,25 @@ $renderScoreGauge = function (?int $score, string $color): string {
         </div>
     </div>
 
+    <!-- CONFIGURAÇÃO RÁPIDA: GOOGLE PAGESPEED API KEY -->
+    <div style="background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 10px; padding: 14px 18px; margin-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span style="font-size: 16px;">🔑</span>
+            <strong style="font-size: 13px; color: #e2e8f0;">Google PageSpeed API Key (Gratuita)</strong>
+            <?php if (!empty($hasApiKey)): ?>
+                <span style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px;">✓ Configurada</span>
+            <?php else: ?>
+                <span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px;">Cota anônima (pode cair em HTTP 429)</span>
+            <?php endif; ?>
+        </div>
+        <form action="<?= htmlspecialchars($baseUrl . '/admin/seo/settings', ENT_QUOTES, 'UTF-8') ?>" method="POST" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; max-width: 520px; justify-content: flex-end;">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string)($csrfToken ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+            <input type="password" id="seo_psi_api_key" name="pagespeed_api_key" value="<?= htmlspecialchars((string)($pagespeedApiKey ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="AIzaSy..." autocomplete="off" style="flex: 1; min-width: 220px; background: #1e293b; border: 1px solid rgba(255,255,255,0.15); color: #f8fafc; padding: 7px 12px; border-radius: 6px; font-size: 13px; font-family: monospace;">
+            <button type="button" onclick="var i=document.getElementById('seo_psi_api_key'); i.type=(i.type==='password'?'text':'password');" title="Mostrar/ocultar chave" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;">👁️</button>
+            <button type="submit" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer;">Salvar Chave</button>
+        </form>
+    </div>
+
     <!-- CARDS DE PONTUAÇÃO (MOBILE & DESKTOP) -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 28px;">
 

@@ -19,8 +19,32 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
 
     public function __construct(?string $apiKey = null, int $timeoutSeconds = 30)
     {
-        $this->apiKey = $apiKey ?: (getenv('PAGESPEED_API_KEY') ?: null);
+        $this->apiKey = $apiKey ?: self::loadConfiguredApiKey();
         $this->timeoutSeconds = $timeoutSeconds;
+    }
+
+    /**
+     * Carrega a Google PageSpeed API Key salva no painel (`config/plugins/seo_settings.json`)
+     * ou na variável de ambiente `PAGESPEED_API_KEY`.
+     */
+    public static function loadConfiguredApiKey(): ?string
+    {
+        $settingsFile = dirname(__DIR__, 4) . '/config/plugins/seo_settings.json';
+        if (is_file($settingsFile)) {
+            $raw = @file_get_contents($settingsFile);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded) && !empty($decoded['pagespeed_api_key'])) {
+                    $key = trim((string)$decoded['pagespeed_api_key']);
+                    if ($key !== '') {
+                        return $key;
+                    }
+                }
+            }
+        }
+
+        $envKey = getenv('PAGESPEED_API_KEY');
+        return is_string($envKey) && trim($envKey) !== '' ? trim($envKey) : null;
     }
 
     public function getPublicTestUrl(string $url, string $strategy = 'mobile'): string
@@ -40,16 +64,22 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             return $this->runLocalProfiler($targetUrl, $strategy, $now);
         }
 
+        $apiErrorDetail = '';
         try {
             $googleReport = $this->fetchFromGoogleApi($targetUrl, $strategy);
             if (!empty($googleReport) && isset($googleReport['lighthouseResult'])) {
                 return $this->parseGoogleLighthouseReport($targetUrl, $strategy, $googleReport, $now);
             }
         } catch (Throwable $e) {
-            // Em caso de falha de conexão com a API externa (ex: sem internet ou timeout), aciona fallback
+            $apiErrorDetail = $e->getMessage();
+            error_log('[DomainSEO] Google PageSpeed API fallback para Profiler Local: ' . $apiErrorDetail);
         }
 
-        return $this->runLocalProfiler($targetUrl, $strategy, $now, 'API Google indisponível no momento; executada auditoria com o Profiler Nativo de contingência.');
+        $notice = $apiErrorDetail !== ''
+            ? "API Google indisponível ({$apiErrorDetail}); executada auditoria com o Profiler Nativo de contingência."
+            : 'API Google indisponível no momento; executada auditoria com o Profiler Nativo de contingência.';
+
+        return $this->runLocalProfiler($targetUrl, $strategy, $now, $notice);
     }
 
     /**

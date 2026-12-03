@@ -234,6 +234,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/feed/google-shopping.xml', [SeoPublicFeedController::class, 'googleShoppingFeed'], 'seo');
 
             $router->addRoute('GET', '/admin/seo', [SeoAdminController::class, 'index'], 'seo', ['admin']);
+            $router->addRoute('POST', '/admin/seo/settings', [SeoAdminController::class, 'saveSettings'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/audit', [SeoAdminController::class, 'runAudit'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/clear-cache', [SeoAdminController::class, 'clearCache'], 'seo', ['admin']);
             $router->addRoute('GET', '/admin/seo/ai-feed', [SeoAdminController::class, 'getAiFeed'], 'seo', ['admin']);

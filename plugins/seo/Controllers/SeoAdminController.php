@@ -47,6 +47,7 @@ class SeoAdminController
         $flashMsg = $flash['msg'] ?? null;
         $flashType = $flash['type'] ?? null;
 
+        $configuredApiKey = \DomainSystem\Plugins\seo\Services\PageSpeedAuditService::loadConfiguredApiKey();
         $content = $this->renderView('admin/performance', [
             'baseUrl'           => $baseUrl,
             'latestMobile'      => $latestPair['mobile'],
@@ -59,6 +60,8 @@ class SeoAdminController
             'flashMsg'          => $flashMsg,
             'flashType'         => $flashType,
             'csrfToken'         => $this->session ? (string)$this->session->getCsrfToken() : '',
+            'hasApiKey'         => $configuredApiKey !== null && $configuredApiKey !== '',
+            'pagespeedApiKey'   => $configuredApiKey ?? '',
         ]);
 
         return new ViewResponse($content);
@@ -203,6 +206,48 @@ class SeoAdminController
             $this->session->setFlash('success', $message);
         }
 
+        return Response::redirect($baseUrl . '/admin/seo');
+    }
+
+    public function saveSettings(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        if (!$this->validateCsrf($request)) {
+            if ($this->isAjax($request)) {
+                return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido ou expirado.'], 403);
+            }
+            if ($this->session) {
+                $this->session->setFlash('error', 'Token CSRF inválido ou expirado.');
+            }
+            return Response::redirect($baseUrl . '/admin/seo');
+        }
+
+        $apiKey = trim((string)$request->input('pagespeed_api_key', ''));
+        $settingsDir = dirname(__DIR__, 4) . '/config/plugins';
+        if (!is_dir($settingsDir)) {
+            @mkdir($settingsDir, 0755, true);
+        }
+        $settingsFile = $settingsDir . '/seo_settings.json';
+        $payload = json_encode([
+            'pagespeed_api_key' => $apiKey,
+            'updated_at'        => date('Y-m-d H:i:s'),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+        if ($payload !== false) {
+            @file_put_contents($settingsFile, $payload, LOCK_EX);
+        }
+
+        $msg = $apiKey !== ''
+            ? 'Chave da API Google PageSpeed salva com sucesso!'
+            : 'Chave da API Google PageSpeed removida.';
+
+        if ($this->isAjax($request)) {
+            return new JsonResponse(['success' => true, 'message' => $msg]);
+        }
+        if ($this->session) {
+            $this->session->setFlash('success', $msg);
+        }
         return Response::redirect($baseUrl . '/admin/seo');
     }
 
