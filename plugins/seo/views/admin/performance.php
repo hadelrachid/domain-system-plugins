@@ -24,6 +24,28 @@ $formatBadgeClass = function (int $score): array {
     if ($score >= 50) return ['bg' => 'rgba(245, 158, 11, 0.15)', 'text' => '#f59e0b', 'label' => 'Precisa de Melhoria'];
     return ['bg' => 'rgba(239, 68, 68, 0.15)', 'text' => '#ef4444', 'label' => 'Crítico'];
 };
+
+$renderScoreGauge = function (?int $score, string $color): string {
+    $hasScore = $score !== null;
+    $pct = $hasScore ? max(0, min(100, $score)) : 0;
+    $radius = 42;
+    $circumference = 2 * M_PI * $radius; // 263.8938
+    $offset = round($circumference * (1 - ($pct / 100)), 2);
+    $circStr = number_format($circumference, 2, '.', '');
+    $offsetStr = number_format($offset, 2, '.', '');
+    $label = $hasScore ? (string)$pct : '--';
+
+    return '<div class="seo-gauge" style="position: relative; width: 96px; height: 96px; flex-shrink: 0;">'
+        . '<svg viewBox="0 0 100 100" width="96" height="96" style="display: block; transform: rotate(-90deg);" role="img" aria-label="Pontuação ' . $label . ' de 100">'
+        . '<circle cx="50" cy="50" r="' . $radius . '" fill="rgba(0,0,0,0.3)" stroke="rgba(255,255,255,0.10)" stroke-width="7"></circle>'
+        . '<circle class="seo-gauge-arc" cx="50" cy="50" r="' . $radius . '" fill="none" stroke="' . htmlspecialchars($color, ENT_QUOTES, 'UTF-8') . '" stroke-width="7" stroke-linecap="butt" stroke-dasharray="' . $circStr . '" stroke-dashoffset="' . $circStr . '" data-target-offset="' . $offsetStr . '" style="transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);"></circle>'
+        . '</svg>'
+        . '<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;">'
+        . '<span style="font-size: 26px; font-weight: 800; color: ' . htmlspecialchars($color, ENT_QUOTES, 'UTF-8') . '; line-height: 1;">' . $label . '</span>'
+        . '<span style="font-size: 10px; color: #94a3b8; margin-top: 2px;">/ 100</span>'
+        . '</div>'
+        . '</div>';
+};
 ?>
 
 <div style="max-width: 1360px; margin: 0 auto; padding: 24px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #f1f5f9;">
@@ -93,10 +115,7 @@ $formatBadgeClass = function (int $score): array {
             </div>
 
             <div style="display: flex; align-items: center; gap: 20px; margin: 18px 0;">
-                <div style="width: 90px; height: 90px; border-radius: 50%; border: 6px solid <?= $mColor ?>; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.3);">
-                    <span style="font-size: 28px; font-weight: 800; color: <?= $mColor ?>; line-height: 1;"><?= $latestMobile ? $mScore : '--' ?></span>
-                    <span style="font-size: 10px; color: #94a3b8; margin-top: 2px;">/ 100</span>
-                </div>
+                <?= $renderScoreGauge($latestMobile ? $mScore : null, $mColor) ?>
                 <div style="flex: 1; font-size: 13px; color: #94a3b8; line-height: 1.6;">
                     <?php if ($latestMobile): ?>
                         <div><strong>URL:</strong> <?= htmlspecialchars($latestMobile['url'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -163,10 +182,7 @@ $formatBadgeClass = function (int $score): array {
             </div>
 
             <div style="display: flex; align-items: center; gap: 20px; margin: 18px 0;">
-                <div style="width: 90px; height: 90px; border-radius: 50%; border: 6px solid <?= $dColor ?>; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.3);">
-                    <span style="font-size: 28px; font-weight: 800; color: <?= $dColor ?>; line-height: 1;"><?= $latestDesktop ? $dScore : '--' ?></span>
-                    <span style="font-size: 10px; color: #94a3b8; margin-top: 2px;">/ 100</span>
-                </div>
+                <?= $renderScoreGauge($latestDesktop ? $dScore : null, $dColor) ?>
                 <div style="flex: 1; font-size: 13px; color: #94a3b8; line-height: 1.6;">
                     <?php if ($latestDesktop): ?>
                         <div><strong>URL:</strong> <?= htmlspecialchars($latestDesktop['url'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -565,4 +581,19 @@ function clearSeoAssetCache() {
         if (btn) btn.disabled = false;
     });
 }
+
+(function animateSeoGauges() {
+    var apply = function() {
+        requestAnimationFrame(function() {
+            document.querySelectorAll('.seo-gauge-arc[data-target-offset]').forEach(function(arc) {
+                arc.style.strokeDashoffset = arc.getAttribute('data-target-offset');
+            });
+        });
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', apply);
+    } else {
+        apply();
+    }
+})();
 </script>
