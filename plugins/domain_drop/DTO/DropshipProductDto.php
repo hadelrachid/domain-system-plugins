@@ -514,6 +514,42 @@ final class DropshipProductDto
     }
 
     /**
+     * Data/hora (Y-m-d H:i:s) de expiração da Oferta Relâmpago (24h) deste produto, ou null se inativa.
+     */
+    public function getFlashDealExpiresAt(): ?string
+    {
+        $raw = trim((string)($this->attributes['flash_deal_expires_at'] ?? ''));
+        return $raw !== '' ? $raw : null;
+    }
+
+    /**
+     * Segundos restantes da Oferta Relâmpago (24h) deste produto (0 se inativa ou expirada).
+     */
+    public function getFlashDealRemainingSeconds(?int $nowTs = null): int
+    {
+        if (empty($this->attributes['flash_deal_active'])) {
+            return 0;
+        }
+        $expiresAt = $this->getFlashDealExpiresAt();
+        if ($expiresAt === null) {
+            return 0;
+        }
+        $expTs = strtotime($expiresAt);
+        if ($expTs === false) {
+            return 0;
+        }
+        return max(0, $expTs - ($nowTs ?? time()));
+    }
+
+    /**
+     * Indica se o produto está atualmente ativo na seção Ofertas Relâmpago (24h).
+     */
+    public function isFlashDealActive(?int $nowTs = null): bool
+    {
+        return $this->getFlashDealRemainingSeconds($nowTs) > 0;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array

@@ -141,7 +141,7 @@
                     </span>
                 </div>
                 <div style="font-size: 13px; color: #cbd5e1;">
-                    Renova o catálogo automaticamente minerando produtos virais em todas as 9 categorias oficiais a cada 24 horas.
+                    Motor exclusivo de mineração em lote nas 9 categorias oficiais (desacoplado das Ofertas Relâmpago da Home).
                 </div>
                 <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">
                     Último ciclo: <strong style="color: #fff;"><?= htmlspecialchars((string)($cycleInfo['last_cycle_date'] ?? 'Pendente')) ?></strong>
@@ -228,6 +228,65 @@
                     <span id="dailyCycleWarehouseBadge" style="color: #cbd5e1;">Entrepostos 🌐 Global (China + Brasil) & Envio Rastreável</span>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- CONTAINER DEDICADO: ⚡ OFERTAS RELÂMPAGO DO DIA (24H • SELEÇÃO MANUAL PARA A HOME) -->
+    <?php
+    $activeFlashDeals = is_array($flashDeals ?? null) ? $flashDeals : [];
+    $flashCount = count($activeFlashDeals);
+    ?>
+    <div id="flashDealsContainer" style="background: linear-gradient(135deg, rgba(245,158,11,0.10) 0%, rgba(15,23,42,0.96) 100%); border: 1px solid rgba(240,208,96,0.45); border-radius: 10px; padding: 18px 22px; margin-bottom: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.22);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; flex-shrink: 0;">⚡</div>
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #FFE082; text-transform: uppercase; letter-spacing: 0.4px;">
+                            Ofertas Relâmpago do Dia (24 Horas)
+                        </h3>
+                        <span id="flashDealsCountBadge" style="background: rgba(240,208,96,0.18); color: #F0D060; border: 1px solid rgba(240,208,96,0.4); padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 700;">
+                            <?= $flashCount ?> <?= $flashCount === 1 ? 'ativo' : 'ativos' ?> na Home
+                        </span>
+                    </div>
+                    <p style="margin: 3px 0 0 0; font-size: 12px; color: #94a3b8;">
+                        Itens selecionados manualmente por você nos cards abaixo. Cada oferta dura <strong>24 horas</strong> com cronômetro decaindo na Home do site e sai automaticamente do destaque ao encerrar (continuando na loja).
+                    </p>
+                </div>
+            </div>
+            <a href="<?= $baseUrl ?>/#desejos" target="_blank" style="background: rgba(240,208,96,0.12); border: 1px solid rgba(240,208,96,0.35); color: #F0D060; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap;">
+                👁️ Ver na Home
+            </a>
+        </div>
+
+        <div id="flashDealsEmptyState" style="display: <?= $flashCount === 0 ? 'block' : 'none' ?>; background: rgba(0,0,0,0.28); border: 1px dashed rgba(240,208,96,0.3); border-radius: 8px; padding: 14px 16px; font-size: 12.5px; color: #94a3b8; text-align: center;">
+            Nenhum produto selecionado em Oferta Relâmpago no momento. Clique em <strong style="color: #F0D060;">⚡ Oferta Relâmpago (24h)</strong> em qualquer card do catálogo abaixo para destacá-lo na Home por 24 horas.
+        </div>
+
+        <div id="flashDealsGrid" style="display: <?= $flashCount > 0 ? 'grid' : 'none' ?>; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;">
+            <?php foreach ($activeFlashDeals as $fdProd): ?>
+                <?php
+                $fdId = (int)$fdProd->id;
+                $fdRemSec = $fdProd->getFlashDealRemainingSeconds();
+                $fdFormatted = \DomainSystem\Plugins\domain_drop\Services\FlashDealService::formatSeconds($fdRemSec);
+                ?>
+                <div id="flash-deal-item-<?= $fdId ?>" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(240,208,96,0.3); border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 10px;">
+                    <img src="<?= htmlspecialchars((string)$fdProd->mainImageUrl, ENT_QUOTES, 'UTF-8') ?>" alt="" width="48" height="48" style="width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: #0b0f17;">
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-size: 12px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars((string)$fdProd->title, ENT_QUOTES, 'UTF-8') ?>">
+                            <?= htmlspecialchars((string)$fdProd->title, ENT_QUOTES, 'UTF-8') ?>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 11.5px;">
+                            <span style="color: #5cd67d; font-weight: 800; font-family: monospace;">R$ <?= number_format((float)$fdProd->salePriceBrl, 2, ',', '.') ?></span>
+                            <span style="color: #F0D060; font-weight: 700; font-family: monospace;">⏳ <?= $fdFormatted ?></span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; margin-top: 6px;">
+                            <button type="button" onclick="toggleProductFlashDeal(<?= $fdId ?>, 1)" style="height: 22px; padding: 0 7px; font-size: 10.5px; font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); border-radius: 4px; cursor: pointer;" title="Renovar por mais 24 horas">🔄 +24h</button>
+                            <button type="button" onclick="toggleProductFlashDeal(<?= $fdId ?>, 0)" style="height: 22px; padding: 0 7px; font-size: 10.5px; font-weight: 700; color: #f87171; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35); border-radius: 4px; cursor: pointer;" title="Remover da Oferta Relâmpago">✕ Remover</button>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
         </div>
     </div>
 
@@ -3050,6 +3109,87 @@
             })
             .finally(function() {
                 if (daysEl) daysEl.disabled = false;
+            });
+        }
+
+        function toggleProductFlashDeal(productId, activeFlag) {
+            var btn = document.getElementById('prod-flash-btn-' + productId);
+            if (btn) btn.disabled = true;
+
+            var fd = new FormData();
+            fd.append('csrf_token', dropshipCsrfToken);
+            fd.append('active', activeFlag ? '1' : '0');
+            fd.append('hours', '24');
+
+            fetch(baseAdminUrl + '/product/' + productId + '/flash-deal', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.success) {
+                    var isNowActive = !!data.flash_deal_active;
+                    if (btn) {
+                        btn.setAttribute('data-flash-active', isNowActive ? '1' : '0');
+                        btn.onclick = function() { toggleProductFlashDeal(productId, isNowActive ? 0 : 1); };
+                        btn.style.background = isNowActive
+                            ? 'linear-gradient(135deg, rgba(240,208,96,0.28) 0%, rgba(212,175,55,0.22) 100%)'
+                            : 'rgba(212,175,55,0.08)';
+                        btn.style.borderColor = isNowActive ? 'rgba(240,208,96,0.7)' : 'rgba(212,175,55,0.3)';
+                        btn.style.color = isNowActive ? '#FFE082' : '#F0D060';
+                        btn.textContent = isNowActive ? '⚡ Em Oferta Relâmpago (24h) — Remover' : '⚡ Oferta Relâmpago (24h)';
+                    }
+
+                    var grid = document.getElementById('flashDealsGrid');
+                    var emptyEl = document.getElementById('flashDealsEmptyState');
+                    var existing = document.getElementById('flash-deal-item-' + productId);
+
+                    if (isNowActive && data.product && grid) {
+                        var p = data.product;
+                        var priceText = 'R$ ' + Number(p.price_brl || 0).toFixed(2).replace('.', ',');
+                        var itemHtml = '<img src="' + String(p.image || '').replace(/"/g, '&quot;') + '" alt="" width="48" height="48" style="width:48px;height:48px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#0b0f17;">'
+                            + '<div style="flex:1;min-width:0;">'
+                            + '<div style="font-size:12px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>'
+                            + '<div style="display:flex;align-items:center;gap:8px;margin-top:3px;font-size:11.5px;">'
+                            + '<span style="color:#5cd67d;font-weight:800;font-family:monospace;">' + priceText + '</span>'
+                            + '<span style="color:#F0D060;font-weight:700;font-family:monospace;">⏳ ' + String(data.formatted_remaining || '24:00:00') + '</span>'
+                            + '</div>'
+                            + '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">'
+                            + '<button type="button" onclick="toggleProductFlashDeal(' + productId + ', 1)" style="height:22px;padding:0 7px;font-size:10.5px;font-weight:700;color:#38bdf8;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);border-radius:4px;cursor:pointer;">🔄 +24h</button>'
+                            + '<button type="button" onclick="toggleProductFlashDeal(' + productId + ', 0)" style="height:22px;padding:0 7px;font-size:10.5px;font-weight:700;color:#f87171;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);border-radius:4px;cursor:pointer;">✕ Remover</button>'
+                            + '</div></div>';
+                        if (!existing) {
+                            existing = document.createElement('div');
+                            existing.id = 'flash-deal-item-' + productId;
+                            existing.style.cssText = 'background:rgba(0,0,0,0.35);border:1px solid rgba(240,208,96,0.3);border-radius:8px;padding:10px;display:flex;align-items:center;gap:10px;';
+                            grid.prepend(existing);
+                        }
+                        existing.innerHTML = itemHtml;
+                        var titleNode = existing.querySelector('div > div');
+                        if (titleNode) titleNode.textContent = String(p.title || '');
+                    } else if (!isNowActive && existing) {
+                        existing.remove();
+                    }
+
+                    if (grid && emptyEl) {
+                        var countNow = grid.children.length;
+                        grid.style.display = countNow > 0 ? 'grid' : 'none';
+                        emptyEl.style.display = countNow === 0 ? 'block' : 'none';
+                        var badge = document.getElementById('flashDealsCountBadge');
+                        if (badge) badge.textContent = countNow + (countNow === 1 ? ' ativo na Home' : ' ativos na Home');
+                    }
+
+                    showToastFeedback(data.message || 'Oferta Relâmpago atualizada!', 'success');
+                } else {
+                    showToastFeedback((data && data.message) || 'Erro ao atualizar Oferta Relâmpago.', 'error');
+                }
+            })
+            .catch(function() {
+                showToastFeedback('Erro de conexão ao atualizar Oferta Relâmpago.', 'error');
+            })
+            .finally(function() {
+                if (btn) btn.disabled = false;
             });
         }
 

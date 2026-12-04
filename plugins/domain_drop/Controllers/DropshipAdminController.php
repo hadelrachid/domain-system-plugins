@@ -142,6 +142,8 @@ class DropshipAdminController
         $rate = $this->currencyConverter->getExchangeRate('USD', 'BRL');
         $config = $this->loadConfig();
         $cycleInfo = $this->miningService->getDailyCycleInfo();
+        $flashDeals = (new \DomainSystem\Plugins\domain_drop\Services\FlashDealService($this->catalogRepo))
+            ->listActiveFlashDeals(24, false);
 
         $flash = $this->session->getFlash();
         $flashMsg = $flash['msg'] ?? null;
@@ -1119,6 +1121,23 @@ class DropshipAdminController
         $res = $svc->revalidateAndRepublish($productId);
 
         return new JsonResponse($res, $res['success'] ? 200 : 422);
+    }
+
+    public function toggleFlashDeal(Request $request, string $id): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $productId = (int)$id;
+        $activeRaw = strtolower(trim((string)$request->input('active', '1')));
+        $active = !in_array($activeRaw, ['0', 'false', 'off', 'no'], true);
+        $durationHours = max(1, min(168, (int)$request->input('hours', 24)));
+
+        $svc = new \DomainSystem\Plugins\domain_drop\Services\FlashDealService($this->catalogRepo);
+        $res = $svc->setFlashDeal($productId, $active, $durationHours);
+
+        return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
     }
 
     public function updateStatus(Request $request, string $id): ResponseInterface

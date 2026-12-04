@@ -327,6 +327,21 @@ abstract class AbstractProductCard implements ProductCardInterface
         $html .= '<span id="prod-ttl-badge-' . $id . '" style="font-size: 10.5px; font-weight: 700; color: ' . ($isExpired ? '#fbbf24' : '#38bdf8') . '; white-space: nowrap;">' . htmlspecialchars($ttlBadgeText) . '</span>';
         $html .= '</div>';
 
+        // Linha 0.5: Botão Oferta Relâmpago (24h) — envia o produto para o container Ofertas Relâmpago e para a Home
+        $isFlashActive = $this->product->isFlashDealActive();
+        $flashRemSec = $this->product->getFlashDealRemainingSeconds();
+        $flashRemHours = $flashRemSec > 0 ? max(1, (int)ceil($flashRemSec / 3600)) : 0;
+        $flashBtnBg = $isFlashActive
+            ? 'linear-gradient(135deg, rgba(240,208,96,0.28) 0%, rgba(212,175,55,0.22) 100%)'
+            : 'rgba(212,175,55,0.08)';
+        $flashBtnBorder = $isFlashActive ? 'rgba(240,208,96,0.7)' : 'rgba(212,175,55,0.3)';
+        $flashBtnColor = $isFlashActive ? '#FFE082' : '#F0D060';
+        $flashBtnText = $isFlashActive
+            ? "⚡ Em Oferta Relâmpago ({$flashRemHours}h) — Remover"
+            : '⚡ Oferta Relâmpago (24h)';
+        $flashNextState = $isFlashActive ? '0' : '1';
+        $html .= '<button type="button" id="prod-flash-btn-' . $id . '" data-flash-active="' . ($isFlashActive ? '1' : '0') . '" onclick="toggleProductFlashDeal(' . $id . ', ' . $flashNextState . ')" style="width: 100%; height: 27px; padding: 0 10px; font-size: 11px; font-weight: 700; color: ' . $flashBtnColor . '; background: ' . $flashBtnBg . '; border: 1px solid ' . $flashBtnBorder . '; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; box-sizing: border-box; line-height: 1; transition: all 0.2s ease;" title="Destacar este produto por 24 horas na seção Ofertas Relâmpago (refletida na Home do site)">' . $flashBtnText . '</button>';
+
         if (!$isLive && $isExpired) {
             $html .= '<button type="button" id="prod-revalidate-btn-' . $id . '" onclick="revalidateAndRepublishProduct(' . $id . ')" style="width: 100%; height: 27px; font-size: 11px; font-weight: 700; color: #05131a; background: linear-gradient(135deg, #38bdf8, #0ea5e9); border: none; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;" title="Verifica disponibilidade na API oficial do AliExpress, renova a validade e republica na loja">🔄 Revalidar na API &amp; Republicar</button>';
         }

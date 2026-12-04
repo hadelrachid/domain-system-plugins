@@ -523,6 +523,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/product/{id}/config', [DropshipAdminController::class, 'updateProductConfig'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/product/{id}/status', [DropshipAdminController::class, 'updateStatus'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/product/{id}/visibility-ttl', [DropshipAdminController::class, 'updateVisibilityTtl'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/product/{id}/flash-deal', [DropshipAdminController::class, 'toggleFlashDeal'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/product/{id}/revalidate', [DropshipAdminController::class, 'revalidateProduct'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/batch-status', [DropshipAdminController::class, 'batchStatus'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/batch-delete', [DropshipAdminController::class, 'batchDelete'], 'domain_drop', ['admin']);

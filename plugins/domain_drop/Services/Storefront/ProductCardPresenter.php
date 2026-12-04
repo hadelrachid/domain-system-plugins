@@ -85,6 +85,13 @@ final class ProductCardPresenter
             $card['delivery_estimate'] = $deliveryEstimate;
         }
 
+        // 7. Oferta Relâmpago (24h) selecionada manualmente no painel DomainDrop.
+        if (method_exists($product, 'isFlashDealActive') && $product->isFlashDealActive()) {
+            $card['flash_deal_active'] = true;
+            $card['flash_deal_remaining_seconds'] = $product->getFlashDealRemainingSeconds();
+            $card['flash_deal_expires_at'] = $product->getFlashDealExpiresAt();
+        }
+
         return $card;
     }
 }
