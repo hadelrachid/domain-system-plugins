@@ -46,11 +46,17 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
             ];
         }
 
-        if ($product->status !== 'published') {
+        if ($product->status !== 'published' || $product->isVisibilityExpired()) {
+            if ($product->status === 'published' && $product->isVisibilityExpired()) {
+                try {
+                    (new ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))->sweepExpiredProducts();
+                } catch (Throwable $e) {
+                }
+            }
             return [
                 'available'        => false,
                 'available_stock'  => 0,
-                'message'          => 'Este produto não está disponível no momento. Gostaria de ver outro produto semelhante?',
+                'message'          => 'Este produto não está disponível no momento (em revalidação de preço/estoque). Gostaria de ver outro produto semelhante?',
                 'similar_products' => $this->findSimilarProducts($product, 4),
             ];
         }

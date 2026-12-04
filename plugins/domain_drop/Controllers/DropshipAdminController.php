@@ -52,7 +52,8 @@ class DropshipAdminController
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressAuthorizationUrlBuilderInterface $authUrlBuilder = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TokenExchangeServiceInterface $tokenExchangeService = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater $pricingUpdater = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService $expiryService = null
     ) {
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
         $this->basePathRoot = $root;
@@ -115,6 +116,14 @@ class DropshipAdminController
         }
         if ($status !== '' && in_array($status, ['published', 'draft', 'quarantine', 'review'], true)) {
             $criteria['status'] = ($status === 'quarantine' || $status === 'review') ? 'draft' : $status;
+        }
+
+        // Auto-oculta produtos cuja validade de vitrine venceu (move para Quarentena / Revisão)
+        try {
+            ($this->expiryService ?? new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))
+                ->sweepExpiredProducts();
+        } catch (Throwable $e) {
+            // Isolamento gracioso
         }
 
         $totalCount = $this->catalogRepo->count($criteria);
@@ -1055,6 +1064,41 @@ class DropshipAdminController
 
         $this->session->setFlash('success', $msg);
         return Response::redirect($baseUrl . '/admin/dropship');
+    }
+
+    public function updateVisibilityTtl(Request $request, string $id): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $productId = (int)$id;
+        $ttlValue = (int)$request->input('ttl_value', 0);
+        $ttlUnit = (string)$request->input('ttl_unit', 'none');
+
+        $svc = $this->expiryService ?? new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService(
+            $this->catalogRepo,
+            $this->apiClient
+        );
+        $res = $svc->setProductTtl($productId, $ttlValue, $ttlUnit);
+
+        return new JsonResponse($res, $res['success'] ? 200 : 404);
+    }
+
+    public function revalidateProduct(Request $request, string $id): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $productId = (int)$id;
+        $svc = $this->expiryService ?? new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService(
+            $this->catalogRepo,
+            $this->apiClient
+        );
+        $res = $svc->revalidateAndRepublish($productId);
+
+        return new JsonResponse($res, $res['success'] ? 200 : 422);
     }
 
     public function updateStatus(Request $request, string $id): ResponseInterface

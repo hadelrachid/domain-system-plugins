@@ -463,6 +463,57 @@ final class DropshipProductDto
     }
 
     /**
+     * Valor numérico do tempo de validade na vitrine (0 = sem limite).
+     */
+    public function getVisibilityTtlValue(): int
+    {
+        return max(0, (int)($this->attributes['visibility_ttl_value'] ?? 0));
+    }
+
+    /**
+     * Unidade de validade na vitrine: 'none' | 'hours' | 'days'.
+     */
+    public function getVisibilityTtlUnit(): string
+    {
+        $unit = strtolower(trim((string)($this->attributes['visibility_ttl_unit'] ?? 'none')));
+        return in_array($unit, ['hours', 'days', 'none'], true) ? $unit : 'none';
+    }
+
+    /**
+     * Data/hora (Y-m-d H:i:s) em que o produto expira na vitrine para revalidação, ou null se sem limite.
+     */
+    public function getVisibilityExpiresAt(): ?string
+    {
+        $raw = trim((string)($this->attributes['visibility_expires_at'] ?? ''));
+        return $raw !== '' ? $raw : null;
+    }
+
+    /**
+     * Motivo de expiração registrado quando o produto foi movido automaticamente para revisão.
+     */
+    public function getVisibilityExpiredReason(): ?string
+    {
+        $raw = trim((string)($this->attributes['visibility_expired_reason'] ?? ''));
+        return $raw !== '' ? $raw : null;
+    }
+
+    /**
+     * Indica se a validade de vitrine deste produto já venceu no instante informado.
+     */
+    public function isVisibilityExpired(?int $nowTs = null): bool
+    {
+        $expiresAt = $this->getVisibilityExpiresAt();
+        if ($expiresAt === null) {
+            return false;
+        }
+        $expTs = strtotime($expiresAt);
+        if ($expTs === false) {
+            return false;
+        }
+        return $expTs <= ($nowTs ?? time());
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array

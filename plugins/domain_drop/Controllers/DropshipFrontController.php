@@ -351,6 +351,13 @@ class DropshipFrontController
         }
         $offset = ($page - 1) * $perPage;
 
+        // Auto-oculta produtos cuja validade de vitrine expirou (sem precisar de Cron externo)
+        try {
+            (new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))
+                ->sweepExpiredProducts();
+        } catch (\Throwable $e) {
+        }
+
         $products = $this->catalogRepo->list($criteria, $perPage, $offset);
         $categories = $this->catalogRepo->getCategories();
 

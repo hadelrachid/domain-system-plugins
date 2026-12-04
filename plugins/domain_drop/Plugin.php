@@ -382,6 +382,13 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater();
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class, function () use ($runtime) {
+            return new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService(
+                catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
+                apiClient: $runtime->make(AliExpressApiClientInterface::class)
+            );
+        });
+
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class, function () use ($runtime) {
             return new \DomainSystem\Plugins\domain_drop\Services\AliExpressOrderDispatchService(
                 apiClient: $runtime->make(AliExpressApiClientInterface::class),
@@ -410,7 +417,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 authUrlBuilder: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressAuthorizationUrlBuilderInterface::class),
                 tokenExchangeService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TokenExchangeServiceInterface::class),
                 pricingUpdater: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater::class),
-                orderDispatcher: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
+                orderDispatcher: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class),
+                expiryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class)
             );
         });
 
@@ -509,6 +517,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/product/{id}/origin', [DropshipAdminController::class, 'updateOrigin'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/product/{id}/config', [DropshipAdminController::class, 'updateProductConfig'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/product/{id}/status', [DropshipAdminController::class, 'updateStatus'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/product/{id}/visibility-ttl', [DropshipAdminController::class, 'updateVisibilityTtl'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/product/{id}/revalidate', [DropshipAdminController::class, 'revalidateProduct'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/batch-status', [DropshipAdminController::class, 'batchStatus'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/batch-delete', [DropshipAdminController::class, 'batchDelete'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/toggle-daily-cycle', [DropshipAdminController::class, 'toggleDailyCycle'], 'domain_drop', ['admin']);

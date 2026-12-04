@@ -284,6 +284,43 @@ abstract class AbstractProductCard implements ProductCardInterface
 
         $html = '<div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; display: flex; flex-direction: column; gap: 8px;">';
 
+        // Linha 0: Controle de Validade na Vitrine (Horas ou Dias) + Botão Revalidar em 1 clique
+        $ttlVal = $this->product->getVisibilityTtlValue();
+        $ttlUnit = $this->product->getVisibilityTtlUnit();
+        $expiresAt = $this->product->getVisibilityExpiresAt();
+        $expiredReason = $this->product->getVisibilityExpiredReason();
+        $isExpired = $this->product->isVisibilityExpired() || $expiredReason !== null;
+
+        $ttlBadgeText = '';
+        if ($isExpired) {
+            $ttlBadgeText = '⌛ Expirado';
+        } elseif ($expiresAt !== null) {
+            $diffSec = strtotime($expiresAt) - time();
+            if ($diffSec > 0) {
+                $d = intdiv($diffSec, 86400);
+                $h = intdiv($diffSec % 86400, 3600);
+                $ttlBadgeText = $d > 0 ? "⏳ {$d}d {$h}h" : "⏳ {$h}h";
+            }
+        }
+
+        $html .= '<div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; background: rgba(0,0,0,0.24); border: 1px solid ' . ($isExpired ? 'rgba(245,158,11,0.45)' : 'rgba(255,255,255,0.07)') . '; border-radius: 6px; padding: 5px 7px; flex-wrap: wrap;">';
+        $html .= '<div style="display: inline-flex; align-items: center; gap: 4px;">';
+        $html .= '<span style="font-size: 10.5px; color: #94a3b8;" title="Tempo máximo de exibição na vitrine antes de voltar para Revisão">⏱️</span>';
+        $html .= '<input type="number" id="prod-ttl-val-' . $id . '" min="0" max="365" value="' . ($ttlVal > 0 ? $ttlVal : '') . '" placeholder="—" style="width: 42px; height: 22px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #fff; border-radius: 4px; padding: 0 4px; font-size: 11px; text-align: center;" title="Quantidade de horas ou dias">';
+        $html .= '<select id="prod-ttl-unit-' . $id . '" style="height: 22px; background: #111827; border: 1px solid rgba(255,255,255,0.14); color: #cbd5e1; border-radius: 4px; font-size: 10.5px; padding: 0 3px;">';
+        $html .= '<option value="none"' . ($ttlUnit === 'none' ? ' selected' : '') . '>Sem limite</option>';
+        $html .= '<option value="days"' . ($ttlUnit === 'days' ? ' selected' : '') . '>Dias</option>';
+        $html .= '<option value="hours"' . ($ttlUnit === 'hours' ? ' selected' : '') . '>Horas</option>';
+        $html .= '</select>';
+        $html .= '<button type="button" onclick="saveProductVisibilityTtl(' . $id . ')" style="height: 22px; padding: 0 7px; font-size: 10.5px; font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); border-radius: 4px; cursor: pointer;" title="Salvar validade na vitrine">OK</button>';
+        $html .= '</div>';
+        $html .= '<span id="prod-ttl-badge-' . $id . '" style="font-size: 10.5px; font-weight: 700; color: ' . ($isExpired ? '#fbbf24' : '#38bdf8') . ';">' . htmlspecialchars($ttlBadgeText) . '</span>';
+        $html .= '</div>';
+
+        if (!$isLive && $isExpired) {
+            $html .= '<button type="button" id="prod-revalidate-btn-' . $id . '" onclick="revalidateAndRepublishProduct(' . $id . ')" style="width: 100%; height: 27px; font-size: 11px; font-weight: 700; color: #05131a; background: linear-gradient(135deg, #38bdf8, #0ea5e9); border: none; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;" title="Verifica disponibilidade na API oficial do AliExpress, renova a validade e republica na loja">🔄 Revalidar na API &amp; Republicar</button>';
+        }
+
         // Linha 1: Botão Principal de Curadoria (Carregar no Site / Ocultar) + Ajustes + Excluir
         $html .= '<div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">';
         

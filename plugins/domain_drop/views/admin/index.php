@@ -2994,6 +2994,78 @@
             updateBatchBarState();
         }
 
+        function saveProductVisibilityTtl(productId) {
+            var valEl = document.getElementById('prod-ttl-val-' + productId);
+            var unitEl = document.getElementById('prod-ttl-unit-' + productId);
+            var badgeEl = document.getElementById('prod-ttl-badge-' + productId);
+            var val = valEl ? parseInt(valEl.value || '0', 10) : 0;
+            var unit = unitEl ? unitEl.value : 'none';
+
+            var fd = new FormData();
+            fd.append('csrf_token', dropshipCsrfToken);
+            fd.append('ttl_value', String(isNaN(val) ? 0 : val));
+            fd.append('ttl_unit', unit);
+
+            fetch(baseAdminUrl + '/product/' + productId + '/visibility-ttl', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.success) {
+                    if (badgeEl) {
+                        badgeEl.style.color = '#38bdf8';
+                        badgeEl.textContent = data.label ? data.label.replace('Expira em ', '') : '';
+                    }
+                    showToastFeedback(data.message || 'Validade atualizada!', 'success');
+                } else {
+                    showToastFeedback((data && data.message) || 'Erro ao salvar validade.', 'error');
+                }
+            })
+            .catch(function() {
+                showToastFeedback('Erro de conexão ao salvar validade.', 'error');
+            });
+        }
+
+        function revalidateAndRepublishProduct(productId) {
+            var btn = document.getElementById('prod-revalidate-btn-' + productId);
+            var orig = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Revalidando na API...';
+            }
+
+            var fd = new FormData();
+            fd.append('csrf_token', dropshipCsrfToken);
+
+            fetch(baseAdminUrl + '/product/' + productId + '/revalidate', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.success) {
+                    showToastFeedback(data.message || 'Produto revalidado e republicado!', 'success');
+                    if (btn) btn.remove();
+                    var badge = document.getElementById('prod-status-badge-' + productId);
+                    if (badge) {
+                        badge.style.background = 'rgba(16, 185, 129, 0.95)';
+                        badge.style.color = '#fff';
+                        badge.innerHTML = '<i class="fas fa-check-circle"></i> ✅ No Ar';
+                    }
+                } else {
+                    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+                    showToastFeedback((data && data.message) || 'Não foi possível revalidar.', 'error');
+                }
+            })
+            .catch(function() {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+                showToastFeedback('Erro de conexão ao revalidar produto.', 'error');
+            });
+        }
+
         function toggleProductLiveStatus(productId, targetStatus) {
             if (!productId) return;
             var btn = document.getElementById('prod-toggle-status-btn-' + productId);
