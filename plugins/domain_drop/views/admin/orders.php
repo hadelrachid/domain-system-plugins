@@ -442,7 +442,7 @@ foreach ($orders as $ordItem) {
                                     </div>
                                 </form>
                                 <?php if ($ordStatus === 'paid' && empty($o['aliexpress_order_id']) && !empty($o['aliexpress_product_id'])): ?>
-                                    <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end;" onsubmit="return confirmAliExpressAutoPay(event, this, '<?= $e($o['order_ref'] ?? '') ?>', '<?= $e($o['product_title'] ?? 'Produto') ?>', <?= (int)($o['quantity'] ?? 1) ?>);">
+                                    <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end;" data-order-ref="<?= $e($o['order_ref'] ?? '') ?>" data-product-title="<?= $e($o['product_title'] ?? 'Produto') ?>" data-qty="<?= (int)($o['quantity'] ?? 1) ?>" onsubmit="return confirmAliExpressAutoPay(event, this);">
                                         <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
                                         <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">
                                         <input type="hidden" name="try_to_pay" value="1">
@@ -499,7 +499,10 @@ function copyDossierClipboard(btn, text) {
     }, 2500);
 }
 
-function confirmAliExpressAutoPay(ev, form, orderRef, productTitle, qty) {
+function confirmAliExpressAutoPay(ev, form) {
+    var orderRef = form.dataset.orderRef || '';
+    var productTitle = form.dataset.productTitle || 'Produto';
+    var qty = form.dataset.qty || '1';
     var msg = 'Confirmar envio do pedido ' + orderRef + ' (' + qty + 'x ' + productTitle + ') para a API oficial do AliExpress com Pagamento Automático (Auto Pay) ativado?';
     if (window.MessageToast && typeof window.MessageToast.confirm === 'function') {
         ev.preventDefault();

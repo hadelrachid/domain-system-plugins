@@ -188,22 +188,35 @@ class FileDemandLogStorage implements DemandLogStorageInterface
         $allLines = $this->readLinesForPeriod($yearMonth);
         $originalBytes = is_file($filePath) ? (int)(@filesize($filePath) ?: 0) : 0;
 
-        if (!empty($summarySnapshot) && function_exists('gzencode')) {
+        if (!function_exists('gzencode')) {
+            return [
+                'archived'         => false,
+                'archive_path'     => $gzPath,
+                'original_bytes'   => $originalBytes,
+                'compressed_bytes' => 0,
+            ];
+        }
+
+        $hasMeaningfulSummary = !empty($summarySnapshot['rankings']) || !empty($summarySnapshot['category_profile']);
+        $summaryOrigBytes = 0;
+        $summaryCompBytes = 0;
+        if ($hasMeaningfulSummary) {
             $summaryJson = json_encode($summarySnapshot, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             if (is_string($summaryJson)) {
                 $gzSummary = @gzencode($summaryJson, 9);
-                if (is_string($gzSummary)) {
-                    @file_put_contents($dir . '/summary.json.gz', $gzSummary, LOCK_EX);
+                if (is_string($gzSummary) && @file_put_contents($dir . '/summary.json.gz', $gzSummary, LOCK_EX) !== false) {
+                    $summaryOrigBytes = strlen($summaryJson);
+                    $summaryCompBytes = strlen($gzSummary);
                 }
             }
         }
 
-        if (empty($allLines) || !function_exists('gzencode')) {
+        if (empty($allLines)) {
             return [
-                'archived'         => !empty($summarySnapshot),
-                'archive_path'     => $gzPath,
-                'original_bytes'   => $originalBytes,
-                'compressed_bytes' => is_file($gzPath) ? (int)(@filesize($gzPath) ?: 0) : 0,
+                'archived'         => $summaryCompBytes > 0,
+                'archive_path'     => $summaryCompBytes > 0 ? ($dir . '/summary.json.gz') : $gzPath,
+                'original_bytes'   => $summaryOrigBytes,
+                'compressed_bytes' => $summaryCompBytes,
             ];
         }
 

@@ -146,7 +146,7 @@ $monthsNames = [
                 <h3 style="font-size: 1.05rem; font-weight: 700; color: #fff; margin: 0; display: flex; align-items: center; gap: 8px;">
                     <span>📊</span> Gráfico de Colunas: Produtos Mais Quentes (Tempo Real)
                 </h3>
-                <span style="font-size: 0.78rem; color: #94a3b8;">Base: <?= htmlspecialchars($selectedPeriod) ?></span>
+                <span style="font-size: 0.78rem; color: #94a3b8;">Base: <?= htmlspecialchars((string)($livePulse['period'] ?? date('Y-m')), ENT_QUOTES, 'UTF-8') ?></span>
             </div>
 
             <?php if (empty($livePulse['top_products'])): ?>

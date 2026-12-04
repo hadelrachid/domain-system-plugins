@@ -67,23 +67,31 @@ foreach ($gateways as $gw) {
         }
     } elseif ($id === 'paypal') {
         $enabled = !empty($settings['paypal_enabled']);
+        $sandbox = (!isset($settings['paypal_sandbox']) || !empty($settings['paypal_sandbox'])) || (method_exists($gw, 'isSandbox') && $gw->isSandbox());
         if (!$enabled) {
             $status = ['text' => 'Desativado', 'type' => 'disabled', 'dot' => '○', 'bg' => 'rgba(255,255,255,0.05)', 'color' => '#94a3b8', 'border' => 'rgba(255,255,255,0.12)'];
-        } elseif ($configured) {
-            $status = ['text' => 'Ativo (Live)', 'type' => 'live', 'dot' => '●', 'bg' => 'rgba(0,210,132,0.14)', 'color' => '#00d284', 'border' => 'rgba(0,210,132,0.4)'];
+        } elseif (!$configured) {
+            $status = ['text' => 'Chaves Pendentes', 'type' => 'warning', 'dot' => '⚠️', 'bg' => 'rgba(245,158,11,0.12)', 'color' => '#fbbf24', 'border' => 'rgba(245,158,11,0.3)'];
+        } elseif ($sandbox) {
+            $status = ['text' => 'Sandbox (Testes)', 'type' => 'sandbox', 'dot' => '●', 'bg' => 'rgba(245,158,11,0.12)', 'color' => '#f59e0b', 'border' => 'rgba(245,158,11,0.3)'];
             $activeCount++;
         } else {
-            $status = ['text' => 'Chaves Pendentes', 'type' => 'warning', 'dot' => '⚠️', 'bg' => 'rgba(245,158,11,0.12)', 'color' => '#fbbf24', 'border' => 'rgba(245,158,11,0.3)'];
+            $status = ['text' => 'Ativo (Live)', 'type' => 'live', 'dot' => '●', 'bg' => 'rgba(0,210,132,0.14)', 'color' => '#00d284', 'border' => 'rgba(0,210,132,0.4)'];
+            $activeCount++;
         }
     } elseif ($id === 'stripe') {
         $enabled = !empty($settings['stripe_enabled']);
+        $sandbox = !empty($settings['stripe_sandbox']) || (method_exists($gw, 'isSandbox') && $gw->isSandbox());
         if (!$enabled) {
             $status = ['text' => 'Desativado', 'type' => 'disabled', 'dot' => '○', 'bg' => 'rgba(255,255,255,0.05)', 'color' => '#94a3b8', 'border' => 'rgba(255,255,255,0.12)'];
-        } elseif ($configured) {
-            $status = ['text' => 'Ativo (Live)', 'type' => 'live', 'dot' => '●', 'bg' => 'rgba(0,210,132,0.14)', 'color' => '#00d284', 'border' => 'rgba(0,210,132,0.4)'];
+        } elseif (!$configured) {
+            $status = ['text' => 'Chaves Pendentes', 'type' => 'warning', 'dot' => '⚠️', 'bg' => 'rgba(245,158,11,0.12)', 'color' => '#fbbf24', 'border' => 'rgba(245,158,11,0.3)'];
+        } elseif ($sandbox) {
+            $status = ['text' => 'Sandbox (Teste)', 'type' => 'sandbox', 'dot' => '●', 'bg' => 'rgba(245,158,11,0.12)', 'color' => '#f59e0b', 'border' => 'rgba(245,158,11,0.3)'];
             $activeCount++;
         } else {
-            $status = ['text' => 'Chaves Pendentes', 'type' => 'warning', 'dot' => '⚠️', 'bg' => 'rgba(245,158,11,0.12)', 'color' => '#fbbf24', 'border' => 'rgba(245,158,11,0.3)'];
+            $status = ['text' => 'Ativo (Live)', 'type' => 'live', 'dot' => '●', 'bg' => 'rgba(0,210,132,0.14)', 'color' => '#00d284', 'border' => 'rgba(0,210,132,0.4)'];
+            $activeCount++;
         }
     } else {
         $enabled = !empty($settings[$id . '_enabled']);

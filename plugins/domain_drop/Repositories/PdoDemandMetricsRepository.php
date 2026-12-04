@@ -271,7 +271,7 @@ final class PdoDemandMetricsRepository implements DemandMetricsRepositoryInterfa
         $deleted += $stmt->rowCount();
 
         try {
-            $stmtAct = $this->pdo->prepare("DELETE FROM domain_drop_demand_activity WHERE created_at LIKE :prefix");
+            $stmtAct = $this->pdo->prepare("DELETE FROM domain_drop_demand_activity_logs WHERE created_at LIKE :prefix");
             $stmtAct->execute([':prefix' => $yearMonth . '%']);
             $deleted += $stmtAct->rowCount();
         } catch (\Throwable $e) {

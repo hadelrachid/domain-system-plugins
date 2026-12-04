@@ -426,16 +426,20 @@ class CheckoutController
 
         $isPhysicalOrDropship = in_array($itemType, ['dropship_product', 'dropship', 'product'], true);
 
+        $studentId = (bool)$this->session->get('academy_logged_out', false)
+            ? 0
+            : (int)$this->session->get('academy_student_id', 0);
+
         if ($isPhysicalOrDropship) {
             $userId = (int)$this->session->get('customer_id', 0);
             if ($userId <= 0) {
-                $userId = (int)$this->session->get('academy_student_id', 0);
+                $userId = $studentId;
             }
             if ($userId <= 0) {
                 $userId = (int)$this->session->get('user_id', 0);
             }
         } else {
-            $userId = (int)$this->session->get('academy_student_id', 0);
+            $userId = $studentId;
             if ($userId <= 0) {
                 $userId = (int)$this->session->get('user_id', 0);
             }
@@ -894,7 +898,7 @@ class CheckoutController
         if ($gateway instanceof \DomainSystem\Plugins\commerce\Services\Gateways\StripeGateway && !empty($sessionId) && $gateway->isConfigured()) {
             $verified = $gateway->verifySession($sessionId);
             if ($verified && ($verified['status'] ?? '') === 'approved') {
-                if (!empty($verified['order_ref']) && (string)$verified['order_ref'] !== $orderRef) {
+                if (array_key_exists('order_ref', $verified) && (string)$verified['order_ref'] !== $orderRef) {
                     return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Sessão de pagamento não pertence a este pedido.'));
                 }
 
@@ -989,7 +993,7 @@ class CheckoutController
         if ($gateway instanceof \DomainSystem\Plugins\commerce\Services\Gateways\PayPalGateway && !empty($token) && $gateway->isConfigured()) {
             $captured = $gateway->captureOrder($token);
             if ($captured && ($captured['status'] ?? '') === 'approved') {
-                if (!empty($captured['order_ref']) && (string)$captured['order_ref'] !== $orderRef) {
+                if (array_key_exists('order_ref', $captured) && (string)$captured['order_ref'] !== $orderRef) {
                     return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Transação PayPal não pertence a este pedido.'));
                 }
 

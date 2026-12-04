@@ -140,9 +140,10 @@ class OrdersAdminController
         if ($this->settings !== null) {
             $data = [
                 'mercadopago_enabled'      => (bool)$request->input('mercadopago_enabled'),
-                'mercadopago_access_token' => trim((string)$request->input('mercadopago_access_token', '')),
-                'mercadopago_public_key'   => trim((string)$request->input('mercadopago_public_key', '')),
-                'mercadopago_sandbox'      => (bool)$request->input('mercadopago_sandbox'),
+                'mercadopago_access_token'   => trim((string)$request->input('mercadopago_access_token', '')),
+                'mercadopago_public_key'     => trim((string)$request->input('mercadopago_public_key', '')),
+                'mercadopago_webhook_secret' => trim((string)$request->input('mercadopago_webhook_secret', '')),
+                'mercadopago_sandbox'        => (bool)$request->input('mercadopago_sandbox'),
                 'paypal_enabled'           => (bool)$request->input('paypal_enabled'),
                 'paypal_client_id'         => trim((string)$request->input('paypal_client_id', '')),
                 'paypal_client_secret'     => trim((string)$request->input('paypal_client_secret', '')),

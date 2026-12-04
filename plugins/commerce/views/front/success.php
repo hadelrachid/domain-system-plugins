@@ -15,7 +15,14 @@ $orderRef = htmlspecialchars((string)($order['order_ref'] ?? ''));
 $total = number_format((float)($order['total'] ?? 0.0), 2, ',', '.');
 $itemTitle = htmlspecialchars((string)($item['title'] ?? 'Produto Internacional'));
 $itemImage = htmlspecialchars((string)($item['image'] ?? ''));
-$customerName = htmlspecialchars((string)($dropshipOrder['customer_name'] ?? ($order['customer_name'] ?? 'Cliente')));
+$orderMeta = [];
+if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
+    $decodedMeta = json_decode($order['metadata_json'], true);
+    if (is_array($decodedMeta)) {
+        $orderMeta = $decodedMeta;
+    }
+}
+$customerName = htmlspecialchars((string)($dropshipOrder['customer_name'] ?? ($orderMeta['customer_name'] ?? ($order['customer_name'] ?? 'Cliente'))));
 $shipping = $dropshipOrder['shipping_address'] ?? null;
 if (is_string($shipping)) {
     $shipping = json_decode($shipping, true);

@@ -513,19 +513,33 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         $endpoint = $this->apiBaseUrl . '/checkout/preferences';
         $itemType = (string)($orderData['item_type'] ?? 'course');
         $isProduct = in_array($itemType, ['dropship_product', 'physical_product', 'dropship', 'product'], true);
+
+        $absBase = $baseUrl;
+        if (!str_starts_with($absBase, 'http://') && !str_starts_with($absBase, 'https://')) {
+            if (defined('APP_URL') && (str_starts_with((string)APP_URL, 'http://') || str_starts_with((string)APP_URL, 'https://'))) {
+                $absBase = rtrim((string)APP_URL, '/') . $baseUrl;
+            } else {
+                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                $rawHost = (string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? 'localhost'));
+                $host = preg_match('/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/', $rawHost) ? $rawHost : 'localhost';
+                $absBase = $scheme . '://' . $host . $baseUrl;
+            }
+        }
+        $absBase = rtrim($absBase, '/');
+
         $backUrl = $isProduct
-            ? ($baseUrl . '/checkout/sucesso/' . rawurlencode($orderRef))
-            : ($baseUrl . '/aluno/painel');
+            ? ($absBase . '/checkout/sucesso/' . rawurlencode($orderRef))
+            : ($absBase . '/aluno/painel');
         $failureBackUrl = $isProduct
-            ? ($baseUrl . '/checkout/produto/' . (int)($orderData['item_id'] ?? 0))
-            : ($baseUrl . '/aluno/painel');
+            ? ($absBase . '/checkout/produto/' . (int)($orderData['item_id'] ?? 0))
+            : ($absBase . '/aluno/painel');
 
         $prefPayload = [
             'items' => [
                 [
                     'id'          => (string)($orderData['item_id'] ?? $orderRef),
-                    'title'       => (string)($orderData['description'] ?? "Curso Academy - Pedido {$orderRef}"),
-                    'description' => (string)($orderData['description'] ?? "Matrícula no Curso Academy"),
+                    'title'       => (string)($orderData['description'] ?? "Pedido {$orderRef}"),
+                    'description' => (string)($orderData['description'] ?? "Pedido {$orderRef}"),
                     'quantity'    => 1,
                     'currency_id' => 'BRL',
                     'unit_price'  => $total,
@@ -542,13 +556,17 @@ class MercadoPagoGateway implements PaymentGatewayInterface
             ],
             'auto_return'          => 'approved',
             'external_reference'   => $orderRef,
-            'notification_url'     => $baseUrl . '/webhook/payment/mercadopago',
             'statement_descriptor' => 'RACHIDD',
             'payment_methods'      => [
                 'installments'         => 12,
                 'default_installments' => 1,
             ],
         ];
+
+        $notifUrl = $absBase . '/webhook/payment/mercadopago';
+        if (filter_var($notifUrl, FILTER_VALIDATE_URL) !== false && !preg_match('#^https?://(localhost|127\.0\.0\.1)\b#i', $notifUrl)) {
+            $prefPayload['notification_url'] = $notifUrl;
+        }
 
         try {
             $response = $this->sendHttpRequest('POST', $endpoint, $prefPayload);
@@ -692,9 +710,8 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         string $merchantCity = 'SAO PAULO'
     ): string {
         $cleanKey = trim($pixKey);
-        // Tag 26: 0014BR.GOV.BCB.PIX + chave pix formatada (garante compatibilidade com o formato EMV)
-        $cleanKeyFormatted = str_pad($cleanKey, 36, '0', STR_PAD_RIGHT);
-        $tag26Value = $this->formatEmvTag('00', 'BR.GOV.BCB.PIX') . $this->formatEmvTag('01', $cleanKeyFormatted);
+        // Tag 26: 0014BR.GOV.BCB.PIX + chave pix real (sem padding artificial que corrompe CPF/CNPJ/e-mail/telefone)
+        $tag26Value = $this->formatEmvTag('00', 'BR.GOV.BCB.PIX') . $this->formatEmvTag('01', $cleanKey);
         $amountStr = number_format($amount, 2, '.', '');
         $txId = substr(preg_replace('/[^a-zA-Z0-9]/', '', $orderRef) ?: 'PEDIDO', 0, 25);
         $tag62Value = $this->formatEmvTag('05', $txId);

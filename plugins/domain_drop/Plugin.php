@@ -628,12 +628,16 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                         ? (string)$productDto->attributes['aliexpress_url']
                                         : 'https://pt.aliexpress.com/item/' . $aeProductId . '.html?country=BR&locale=pt_BR&currency=BRL';
 
-                                    // Resolve variação comprada (Cor, Tamanho, SKU)
+                                    // Resolve variação comprada (Cor, Tamanho, SKU, sku_attr)
                                     $variant = null;
+                                    $selectedSkuAttr = null;
                                     if ($requestedSku !== '') {
                                         $variant = $productDto->findVariantBySku($requestedSku);
                                     }
                                     if ($variant !== null) {
+                                        if (!empty($variant->skuAttr)) {
+                                            $selectedSkuAttr = (string)$variant->skuAttr;
+                                        }
                                         foreach ($variant->options as $optK => $optV) {
                                             if ($selectedColor === null && preg_match('/(?:cor|color|metal|acabamento)/iu', (string)$optK)) {
                                                 $selectedColor = (string)$optV;
@@ -707,6 +711,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             'selected_color'        => $selectedColor,
                             'selected_size'         => $selectedSize,
                             'selected_sku'          => $requestedSku,
+                            'selected_sku_attr'     => $selectedSkuAttr ?? null,
                             'unit_price_brl'        => (float)($payload['unit_price'] ?? 0.0),
                             'total_paid_brl'        => (float)($payload['total'] ?? 0.0),
                             'shipping_type'         => $shippingMethod,
@@ -726,6 +731,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         $shipAddr['carbon_copy'] = $dossier;
                         $shipAddr['selected_color'] = $selectedColor;
                         $shipAddr['selected_size'] = $selectedSize;
+                        $shipAddr['selected_sku_attr'] = $selectedSkuAttr ?? null;
                         $shipAddr['quantity'] = $qty;
                         $shipAddr['supplier_url'] = $supplierUrl;
                         $shipAddr['supplier_store'] = $sellerName;

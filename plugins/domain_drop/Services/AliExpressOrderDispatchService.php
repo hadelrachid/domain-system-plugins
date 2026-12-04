@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_drop\Services;
 
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
 use Throwable;
 
@@ -52,7 +53,8 @@ final class AliExpressOrderDispatchService
 
     public function __construct(
         private readonly AliExpressApiClientInterface $apiClient,
-        private readonly DropshipOrderRepositoryInterface $orderRepo
+        private readonly DropshipOrderRepositoryInterface $orderRepo,
+        private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null
     ) {
     }
 
@@ -139,7 +141,7 @@ final class AliExpressOrderDispatchService
         }
 
         $result = is_array($response['result'] ?? null) ? $response['result'] : $response;
-        $isSuccess = (bool)($result['is_success'] ?? false);
+        $isSuccess = filter_var($result['is_success'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $orderList = $this->extractOrderList($result);
 
         if (!$isSuccess || empty($orderList)) {
@@ -256,7 +258,7 @@ final class AliExpressOrderDispatchService
     private function buildProductItems(array $order, string $aeProductId): array
     {
         $qty = max(1, (int)($order['quantity'] ?? 1));
-        $sku = trim((string)($order['selected_sku'] ?? ''));
+        $skuAttr = $this->resolveSkuAttr($order, $aeProductId);
 
         $item = [
             'product_count' => $qty,
@@ -264,11 +266,54 @@ final class AliExpressOrderDispatchService
             'order_memo'    => 'Dropshipping order: please do not include invoice, price tag or promotional flyers.',
         ];
 
-        if ($sku !== '') {
-            $item['sku_attr'] = $sku;
+        if ($skuAttr !== '') {
+            $item['sku_attr'] = $skuAttr;
         }
 
         return [$item];
+    }
+
+    /**
+     * Resolve o `sku_attr` oficial do AliExpress (`propId:valId`, ex: `14:200000182;5:100014064`).
+     * Nunca envia `sku_id` numérico ou slug sintético no campo `sku_attr`.
+     *
+     * @param array<string, mixed> $order
+     */
+    private function resolveSkuAttr(array $order, string $aeProductId): string
+    {
+        $shipAddr = $this->normalizeShippingAddress($order['shipping_address'] ?? []);
+        $dossier = is_array($order['fulfillment_dossier'] ?? null)
+            ? $order['fulfillment_dossier']
+            : (is_array($shipAddr['dossier'] ?? null) ? $shipAddr['dossier'] : []);
+
+        foreach ([
+            $order['selected_sku_attr'] ?? '',
+            $dossier['selected_sku_attr'] ?? '',
+            $shipAddr['selected_sku_attr'] ?? '',
+        ] as $candidate) {
+            $c = trim((string)$candidate);
+            if ($c !== '' && str_contains($c, ':')) {
+                return $c;
+            }
+        }
+
+        $rawSku = trim((string)($order['selected_sku'] ?? ''));
+        if ($rawSku !== '' && str_contains($rawSku, ':')) {
+            return $rawSku;
+        }
+
+        if ($rawSku !== '' && $this->catalogRepo !== null && method_exists($this->catalogRepo, 'findByAliExpressId')) {
+            try {
+                $product = $this->catalogRepo->findByAliExpressId($aeProductId);
+                $variant = $product?->findVariantBySku($rawSku);
+                if ($variant !== null && !empty($variant->skuAttr) && str_contains((string)$variant->skuAttr, ':')) {
+                    return trim((string)$variant->skuAttr);
+                }
+            } catch (Throwable $e) {
+            }
+        }
+
+        return '';
     }
 
     /**

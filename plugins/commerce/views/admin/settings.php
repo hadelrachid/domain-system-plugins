@@ -104,6 +104,13 @@
                     <input type="text" id="mp_public_key_input" name="mercadopago_public_key" value="<?= htmlspecialchars((string)($settings['mercadopago_public_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="APP_USR-... ou TEST-..." style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
                     <div id="mp_pubkey_status_box" style="margin-top: 8px; font-size: 0.83rem; display: none; padding: 8px 12px; border-radius: 6px;"></div>
                 </div>
+                <div>
+                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Assinatura Secreta do Webhook (Opcional — HMAC <code>x-signature</code>)</label>
+                    <div style="display: flex; align-items: stretch;">
+                        <input type="password" id="mp_webhook_secret_input" name="mercadopago_webhook_secret" value="<?= htmlspecialchars((string)($settings['mercadopago_webhook_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Cole a Assinatura secreta da tela de Webhooks" style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
+                        <button type="button" onclick="commTogglePass('mp_webhook_secret_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1;" title="Revelar ou ocultar assinatura secreta" aria-label="Mostrar ou ocultar assinatura secreta">👁️</button>
+                    </div>
+                </div>
             </div>
 
             <!-- Botão de Teste em Tempo Real das Credenciais com Ícones Verde / Vermelho -->

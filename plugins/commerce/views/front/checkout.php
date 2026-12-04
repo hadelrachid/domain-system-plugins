@@ -852,7 +852,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
             }
         }
 
-        var selectedMethod = 'pix';
+        selectedMethod = 'pix';
         var selectedGateway = 'mercadopago';
 
         function selectPaymentMethod(m, g) {
