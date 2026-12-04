@@ -88,7 +88,7 @@ class BuilderFlexBootstrapper
         $runtime->singleton(ThemePartManagementService::class, fn($c) => $c->make(ThemePartManagementServiceInterface::class));
 
         // 2. Controllers do FlexTheme / Flex Builder com todas as dependências injetadas via Container
-        $runtime->singleton(ThemeController::class, function ($c) use ($basePath) {
+        $runtime->singleton(ThemeController::class, function ($c) use ($basePath, $runtime) {
             $siteState = $c->make(SiteStateInterface::class);
             $partRenderer = $c->has(ThemePartRendererInterface::class) ? $c->make(ThemePartRendererInterface::class) : null;
             $shortcodes = $c->has(ShortcodeManagerInterface::class)
@@ -97,13 +97,25 @@ class BuilderFlexBootstrapper
             $urlResolver = $c->make(PublicUrlResolverInterface::class);
             $themeResolver = $c->make(ThemePathResolverInterface::class);
 
+            $session = null;
+            try {
+                $session = $runtime->getLink('core.session');
+            } catch (\Throwable $e) {
+                $session = null;
+            }
+
             return new ThemeController(
                 $siteState,
                 $partRenderer,
                 $shortcodes,
                 $urlResolver,
                 $themeResolver,
-                $basePath
+                $basePath,
+                static function (array $data, string $themeName, string $baseUrl) use ($runtime): array {
+                    $filtered = $runtime->applyFilter('theme.home.data', $data, $themeName, $baseUrl);
+                    return is_array($filtered) ? $filtered : $data;
+                },
+                $session
             );
         });
 
