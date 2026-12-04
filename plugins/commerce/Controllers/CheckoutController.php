@@ -511,7 +511,7 @@ class CheckoutController
 
         // Guarda de estoque em tempo real no fornecedor (ex.: API oficial AliExpress) + sugestão de similares
         if (!empty($this->stockGuards) && $courseId > 0) {
-            $guardItemType = $resolvedItem !== null ? $resolvedItem->getType() : $itemType;
+            $guardItemType = $resolvedItem !== null ? $resolvedItem->getItemType() : $itemType;
             foreach ($this->stockGuards as $guard) {
                 if (!$guard->supports($guardItemType)) {
                     continue;
@@ -626,6 +626,7 @@ class CheckoutController
             'payment_method' => $paymentMethod,
             'order_ref'      => $orderRef,
             'metadata'       => [
+                'product_title'     => (string)($course['title'] ?? ''),
                 'sku'               => $selectedSku,
                 'quantity'          => $quantity,
                 'unit_price'        => $unitPrice,
@@ -930,10 +931,9 @@ class CheckoutController
                         }
 
                         if ($fulfillmentOk) {
-                            $updated = method_exists($this->orderRepo, 'markPaidIfPending')
-                                ? $this->orderRepo->markPaidIfPending((int)$order['id'], (string)$order['transaction_id'])
-                                : $this->orderRepo->updateStatus((int)$order['id'], 'paid', (string)$order['transaction_id']);
+                            $updated = $this->orderRepo->markPaidIfPending((int)$order['id'], (string)$order['transaction_id']);
                             if ($updated) {
+                                $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
                                 $status = 'paid';
                                 $isPaid = true;
                             }

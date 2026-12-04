@@ -159,6 +159,7 @@ final class ProductReviewService
 
         $attrs = $product->attributes;
         $attrs['reviews'] = $existing;
+        $attrs['reviews_count'] = count($existing);
 
         // Recalcula rating médio real do produto
         $sum = 0;

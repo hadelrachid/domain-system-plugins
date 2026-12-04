@@ -32,13 +32,11 @@ class OrderSlaProgressService
         ?array $sdkTracking = null
     ): array {
         $now = $now ?? new DateTimeImmutable('now');
-        $origin = strtoupper(trim((string)($order['seller_origin'] ?? 'BR')));
-        if ($origin !== 'CN') {
-            $origin = 'BR';
-        }
+        $rawOrigin = strtoupper(trim((string)($order['seller_origin'] ?? 'UNKNOWN')));
+        $origin = in_array($rawOrigin, ['BR', 'CN', 'UNKNOWN'], true) ? $rawOrigin : 'UNKNOWN';
 
         $expectedDays = (int)($order['expected_delivery_days'] ?? 0);
-        if ($expectedDays <= 0) {
+        if ($expectedDays <= 0 && $origin !== 'UNKNOWN') {
             $expectedDays = $origin === 'CN' ? self::DEFAULT_DAYS_INTL : self::DEFAULT_DAYS_BR;
         }
 

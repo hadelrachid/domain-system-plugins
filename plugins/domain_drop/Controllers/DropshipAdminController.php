@@ -826,7 +826,7 @@ class DropshipAdminController
                     return new JsonResponse(['success' => false, 'message' => 'Informe um valor maior que R$ 0,00 para frete pago/expresso.'], 422);
                 }
                 $this->session->setFlash('error', 'Informe um valor maior que R$ 0,00 para frete pago/expresso.');
-                return Response::redirect($baseUrl . '/admin/dropship/catalog');
+                return Response::redirect($baseUrl . '/admin/dropship');
             }
         }
 
@@ -840,7 +840,7 @@ class DropshipAdminController
                     return new JsonResponse(['success' => false, 'message' => 'URL do fornecedor inválida. Utilize http:// ou https://.'], 422);
                 }
                 $this->session->setFlash('error', 'URL do fornecedor inválida. Utilize http:// ou https://.');
-                return Response::redirect($baseUrl . '/admin/dropship/catalog');
+                return Response::redirect($baseUrl . '/admin/dropship');
             }
         }
 

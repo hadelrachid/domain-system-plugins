@@ -103,6 +103,8 @@ foreach ($orders as $ordItem) {
                 <option value="">Todos os Status</option>
                 <option value="pending" <?= (($status ?? '') === 'pending') ? 'selected' : '' ?>>Pendente</option>
                 <option value="paid" <?= (($status ?? '') === 'paid') ? 'selected' : '' ?>>Pago (Aguardando Despacho)</option>
+                <option value="dispatching" <?= (($status ?? '') === 'dispatching') ? 'selected' : '' ?>>Enviando ao AliExpress...</option>
+                <option value="dispatch_unknown" <?= (($status ?? '') === 'dispatch_unknown') ? 'selected' : '' ?>>⚠️ Conferir no AliExpress</option>
                 <option value="shipped" <?= (($status ?? '') === 'shipped') ? 'selected' : '' ?>>Enviado / Com Rastreio</option>
                 <option value="delivered" <?= (($status ?? '') === 'delivered') ? 'selected' : '' ?>>Entregue</option>
                 <option value="refunded" <?= (($status ?? '') === 'refunded') ? 'selected' : '' ?>>Reembolsado</option>
@@ -148,12 +150,14 @@ foreach ($orders as $ordItem) {
                         <?php
                         $ordStatus = (string)($o['status'] ?? 'pending');
                         $badges = [
-                            'pending'   => ['bg' => 'rgba(245, 158, 11, 0.15)', 'color' => '#fbbf24', 'label' => 'Pendente'],
-                            'paid'      => ['bg' => 'rgba(40, 167, 69, 0.15)', 'color' => '#5cd67d', 'label' => 'Pago'],
-                            'shipped'   => ['bg' => 'rgba(69, 243, 255, 0.15)', 'color' => '#45f3ff', 'label' => 'Enviado'],
-                            'delivered' => ['bg' => 'rgba(16, 185, 129, 0.18)', 'color' => '#34d399', 'label' => 'Entregue'],
-                            'refunded'  => ['bg' => 'rgba(239, 68, 68, 0.18)', 'color' => '#f87171', 'label' => 'Reembolsado'],
-                            'cancelled' => ['bg' => 'rgba(148, 163, 184, 0.18)', 'color' => '#94a3b8', 'label' => 'Cancelado'],
+                            'pending'          => ['bg' => 'rgba(245, 158, 11, 0.15)', 'color' => '#fbbf24', 'label' => 'Pendente'],
+                            'paid'             => ['bg' => 'rgba(40, 167, 69, 0.15)', 'color' => '#5cd67d', 'label' => 'Pago'],
+                            'dispatching'      => ['bg' => 'rgba(56, 189, 248, 0.18)', 'color' => '#38bdf8', 'label' => '⏳ Enviando...'],
+                            'dispatch_unknown' => ['bg' => 'rgba(245, 158, 11, 0.22)', 'color' => '#fbbf24', 'label' => '⚠️ Conferir AliExpress'],
+                            'shipped'          => ['bg' => 'rgba(69, 243, 255, 0.15)', 'color' => '#45f3ff', 'label' => 'Enviado'],
+                            'delivered'        => ['bg' => 'rgba(16, 185, 129, 0.18)', 'color' => '#34d399', 'label' => 'Entregue'],
+                            'refunded'         => ['bg' => 'rgba(239, 68, 68, 0.18)', 'color' => '#f87171', 'label' => 'Reembolsado'],
+                            'cancelled'        => ['bg' => 'rgba(148, 163, 184, 0.18)', 'color' => '#94a3b8', 'label' => 'Cancelado'],
                         ];
                         $b = $badges[$ordStatus] ?? ['bg' => 'rgba(255,255,255,0.1)', 'color' => '#fff', 'label' => $ordStatus];
 

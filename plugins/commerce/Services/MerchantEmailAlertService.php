@@ -154,6 +154,7 @@ class MerchantEmailAlertService
         }
 
         $itemType = (string)($payload['item_type'] ?? ($order['item_type'] ?? 'product'));
+        $isDropship = in_array($itemType, ['dropship_product', 'dropship', 'product'], true);
         $total = (float)($payload['total'] ?? ($order['total'] ?? 0.0));
         $totalBrl = number_format($total, 2, ',', '.');
         $productTitle = trim((string)(
@@ -161,7 +162,7 @@ class MerchantEmailAlertService
             ?? $metadata['product_title']
             ?? $metadata['item_title']
             ?? $metadata['description']
-            ?? ($itemType === 'dropship' ? 'Produto Dropshipping #' . (int)($payload['item_id'] ?? ($order['item_id'] ?? 0)) : 'Pedido #' . $orderRef)
+            ?? ($isDropship ? 'Produto Dropshipping #' . (int)($payload['item_id'] ?? ($order['item_id'] ?? 0)) : 'Pedido #' . $orderRef)
         ));
         $customerName = trim((string)(
             $payload['customer_name']
@@ -179,7 +180,7 @@ class MerchantEmailAlertService
         $storeName = $this->resolveStoreName();
 
         $subject = "💰 Venda Aprovada! #{$orderRef} — R$ {$totalBrl}";
-        $intro = $itemType === 'dropship'
+        $intro = $isDropship
             ? 'Pagamento confirmado com sucesso! O pedido já está pronto para revisão e despacho no painel DomainDrop.'
             : 'Pagamento confirmado com sucesso! O acesso/pedido do cliente já foi liberado automaticamente.';
 
@@ -196,9 +197,9 @@ class MerchantEmailAlertService
 
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
         $ctaUrl = $baseUrl !== ''
-            ? ($itemType === 'dropship' ? ($baseUrl . '/admin/dropship/orders') : ($baseUrl . '/admin/commerce'))
+            ? ($isDropship ? ($baseUrl . '/admin/dropship/orders') : ($baseUrl . '/admin/commerce'))
             : '';
-        $ctaLabel = $itemType === 'dropship' ? '🚀 Abrir Pedidos & Despacho' : 'Abrir Painel de Vendas';
+        $ctaLabel = $isDropship ? '🚀 Abrir Pedidos & Despacho' : 'Abrir Painel de Vendas';
 
         $html = $this->buildAlertHtml(
             storeName: $storeName,
@@ -253,15 +254,19 @@ class MerchantEmailAlertService
             ? sprintf('SMTP (%s:%d)', $smtpConfig['host'], $smtpConfig['port'])
             : 'Core Mailer (SMTP do servidor/.env)';
 
+        $eTestSubject = htmlspecialchars($subject, ENT_QUOTES, 'UTF-8');
+        $eTestStore = htmlspecialchars($storeName, ENT_QUOTES, 'UTF-8');
+        $eTestTransport = htmlspecialchars($transportLabel, ENT_QUOTES, 'UTF-8');
+
         $html = <<<HTML
 <!DOCTYPE html>
 <html lang="pt-BR">
-<head><meta charset="UTF-8"><title>{$subject}</title></head>
+<head><meta charset="UTF-8"><title>{$eTestSubject}</title></head>
 <body style="margin:0;padding:24px 0;background:#0a0e17;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f1f5f9;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;margin:0 auto;background:#111827;border-radius:12px;border:1px solid rgba(255,255,255,0.12);overflow:hidden;">
     <tr>
       <td style="padding:24px 28px;background:linear-gradient(135deg,#1e293b,#0f172a);border-bottom:2px solid #00d284;text-align:center;">
-        <h1 style="margin:0;font-size:20px;color:#fff;">📧 {$storeName}</h1>
+        <h1 style="margin:0;font-size:20px;color:#fff;">📧 {$eTestStore}</h1>
         <p style="margin:6px 0 0;font-size:12px;color:#00d284;font-weight:700;letter-spacing:0.6px;">TESTE DE ENVIO E RECEBIMENTO</p>
       </td>
     </tr>
@@ -274,7 +279,7 @@ class MerchantEmailAlertService
         </div>
         <p style="margin:0;font-size:13px;color:#94a3b8;line-height:1.6;">
           <strong>Data/Hora do disparo:</strong> {$now}<br>
-          <strong>Transporte utilizado:</strong> {$transportLabel}<br>
+          <strong>Transporte utilizado:</strong> {$eTestTransport}<br>
           Sempre que um cliente iniciar um checkout ou concluir uma compra na sua loja, você receberá um alerta instantâneo neste e-mail.
         </p>
       </td>
@@ -501,11 +506,18 @@ HTML;
             $this->writeSmtpCommand($socket, base64_encode($cfg['pass']));
             $this->expectSmtpCode($socket, [235], 'Autenticação SMTP (verifique usuário e senha/Senha de App)');
 
-            $fromAddress = $cfg['from_address'] !== '' ? $cfg['from_address'] : $cfg['user'];
+            $fromAddress = trim(str_replace(["\r", "\n"], '', $cfg['from_address'] !== '' ? $cfg['from_address'] : $cfg['user']));
+            if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
+                throw new RuntimeException('E-mail remetente SMTP inválido.');
+            }
+            $cleanTo = trim(str_replace(["\r", "\n"], '', $to));
+            if (!filter_var($cleanTo, FILTER_VALIDATE_EMAIL)) {
+                throw new RuntimeException('E-mail destinatário inválido.');
+            }
             $this->writeSmtpCommand($socket, "MAIL FROM:<{$fromAddress}>");
             $this->expectSmtpCode($socket, [250], 'MAIL FROM');
 
-            $this->writeSmtpCommand($socket, "RCPT TO:<{$to}>");
+            $this->writeSmtpCommand($socket, "RCPT TO:<{$cleanTo}>");
             $this->expectSmtpCode($socket, [250, 251], 'RCPT TO');
 
             $this->writeSmtpCommand($socket, 'DATA');

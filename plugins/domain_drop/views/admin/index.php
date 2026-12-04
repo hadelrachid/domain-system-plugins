@@ -3074,6 +3074,21 @@
                         badge.style.color = '#fff';
                         badge.innerHTML = '<i class="fas fa-check-circle"></i> ✅ No Ar';
                     }
+                    var card = document.getElementById('prod-card-' + productId);
+                    if (card) card.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+                    var ttlBadge = document.getElementById('prod-ttl-badge-' + productId);
+                    if (ttlBadge) {
+                        ttlBadge.style.color = '#38bdf8';
+                        ttlBadge.textContent = data.expires_at ? '⏳ Renovado' : '';
+                    }
+                    var toggleBtn = document.getElementById('prod-toggle-status-btn-' + productId);
+                    if (toggleBtn) {
+                        toggleBtn.onclick = function() { toggleProductLiveStatus(productId, 'draft'); };
+                        toggleBtn.style.color = '#fbbf24';
+                        toggleBtn.style.background = 'rgba(245, 158, 11, 0.12)';
+                        toggleBtn.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+                        toggleBtn.innerHTML = '<i class="fas fa-pause-circle"></i> ⏸️ Ocultar';
+                    }
                 } else {
                     if (btn) { btn.disabled = false; btn.innerHTML = orig; }
                     showToastFeedback((data && data.message) || 'Não foi possível revalidar.', 'error');

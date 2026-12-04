@@ -239,10 +239,17 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
             'expected_delivery_days = :days',
             'updated_at = :updated_at',
         ];
+        $cleanOrigin = strtoupper(trim($sellerOrigin));
+        if (!in_array($cleanOrigin, ['BR', 'CN', 'UNKNOWN'], true)) {
+            $cleanOrigin = 'UNKNOWN';
+        }
+        $cleanDays = ($cleanOrigin === 'UNKNOWN' && $expectedDays <= 0)
+            ? 0
+            : max(1, min(90, $expectedDays));
         $params = [
             ':ref'        => $orderRef,
-            ':origin'     => strtoupper($sellerOrigin) === 'CN' ? 'CN' : 'BR',
-            ':days'       => max(1, min(90, $expectedDays)),
+            ':origin'     => $cleanOrigin,
+            ':days'       => $cleanDays,
             ':updated_at' => date('Y-m-d H:i:s'),
         ];
 

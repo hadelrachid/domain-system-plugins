@@ -486,7 +486,8 @@ $seoPluginActive = isset($GLOBALS['app'])
     </div>
 
     <?php
-    $reviewsCountVal = (int)($product->attributes['reviews_count'] ?? ($product->ordersCount > 0 ? min(520, max(24, (int)round($product->ordersCount * 0.28))) : 38));
+    $realReviewsArr = is_array($product->attributes['reviews'] ?? null) ? $product->attributes['reviews'] : [];
+    $reviewsCountVal = count($realReviewsArr);
     $ratingScore = (float)($product->rating > 0 ? $product->rating : 4.8);
     ?>
 

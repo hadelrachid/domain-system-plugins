@@ -45,20 +45,19 @@ final class PaymentApprovalCoordinator
         $currentFulfillment = strtolower(trim((string)($order['fulfillment_status'] ?? 'pending')));
 
         if (!$transitioned) {
-            // Já estava pago: se fulfillment já concluído, encerra de forma idempotente.
-            if ($currentFulfillment === 'done') {
-                return ['outcome' => 'already_paid', 'error' => null];
-            }
-            // Se ainda estava pending/failed (ex.: retry), reconsulta estado atual no banco
+            // Se não transicionou pending -> paid, verifica o status real no banco.
+            // Pedidos cancelled ou refunded NUNCA podem disparar payment.approved!
             $fresh = $this->orderRepo->findById($orderId);
-            if (is_array($fresh)) {
-                $order = array_merge($order, $fresh);
-                if (strtolower(trim((string)($fresh['fulfillment_status'] ?? 'pending'))) === 'done') {
-                    return ['outcome' => 'already_paid', 'error' => null];
-                }
-            } else {
+            if (!is_array($fresh)) {
                 return ['outcome' => 'already_paid', 'error' => null];
             }
+            if (strtolower(trim((string)($fresh['status'] ?? ''))) !== 'paid') {
+                return ['outcome' => 'already_paid', 'error' => null];
+            }
+            if (strtolower(trim((string)($fresh['fulfillment_status'] ?? 'pending'))) === 'done') {
+                return ['outcome' => 'already_paid', 'error' => null];
+            }
+            $order = array_merge($order, $fresh);
         }
 
         // 2) Fato operacional: entrega ao fulfillment (DomainDrop / Academy / Alertas).

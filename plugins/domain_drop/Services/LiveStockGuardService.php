@@ -93,10 +93,10 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
             ];
         }
 
-        // Se o anúncio inteiro saiu do ar ou zerou totalmente o estoque, pausa no catálogo local automaticamente
+        // Se o anúncio inteiro saiu do ar ou zerou totalmente o estoque, pausa no catálogo local ('draft' = Quarentena/Revisão)
         if ($evaluation['product_offline'] === true) {
             try {
-                $this->catalogRepo->updateStatus($itemId, 'quarantine');
+                $this->catalogRepo->updateStatus($itemId, 'draft');
             } catch (Throwable $e) {
                 error_log("[DomainDrop][LiveStockGuard] Falha ao pausar produto esgotado #{$itemId}: " . $e->getMessage());
             }

@@ -137,9 +137,7 @@ class WebhookController
 
             $txId = (string)($result['transaction_id'] ?? '');
             try {
-                $updated = method_exists($this->orderRepo, 'markPaidIfPending')
-                    ? $this->orderRepo->markPaidIfPending((int)$order['id'], $txId)
-                    : $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
+                $updated = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
             } catch (Throwable $e) {
                 error_log('[commerce] Erro ao atualizar pedido pendente para pago order=' . $orderRef . ': ' . $e->getMessage());
                 return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
@@ -152,6 +150,12 @@ class WebhookController
                 }
                 error_log('[commerce] Falha ao atualizar pedido pendente para pago order=' . $orderRef);
                 return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
+            }
+
+            try {
+                $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
+            } catch (Throwable $e) {
+                // Não bloqueia confirmação do webhook se falha auxiliar
             }
 
             return new JsonResponse([

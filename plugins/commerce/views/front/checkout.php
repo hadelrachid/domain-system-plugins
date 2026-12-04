@@ -579,8 +579,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
         var standardShippingPrice = <?= json_encode((float)($standardShippingPrice ?? 0.0)) ?>;
         var shippingExtraPrice = standardShippingPrice;
         var selectedShippingMethod = 'standard';
-        var checkoutVariantsData = <?= json_encode($productVariants, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
-        var checkoutVariationAxes = <?= json_encode($variationAxes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+        var checkoutVariantsData = <?= json_encode($productVariants, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
 
         function onCheckoutVariantAxisChange(silent) {
             if (!checkoutVariantsData || checkoutVariantsData.length === 0) return;
@@ -1126,9 +1125,17 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
             if (existing) existing.remove();
 
             var esc = function(s) {
-                var d = document.createElement('div');
-                d.textContent = String(s || '');
-                return d.innerHTML;
+                return String(s || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            };
+            var safeUrl = function(u, fallback) {
+                var str = String(u || '').trim();
+                if (/^(https?:\/\/|\/)/i.test(str)) return str;
+                return fallback;
             };
 
             var cardsHtml = '';
@@ -1136,10 +1143,12 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                 cardsHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px;">';
                 similarProducts.forEach(function(p) {
                     var priceFmt = 'R$ ' + Number(p.price || 0).toFixed(2).replace('.', ',');
-                    var imgHtml = p.image
-                        ? '<img src="' + esc(p.image) + '" alt="' + esc(p.title) + '" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;">'
+                    var imgSrc = safeUrl(p.image, '');
+                    var imgHtml = imgSrc
+                        ? '<img src="' + esc(imgSrc) + '" alt="' + esc(p.title) + '" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;">'
                         : '';
-                    cardsHtml += '<a href="' + esc(p.url || (baseUrl + '/loja')) + '" style="display:flex;flex-direction:column;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;text-decoration:none;color:#f8fafc;transition:border-color .2s;" onmouseover="this.style.borderColor=\'#45f3ff\'" onmouseout="this.style.borderColor=\'rgba(255,255,255,0.12)\'">'
+                    var hrefSafe = safeUrl(p.url, baseUrl + '/loja');
+                    cardsHtml += '<a href="' + esc(hrefSafe) + '" style="display:flex;flex-direction:column;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;text-decoration:none;color:#f8fafc;transition:border-color .2s;" onmouseover="this.style.borderColor=\'#45f3ff\'" onmouseout="this.style.borderColor=\'rgba(255,255,255,0.12)\'">'
                         + imgHtml
                         + '<div style="font-size:0.82rem;font-weight:700;line-height:1.3;margin-bottom:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">' + esc(p.title) + '</div>'
                         + '<div style="margin-top:auto;font-size:0.9rem;font-weight:800;color:#00d284;">' + esc(priceFmt) + '</div>'

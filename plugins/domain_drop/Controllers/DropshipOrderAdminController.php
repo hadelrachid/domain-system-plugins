@@ -119,7 +119,9 @@ class DropshipOrderAdminController
             );
 
             if ($sellerOrigin !== '') {
-                $days = $expectedDays > 0 ? $expectedDays : ($sellerOrigin === 'CN' ? 25 : 7);
+                $days = $expectedDays > 0
+                    ? $expectedDays
+                    : ($sellerOrigin === 'CN' ? 25 : ($sellerOrigin === 'BR' ? 7 : 0));
                 $this->orderRepo->updateSellerAndSla(
                     $orderRef,
                     $sellerOrigin,

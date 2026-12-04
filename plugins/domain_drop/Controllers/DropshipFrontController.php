@@ -195,12 +195,19 @@ class DropshipFrontController
             $product = $this->catalogRepo->findBySlug($slug);
         }
 
-        if ($product === null || $product->status !== 'published') {
+        if ($product === null || $product->status !== 'published' || $product->isVisibilityExpired()) {
+            if ($product !== null && $product->status === 'published' && $product->isVisibilityExpired()) {
+                try {
+                    (new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))
+                        ->sweepExpiredProducts();
+                } catch (\Throwable $e) {
+                }
+            }
             return Response::json([
                 'success'      => true,
                 'available'    => false,
                 'reason'       => 'not_found',
-                'message'      => 'O estoque deste produto já acabou e ele não está mais disponível.',
+                'message'      => 'O estoque deste produto já acabou ou está em revalidação e não está disponível no momento.',
                 'stock'        => 0,
                 'stock_source' => 'catalog',
             ]);
@@ -331,6 +338,13 @@ class DropshipFrontController
             $criteria['sort'] = $sort;
         }
 
+        // Auto-oculta produtos cuja validade de vitrine expirou ANTES de calcular count/paginação
+        try {
+            (new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))
+                ->sweepExpiredProducts();
+        } catch (\Throwable $e) {
+        }
+
         $totalCount = $this->catalogRepo->count($criteria);
 
         // Se uma busca na vitrine geral com categoria restrita não encontrou nada, expande para busca global na loja
@@ -350,13 +364,6 @@ class DropshipFrontController
             $page = $totalPages;
         }
         $offset = ($page - 1) * $perPage;
-
-        // Auto-oculta produtos cuja validade de vitrine expirou (sem precisar de Cron externo)
-        try {
-            (new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))
-                ->sweepExpiredProducts();
-        } catch (\Throwable $e) {
-        }
 
         $products = $this->catalogRepo->list($criteria, $perPage, $offset);
         $categories = $this->catalogRepo->getCategories();
@@ -422,7 +429,14 @@ class DropshipFrontController
             $product = $this->resolveAndPersistMinedProduct($cleanSlug);
         }
 
-        if (!$product || !in_array((string)$product->status, ['published', 'active'], true)) {
+        if (!$product || !in_array((string)$product->status, ['published', 'active'], true) || $product->isVisibilityExpired()) {
+            if ($product !== null && in_array((string)$product->status, ['published', 'active'], true) && $product->isVisibilityExpired()) {
+                try {
+                    (new \DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService($this->catalogRepo, $this->apiClient))
+                        ->sweepExpiredProducts();
+                } catch (\Throwable $e) {
+                }
+            }
             return $this->render404ProductNotFound($baseUrl);
         }
 
@@ -458,7 +472,7 @@ class DropshipFrontController
     {
         $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
         $expected = $this->session !== null ? (string)$this->session->getCsrfToken() : '';
-        if ($expected !== '' && ($token === '' || !hash_equals($expected, $token))) {
+        if ($expected === '' || $token === '' || !hash_equals($expected, $token)) {
             return Response::json(['success' => false, 'message' => 'Token de segurança inválido. Recarregue a página.'], 403);
         }
 
@@ -478,15 +492,14 @@ class DropshipFrontController
         // Verifica se o cliente logado comprou este produto na loja para conceder selo real de Compra Verificada
         $verifiedPurchase = false;
         if ($this->session !== null && $this->orderRepo !== null) {
-            $custEmail = strtolower(trim((string)$this->session->get('dropship_customer_email', '')));
+            $custEmail = strtolower(trim((string)($this->session->get('customer_email', '') ?: $this->session->get('user_email', ''))));
             if ($custEmail !== '') {
                 try {
                     foreach ($this->orderRepo->findByCustomerEmail($custEmail, 50) as $ord) {
                         $ordStatus = strtolower((string)($ord['status'] ?? ''));
-                        if (in_array($ordStatus, ['paid', 'shipped', 'delivered'], true)
-                            && ((int)($ord['product_id'] ?? 0) === $product->id
-                                || ((string)($ord['aliexpress_product_id'] ?? '') !== '' && (string)$ord['aliexpress_product_id'] === $product->aliexpressId))
-                        ) {
+                        $matchesAe = ((string)($ord['aliexpress_product_id'] ?? '') !== '' && (string)$ord['aliexpress_product_id'] === $product->aliexpressId);
+                        $matchesSlug = ((string)($ord['product_slug'] ?? '') !== '' && (string)$ord['product_slug'] === $product->slug);
+                        if (in_array($ordStatus, ['paid', 'shipped', 'delivered'], true) && ($matchesAe || $matchesSlug)) {
                             $verifiedPurchase = true;
                             break;
                         }

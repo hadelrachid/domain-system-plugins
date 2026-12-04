@@ -397,6 +397,7 @@ class OrdersAdminController
         if ($updated && $previousStatus !== $status && $status === 'paid' && $this->dispatcher !== null) {
             $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order);
             $this->dispatcher->dispatch('payment.approved', $eventPayload);
+            $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);
         } elseif ($updated && $previousStatus !== $status && $status === 'refunded' && $this->dispatcher !== null) {
             $eventPayload = [
                 'user_id'   => (int)$order['user_id'],
