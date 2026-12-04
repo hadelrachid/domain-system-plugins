@@ -17,13 +17,17 @@ class SeoMiddleware implements MiddlewareInterface
 {
     private HtmlOptimizerInterface $htmlOptimizer;
     private SeoManagerInterface $seo;
-    private ?EventDispatcherInterface $events;
+    /** @var EventDispatcherInterface|callable|null */
+    private $events;
     private ?SessionManagerInterface $session;
 
+    /**
+     * @param EventDispatcherInterface|callable|null $events
+     */
     public function __construct(
         HtmlOptimizerInterface $htmlOptimizer,
         SeoManagerInterface $seo,
-        ?EventDispatcherInterface $events = null,
+        EventDispatcherInterface|callable|null $events = null,
         ?SessionManagerInterface $session = null
     ) {
         $this->htmlOptimizer = $htmlOptimizer;
@@ -103,13 +107,15 @@ class SeoMiddleware implements MiddlewareInterface
                         'is_admin'          => $isAdmin,
                         'csrf_token'        => $this->session !== null ? (string)$this->session->getCsrfToken() : '',
                         'request_path'      => $uri,
-                        'current_cat'       => trim((string)$request->query('cat', '')),
-                        'current_q'         => trim((string)$request->query('q', '')),
-                        'current_sort'      => trim((string)$request->query('sort', '')),
+                        'current_cat'       => trim((string)$request->input('cat', '')),
+                        'current_q'         => trim((string)$request->input('q', '')),
+                        'current_sort'      => trim((string)$request->input('sort', '')),
                         'current_dept_code' => '',
                     ];
                     if ($this->events !== null) {
-                        $filteredLayout = $this->events->applyFilters('theme.layout.data', $layoutData, $themeName, $request);
+                        $filteredLayout = is_callable($this->events)
+                            ? ($this->events)($layoutData, $themeName, $request)
+                            : $this->events->applyFilters('theme.layout.data', $layoutData, $themeName, $request);
                         if (is_array($filteredLayout)) {
                             $layoutData = $filteredLayout;
                         }

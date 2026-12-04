@@ -57,6 +57,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('seo.sitemap.collect');
         $os->provideHook('seo.robots.disallow');
         $os->provideHook('seo.merchant_feed.collect');
+        $os->provideHook('theme.layout.data');
         $os->listenHook('router.before_dispatch');
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
@@ -208,6 +209,28 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     $container->make(RobotsTxtGeneratorInterface::class),
                     $runtime,
                     $container->make(MerchantFeedGeneratorInterface::class)
+                );
+            }
+        );
+
+        // 2.9 Middleware Global de SEO com filtro 'theme.layout.data' via OsRuntime (OS 2.0)
+        $runtime->bind(
+            SeoMiddleware::class,
+            function ($container) use ($runtime) {
+                $session = null;
+                try {
+                    $session = $runtime->getLink('core.session');
+                } catch (\Throwable $e) {
+                    $session = null;
+                }
+                return new SeoMiddleware(
+                    $container->make(HtmlOptimizerInterface::class),
+                    $container->make(SeoManagerInterface::class),
+                    static function (array $data, string $themeName, \DomainSystem\Core\Http\Request $request) use ($runtime): array {
+                        $filtered = $runtime->applyFilter('theme.layout.data', $data, $themeName, $request);
+                        return is_array($filtered) ? $filtered : $data;
+                    },
+                    $session
                 );
             }
         );

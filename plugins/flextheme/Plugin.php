@@ -31,7 +31,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('shortcodes.register');
         $os->listenHook('admin.menu');
+        $os->provideHook('theme.home.data');
         $os->requireLink('core.theme_parts');
+        $os->requireLink('core.session');
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -39,6 +41,37 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
     // ════════════════════════════════════════════════════════════════════
     public function osBoot(OsRuntimeInterface $runtime): void
     {
+        $runtime->bind(ThemeController::class, function ($container) use ($runtime) {
+            $session = null;
+            try {
+                $session = $runtime->getLink('core.session');
+            } catch (\Throwable $e) {
+                $session = null;
+            }
+            $partRenderer = null;
+            try {
+                $partRenderer = $runtime->getLink('core.theme_parts');
+            } catch (\Throwable $e) {
+                $partRenderer = $container->has(\DomainSystem\Core\Theme\Parts\Contracts\ThemePartRendererInterface::class)
+                    ? $container->make(\DomainSystem\Core\Theme\Parts\Contracts\ThemePartRendererInterface::class)
+                    : null;
+            }
+            return new ThemeController(
+                $container->make(\DomainSystem\Core\Contracts\SiteStateInterface::class),
+                $partRenderer,
+                $container->has(\DomainSystem\Core\Contracts\ShortcodeManagerInterface::class)
+                    ? $container->make(\DomainSystem\Core\Contracts\ShortcodeManagerInterface::class)
+                    : null,
+                $container->make(\DomainSystem\Core\Theme\Parts\Contracts\PublicUrlResolverInterface::class),
+                $container->make(\DomainSystem\Core\Contracts\ThemePathResolverInterface::class),
+                null,
+                static function (array $data, string $themeName, string $baseUrl) use ($runtime): array {
+                    $filtered = $runtime->applyFilter('theme.home.data', $data, $themeName, $baseUrl);
+                    return is_array($filtered) ? $filtered : $data;
+                },
+                $session
+            );
+        });
         // ──────────────────────────────────────────────────────────────
         //  MOTOR DE TEMAS (Renderização Frontend)
         // ──────────────────────────────────────────────────────────────

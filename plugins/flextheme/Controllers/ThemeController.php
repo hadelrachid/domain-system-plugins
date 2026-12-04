@@ -22,9 +22,13 @@ class ThemeController
     private PublicUrlResolverInterface $urlResolver;
     private ThemePathResolverInterface $themeResolver;
     private string $baseRoot;
-    private ?EventDispatcherInterface $events;
+    /** @var EventDispatcherInterface|callable|null */
+    private $events;
     private ?SessionManagerInterface $session;
 
+    /**
+     * @param EventDispatcherInterface|callable|null $events
+     */
     public function __construct(
         SiteStateInterface $siteState,
         ?ThemePartRendererInterface $partRenderer,
@@ -32,7 +36,7 @@ class ThemeController
         PublicUrlResolverInterface $urlResolver,
         ThemePathResolverInterface $themeResolver,
         ?string $baseRoot = null,
-        ?EventDispatcherInterface $events = null,
+        EventDispatcherInterface|callable|null $events = null,
         ?SessionManagerInterface $session = null
     ) {
         $this->siteState = $siteState;
@@ -140,7 +144,9 @@ class ThemeController
         ];
 
         if ($this->events !== null) {
-            $filtered = $this->events->applyFilters('theme.home.data', $data, $themeName, $baseUrl);
+            $filtered = is_callable($this->events)
+                ? ($this->events)($data, $themeName, $baseUrl)
+                : $this->events->applyFilters('theme.home.data', $data, $themeName, $baseUrl);
             if (is_array($filtered)) {
                 $data = $filtered;
             }
