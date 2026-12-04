@@ -172,6 +172,33 @@ class SchemaOrgBuilder implements StructuredDataBuilderInterface
         return $schema;
     }
 
+    public function buildWebSite(array $data): array
+    {
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type'    => 'WebSite',
+            'name'     => trim((string)($data['name'] ?? '')),
+        ];
+
+        if (!empty($data['url'])) {
+            $schema['url'] = (string)$data['url'];
+        }
+
+        $searchTarget = trim((string)($data['search_url_template'] ?? ''));
+        if ($searchTarget !== '') {
+            $schema['potentialAction'] = [
+                '@type'       => 'SearchAction',
+                'target'      => [
+                    '@type'       => 'EntryPoint',
+                    'urlTemplate' => $searchTarget,
+                ],
+                'query-input' => 'required name=search_term_string',
+            ];
+        }
+
+        return $schema;
+    }
+
     public function renderScripts(array $schemas): string
     {
         $output = '';

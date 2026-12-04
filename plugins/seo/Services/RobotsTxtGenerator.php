@@ -15,10 +15,14 @@ class RobotsTxtGenerator implements RobotsTxtGeneratorInterface
     private const DEFAULT_DISALLOW = [
         '/admin',
         '/login',
+        '/entrar',
+        '/cadastro',
+        '/sair',
         '/checkout',
         '/minha-conta',
         '/api',
         '/webhook',
+        '/dropship/cron-tick',
     ];
 
     public function generate(string $baseUrl, array $disallowPaths = []): string

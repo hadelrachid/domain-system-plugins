@@ -88,6 +88,21 @@ class SeoManager implements SeoManagerInterface
         return $this;
     }
 
+    public function getDescription(): string
+    {
+        return $this->description;
+    }
+
+    public function hasSocialCard(): bool
+    {
+        return !empty($this->socialCardData);
+    }
+
+    public function hasJsonLd(): bool
+    {
+        return !empty($this->jsonLdSchemas);
+    }
+
     public function setCanonical(string $url): self
     {
         $this->canonical = $url;

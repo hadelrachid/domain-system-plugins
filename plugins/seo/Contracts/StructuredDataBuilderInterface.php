@@ -34,6 +34,14 @@ interface StructuredDataBuilderInterface
     public function buildOrganization(array $data): array;
 
     /**
+     * Constrói o schema WebSite com SearchAction opcional para sitelinks de busca no Google.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function buildWebSite(array $data): array;
+
+    /**
      * Serializa um ou mais schemas em blocos <script type="application/ld+json">
      * imunes a quebra de tag e XSS (JSON_HEX_TAG).
      *
