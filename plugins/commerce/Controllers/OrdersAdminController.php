@@ -14,6 +14,7 @@ use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
+use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 
 /**
  * Painel Administrativo do DomainCommerce (SRP / DIP / Sem Superglobais).
@@ -25,19 +26,22 @@ class OrdersAdminController
     private PaymentGatewayRegistryInterface $gatewayRegistry;
     private ?CommerceSettingsInterface $settings;
     private ?EventDispatcherInterface $dispatcher;
+    private ?MerchantEmailAlertService $alertService;
 
     public function __construct(
         SessionManagerInterface $session,
         OrderRepositoryInterface $orderRepo,
         PaymentGatewayRegistryInterface $gatewayRegistry,
         ?CommerceSettingsInterface $settings = null,
-        ?EventDispatcherInterface $dispatcher = null
+        ?EventDispatcherInterface $dispatcher = null,
+        ?MerchantEmailAlertService $alertService = null
     ) {
         $this->session = $session;
         $this->orderRepo = $orderRepo;
         $this->gatewayRegistry = $gatewayRegistry;
         $this->settings = $settings;
         $this->dispatcher = $dispatcher;
+        $this->alertService = $alertService;
     }
 
     /**
@@ -163,6 +167,15 @@ class OrdersAdminController
                 'clickbank_enabled'        => (bool)$request->input('clickbank_enabled'),
                 'clickbank_secret'         => trim((string)$request->input('clickbank_secret', '')),
                 'active_currency'          => (string)($request->input('active_currency') ?: 'BRL'),
+                'merchant_alert_enabled'    => (bool)$request->input('merchant_alert_enabled'),
+                'merchant_alert_emails'     => trim((string)$request->input('merchant_alert_emails', '')),
+                'merchant_alert_on_attempt' => (bool)$request->input('merchant_alert_on_attempt'),
+                'merchant_alert_on_paid'    => (bool)$request->input('merchant_alert_on_paid'),
+                'merchant_smtp_host'        => trim((string)$request->input('merchant_smtp_host', '')),
+                'merchant_smtp_port'        => (int)($request->input('merchant_smtp_port') ?: 465),
+                'merchant_smtp_user'        => trim((string)$request->input('merchant_smtp_user', '')),
+                'merchant_smtp_pass'        => trim((string)$request->input('merchant_smtp_pass', '')),
+                'merchant_smtp_from_name'   => trim((string)($request->input('merchant_smtp_from_name') ?: 'RachidD Store')),
             ];
 
             $this->settings->save($data);
@@ -253,6 +266,53 @@ class OrdersAdminController
         }
 
         $result = $ppGateway->testCredentials($clientId, $clientSecret, $sandboxOverride);
+
+        return new JsonResponse([
+            'success' => true,
+            'result'  => $result,
+        ]);
+    }
+
+    /**
+     * Envia um e-mail real de teste para validar envio e recebimento dos alertas do lojista:
+     * POST /admin/commerce/test-alert-email
+     */
+    public function testAlertEmail(Request $request): ResponseInterface
+    {
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expectedToken = (string)$this->session->getCsrfToken();
+        if ($token === '' || !hash_equals($expectedToken, $token)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $alertService = $this->alertService;
+        if ($alertService === null && $this->settings !== null) {
+            $alertService = new MerchantEmailAlertService($this->settings, null, $this->orderRepo);
+        }
+
+        if ($alertService === null) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => 'Serviço de alertas de e-mail indisponível.',
+            ], 500);
+        }
+
+        $overrides = [];
+        foreach ([
+            'merchant_alert_emails',
+            'merchant_smtp_host',
+            'merchant_smtp_port',
+            'merchant_smtp_user',
+            'merchant_smtp_pass',
+            'merchant_smtp_from_name',
+        ] as $field) {
+            $val = $request->input($field);
+            if ($val !== null) {
+                $overrides[$field] = $val;
+            }
+        }
+
+        $result = $alertService->sendTestEmail($overrides);
 
         return new JsonResponse([
             'success' => true,

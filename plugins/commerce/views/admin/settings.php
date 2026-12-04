@@ -368,6 +368,105 @@
             </div>
         </div>
 
+        <!-- CARD 6: ALERTAS DE VENDAS POR E-MAIL (NOTIFICAÇÕES DO LOJISTA) -->
+        <?php
+            $alertOnAttempt = array_key_exists('merchant_alert_on_attempt', $settings)
+                ? !empty($settings['merchant_alert_on_attempt'])
+                : true;
+            $alertOnPaid = array_key_exists('merchant_alert_on_paid', $settings)
+                ? !empty($settings['merchant_alert_on_paid'])
+                : true;
+            $smtpPort = (int)($settings['merchant_smtp_port'] ?? 465);
+            if ($smtpPort <= 0) {
+                $smtpPort = 465;
+            }
+        ?>
+        <div style="background: rgba(15, 22, 32, 0.85); border: 1px solid rgba(56, 189, 248, 0.32); border-radius: 10px; padding: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                <h2 style="font-size: 1.15rem; font-weight: 700; color: #38bdf8; margin: 0;">
+                    📧 Alertas de Vendas por E-mail (Notificações do Lojista)
+                </h2>
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; color: #f8fafc; font-weight: 600;">
+                    <input type="checkbox" name="merchant_alert_enabled" id="merchant_alert_enabled_input" value="1" <?= !empty($settings['merchant_alert_enabled']) ? 'checked' : '' ?>>
+                    Ativar Alertas por E-mail
+                </label>
+            </div>
+
+            <p style="font-size: 0.85rem; color: #94a3b8; margin: 0 0 16px 0; line-height: 1.55;">
+                Receba avisos instantâneos no seu <strong>Gmail</strong> (ou qualquer e-mail) sempre que um cliente tentar finalizar uma compra (gerar Pix, abrir checkout ou ter cartão recusado) e quando o pagamento for aprovado.
+            </p>
+
+            <div style="display: grid; gap: 14px;">
+                <div>
+                    <label style="display: block; font-size: 0.85rem; color: #cbd5e1; margin-bottom: 6px; font-weight: 600;">E-mail(s) de Destino para Alertas</label>
+                    <input type="text" id="merchant_alert_emails_input" name="merchant_alert_emails" value="<?= htmlspecialchars((string)($settings['merchant_alert_emails'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="seuemail@gmail.com (pode separar vários por vírgula)" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 10px 14px; color: #fff; font-family: monospace;">
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 18px; padding: 12px 14px; background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
+                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.86rem; color: #f59e0b; font-weight: 600;">
+                        <input type="checkbox" name="merchant_alert_on_attempt" value="1" <?= $alertOnAttempt ? 'checked' : '' ?>>
+                        ⏳ Avisar a cada tentativa de compra (aguardando Pix/Checkout ou recusado)
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.86rem; color: #00d284; font-weight: 600;">
+                        <input type="checkbox" name="merchant_alert_on_paid" value="1" <?= $alertOnPaid ? 'checked' : '' ?>>
+                        💰 Avisar a cada venda aprovada / pagamento concluído
+                    </label>
+                </div>
+
+                <!-- Configuração SMTP de Disparo -->
+                <div style="background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 16px;">
+                    <div style="font-size: 0.86rem; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">
+                        🔐 Servidor SMTP de Disparo <span style="font-weight: 400; color: #94a3b8;">(opcional se já configurado no .env)</span>
+                    </div>
+                    <p style="font-size: 0.78rem; color: #94a3b8; margin: 0 0 14px 0; line-height: 1.5;">
+                        <strong>Hostinger:</strong> Host <code style="color:#38bdf8;">smtp.hostinger.com</code>, Porta <code style="color:#38bdf8;">465</code> (SSL), Usuário <code style="color:#38bdf8;">contato@rachidd.com</code> e senha do e-mail.<br>
+                        <strong>Gmail:</strong> Host <code style="color:#38bdf8;">smtp.gmail.com</code>, Porta <code style="color:#38bdf8;">587</code> (STARTTLS), seu e-mail Gmail e uma <strong>Senha de App</strong> do Google.
+                    </p>
+
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div>
+                            <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Host SMTP</label>
+                            <input type="text" id="merchant_smtp_host_input" name="merchant_smtp_host" value="<?= htmlspecialchars((string)($settings['merchant_smtp_host'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="smtp.hostinger.com" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 12px; color: #fff; font-family: monospace;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Porta (465 SSL / 587 TLS)</label>
+                            <input type="number" id="merchant_smtp_port_input" name="merchant_smtp_port" value="<?= $smtpPort ?>" min="1" max="65535" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 12px; color: #fff; font-family: monospace;">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div>
+                            <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Usuário / E-mail Remetente SMTP</label>
+                            <input type="text" id="merchant_smtp_user_input" name="merchant_smtp_user" value="<?= htmlspecialchars((string)($settings['merchant_smtp_user'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="contato@rachidd.com" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 12px; color: #fff; font-family: monospace;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Senha SMTP (ou Senha de App)</label>
+                            <div style="position: relative;">
+                                <input type="password" id="merchant_smtp_pass_input" name="merchant_smtp_pass" value="<?= htmlspecialchars((string)($settings['merchant_smtp_pass'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="••••••••••••" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 40px 9px 12px; color: #fff; font-family: monospace;">
+                                <button type="button" onclick="commTogglePass('merchant_smtp_pass_input', this)" title="Mostrar/Ocultar senha" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 1rem; padding: 2px;">👁️</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Nome do Remetente (como aparece no Gmail)</label>
+                        <input type="text" id="merchant_smtp_from_name_input" name="merchant_smtp_from_name" value="<?= htmlspecialchars((string)($settings['merchant_smtp_from_name'] ?? 'RachidD Store'), ENT_QUOTES, 'UTF-8') ?>" placeholder="RachidD Store" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 12px; color: #fff;">
+                    </div>
+                </div>
+
+                <!-- Botão de Teste Real de Envio e Recebimento -->
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <button type="button" id="btn_test_alert_email" onclick="testMerchantAlertEmail()" style="background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); padding: 10px 18px; border-radius: 8px; font-weight: 700; font-size: 0.88rem; cursor: pointer;">
+                        📧 Testar Envio e Recebimento
+                    </button>
+                    <span style="font-size: 0.78rem; color: #94a3b8;">
+                        Envia um e-mail real com um código único (<code>TEST-XXXXXX</code>) para você confirmar a chegada na sua caixa de entrada.
+                    </span>
+                </div>
+                <div id="merchant_alert_status_box" style="display: none; padding: 12px 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.5;"></div>
+            </div>
+        </div>
+
         <div style="text-align: right; margin-top: 8px;">
             <button type="submit" style="background: linear-gradient(135deg, #00d284, #00b370); color: #000; border: none; padding: 13px 32px; border-radius: 8px; font-weight: 800; font-size: 1rem; cursor: pointer; box-shadow: 0 4px 18px rgba(0,210,132,0.3);">
                 💾 Salvar Configurações
@@ -580,6 +679,68 @@
                 btn.disabled = false;
                 btn.textContent = '⚡ Testar Chave Secreta do Stripe';
                 notify('Erro de conexão ao testar Stripe: ' + err, 'error');
+            });
+        }
+
+        function testMerchantAlertEmail() {
+            var emails = (document.getElementById('merchant_alert_emails_input') || {}).value || '';
+            var host = (document.getElementById('merchant_smtp_host_input') || {}).value || '';
+            var port = (document.getElementById('merchant_smtp_port_input') || {}).value || '465';
+            var user = (document.getElementById('merchant_smtp_user_input') || {}).value || '';
+            var pass = (document.getElementById('merchant_smtp_pass_input') || {}).value || '';
+            var fromName = (document.getElementById('merchant_smtp_from_name_input') || {}).value || '';
+            var box = document.getElementById('merchant_alert_status_box');
+            var btn = document.getElementById('btn_test_alert_email');
+
+            if (!emails.trim()) {
+                notify('Informe ao menos um e-mail de destino (ex.: seuemail@gmail.com) para testar.', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Enviando e-mail de teste...';
+            box.style.display = 'none';
+
+            fetch(<?= json_encode($baseUrl) ?> + '/admin/commerce/test-alert-email', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({
+                    csrf_token: <?= json_encode($csrfToken) ?>,
+                    merchant_alert_emails: emails.trim(),
+                    merchant_smtp_host: host.trim(),
+                    merchant_smtp_port: parseInt(port, 10) || 465,
+                    merchant_smtp_user: user.trim(),
+                    merchant_smtp_pass: pass,
+                    merchant_smtp_from_name: fromName.trim()
+                })
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+                btn.disabled = false;
+                btn.textContent = '📧 Testar Envio e Recebimento';
+                if (data && data.success && data.result) {
+                    box.style.display = 'block';
+                    if (data.result.ok) {
+                        box.style.background = 'rgba(0, 210, 132, 0.12)';
+                        box.style.color = '#00d284';
+                        box.style.border = '1px solid rgba(0, 210, 132, 0.35)';
+                        box.innerHTML = '🟢 <strong>OK:</strong> ' + commEscHtml(data.result.message);
+                        notify('E-mail de teste disparado! Confira sua caixa de entrada.', 'success');
+                    } else {
+                        box.style.background = 'rgba(239, 68, 68, 0.12)';
+                        box.style.color = '#ef4444';
+                        box.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+                        box.innerHTML = '🔴 <strong>Erro:</strong> ' + commEscHtml(data.result.message);
+                        notify(data.result.message, 'error');
+                    }
+                } else {
+                    notify((data && data.message) ? data.message : 'Falha ao enviar e-mail de teste.', 'error');
+                }
+            })
+            .catch(function(err) {
+                btn.disabled = false;
+                btn.textContent = '📧 Testar Envio e Recebimento';
+                notify('Erro de conexão ao testar e-mail: ' + err, 'error');
             });
         }
 

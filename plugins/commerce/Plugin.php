@@ -26,6 +26,7 @@ use DomainSystem\Plugins\commerce\Services\Gateways\MonetizzeGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\PayPalGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\StripeGateway;
 use DomainSystem\Plugins\commerce\Services\JsonCommerceSettings;
+use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 use DomainSystem\Plugins\commerce\Services\PaymentGatewayRegistry;
 use DomainSystem\Plugins\commerce\Services\PurchasableItemResolver;
 
@@ -44,6 +45,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('payment.approved');
         $os->provideHook('payment.refunded');
         $os->provideHook('dropship.order_created');
+        $os->listenHook('payment.approved');
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
     }
@@ -58,6 +60,28 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         // 2. Repositório de Pedidos Financeiros (DIP)
         $runtime->singleton(OrderRepositoryInterface::class, function () use ($runtime) {
             return new PdoOrderRepository($runtime->getLink('core.db'));
+        });
+
+        // 2.5 Serviço de Alertas por E-mail para o Lojista (SRP / DIP)
+        $runtime->singleton(MerchantEmailAlertService::class, function ($c = null) use ($runtime) {
+            $fallbackMailer = null;
+            try {
+                if (interface_exists(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class)) {
+                    if ($runtime->has(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class)) {
+                        $fallbackMailer = $runtime->make(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class);
+                    } elseif (is_object($c) && method_exists($c, 'has') && $c->has(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class)) {
+                        $fallbackMailer = $c->make(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $fallbackMailer = null;
+            }
+
+            return new MerchantEmailAlertService(
+                settings: $runtime->make(CommerceSettingsInterface::class),
+                fallbackMailer: $fallbackMailer,
+                orderRepo: $runtime->make(OrderRepositoryInterface::class)
+            );
         });
 
         // 3. Registro e Resolução de Gateways de Pagamento (Mercado Pago, PayPal, Stripe e Extensíveis)
@@ -184,7 +208,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 settings: $runtime->make(CommerceSettingsInterface::class),
                 dropshipOrderFinder: $dropshipOrderFinder,
                 dropshipCustomerFinder: $dropshipCustomerFinder,
-                dropshipCustomerAddressSaver: $dropshipCustomerAddressSaver
+                dropshipCustomerAddressSaver: $dropshipCustomerAddressSaver,
+                alertService: $runtime->make(MerchantEmailAlertService::class)
             );
         });
 
@@ -247,7 +272,22 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/commerce/test-mercadopago', [OrdersAdminController::class, 'testMercadoPago'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/test-stripe', [OrdersAdminController::class, 'testStripe'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/test-paypal', [OrdersAdminController::class, 'testPayPal'], 'commerce', ['admin']);
+            $router->addRoute('POST', '/admin/commerce/test-alert-email', [OrdersAdminController::class, 'testAlertEmail'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/orders/{id}/status', [OrdersAdminController::class, 'updateOrderStatus'], 'commerce', ['admin']);
+        });
+
+        // 7. Alerta de E-mail para o Lojista em pagamentos aprovados (todos os gateways e webhooks)
+        $runtime->onHook('payment.approved', function ($payload) use ($runtime) {
+            if (!is_array($payload)) {
+                return;
+            }
+            try {
+                /** @var MerchantEmailAlertService $alertService */
+                $alertService = $runtime->make(MerchantEmailAlertService::class);
+                $alertService->notifyPaymentApproved($payload);
+            } catch (\Throwable $e) {
+                error_log('[Commerce] Falha no alerta de venda aprovada: ' . $e->getMessage());
+            }
         });
     }
 

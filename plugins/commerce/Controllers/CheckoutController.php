@@ -17,6 +17,7 @@ use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
 use DomainSystem\Plugins\commerce\Contracts\SellerAwarePurchasableInterface;
+use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 use DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder;
 
 /**
@@ -37,6 +38,7 @@ class CheckoutController
     private $dropshipCustomerFinder;
     /** @var callable|null */
     private $dropshipCustomerAddressSaver;
+    private ?MerchantEmailAlertService $alertService;
 
     public function __construct(
         SessionManagerInterface $session,
@@ -48,7 +50,8 @@ class CheckoutController
         ?CommerceSettingsInterface $settings = null,
         ?callable $dropshipOrderFinder = null,
         ?callable $dropshipCustomerFinder = null,
-        ?callable $dropshipCustomerAddressSaver = null
+        ?callable $dropshipCustomerAddressSaver = null,
+        ?MerchantEmailAlertService $alertService = null
     ) {
         $this->session = $session;
         $this->orderRepo = $orderRepo;
@@ -60,6 +63,7 @@ class CheckoutController
         $this->dropshipOrderFinder = $dropshipOrderFinder;
         $this->dropshipCustomerFinder = $dropshipCustomerFinder;
         $this->dropshipCustomerAddressSaver = $dropshipCustomerAddressSaver;
+        $this->alertService = $alertService;
     }
 
     private function isDemoModeEnabled(): bool
@@ -787,7 +791,48 @@ class CheckoutController
                 $payload['warning'] = 'MODO DEMONSTRAÇÃO: Nenhum pagamento real foi processado.';
             }
 
+            if ($this->alertService !== null) {
+                try {
+                    $this->alertService->notifyCheckoutAttempted([
+                        'status'         => 'pending',
+                        'order_ref'      => $orderRef,
+                        'item_type'      => $itemType,
+                        'item_id'        => $courseId,
+                        'product_title'  => (string)($orderData['description'] ?? ''),
+                        'total'          => $total,
+                        'customer_name'  => $studentName,
+                        'customer_email' => $studentEmail,
+                        'customer_phone' => $payerPhone,
+                        'gateway'        => $gatewayId,
+                        'payment_method' => (string)($paymentResult->paymentMethod ?: $paymentMethod),
+                    ]);
+                } catch (\Throwable $e) {
+                    error_log("[Commerce] Falha ao notificar tentativa de compra (pending) order={$orderRef}: " . $e->getMessage());
+                }
+            }
+
             return new JsonResponse($payload);
+        }
+
+        if ($this->alertService !== null) {
+            try {
+                $this->alertService->notifyCheckoutAttempted([
+                    'status'         => 'failed',
+                    'order_ref'      => $orderRef,
+                    'item_type'      => $itemType,
+                    'item_id'        => $courseId,
+                    'product_title'  => (string)($orderData['description'] ?? ''),
+                    'total'          => $total,
+                    'customer_name'  => $studentName,
+                    'customer_email' => $studentEmail,
+                    'customer_phone' => $payerPhone,
+                    'gateway'        => $gatewayId,
+                    'payment_method' => $paymentMethod,
+                    'failure_reason' => (string)($paymentResult->message ?: 'Falha ao processar o pagamento.'),
+                ]);
+            } catch (\Throwable $e) {
+                error_log("[Commerce] Falha ao notificar tentativa de compra (failed) order={$orderRef}: " . $e->getMessage());
+            }
         }
 
         return new JsonResponse([
