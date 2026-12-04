@@ -62,14 +62,23 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
             ':updated_at'          => $updatedAt,
         ];
 
-        $origin = strtoupper((string)($data['seller_origin'] ?? 'BR'));
-        $defaultDays = ($origin === 'CN') ? 25 : 7;
+        $origin = strtoupper(trim((string)($data['seller_origin'] ?? 'UNKNOWN')));
+        if (!in_array($origin, ['BR', 'CN', 'UNKNOWN'], true)) {
+            $origin = 'UNKNOWN';
+        }
+        $defaultDays = match ($origin) {
+            'BR'    => 7,
+            'CN'    => 25,
+            default => 0, // 0 = sem evidência / prazo a confirmar pelo fornecedor (compatível com NOT NULL em bases legadas)
+        };
 
         $optionalMap = [
             'seller_origin'          => $origin,
             'seller_name'            => isset($data['seller_name']) ? (string)$data['seller_name'] : null,
             'seller_email'           => isset($data['seller_email']) ? (string)$data['seller_email'] : null,
-            'expected_delivery_days' => isset($data['expected_delivery_days']) ? max(1, (int)$data['expected_delivery_days']) : $defaultDays,
+            'expected_delivery_days' => (isset($data['expected_delivery_days']) && (int)$data['expected_delivery_days'] > 0)
+                ? (int)$data['expected_delivery_days']
+                : $defaultDays,
             'sdk_delivered_at'       => isset($data['sdk_delivered_at']) ? (string)$data['sdk_delivered_at'] : null,
             'sdk_tracking_summary'   => isset($data['sdk_tracking_summary']) ? (string)$data['sdk_tracking_summary'] : null,
             'product_slug'           => isset($data['product_slug']) ? (string)$data['product_slug'] : null,
@@ -282,6 +291,68 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
         $stmt = $this->pdo->prepare($sql);
 
         return $stmt->execute($params);
+    }
+
+    public function claimForDispatch(string $orderRef): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE domain_drop_orders
+                SET status = 'dispatching', updated_at = :updated_at
+              WHERE order_ref = :ref
+                AND status = 'paid'
+                AND (aliexpress_order_id IS NULL OR aliexpress_order_id = '')"
+        );
+        $stmt->execute([
+            ':updated_at' => date('Y-m-d H:i:s'),
+            ':ref'        => $orderRef,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    public function releaseDispatchClaim(string $orderRef, string $newStatus = 'paid'): bool
+    {
+        $allowed = in_array($newStatus, ['paid', 'dispatch_unknown'], true) ? $newStatus : 'dispatch_unknown';
+        $stmt = $this->pdo->prepare(
+            "UPDATE domain_drop_orders
+                SET status = :status, updated_at = :updated_at
+              WHERE order_ref = :ref
+                AND status = 'dispatching'"
+        );
+        $stmt->execute([
+            ':status'     => $allowed,
+            ':updated_at' => date('Y-m-d H:i:s'),
+            ':ref'        => $orderRef,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    public function markDispatched(string $orderRef, string $aliExpressOrderId, ?string $trackingCode = null): bool
+    {
+        $fields = [
+            'status = :status',
+            'aliexpress_order_id = :ae_id',
+            'updated_at = :updated_at',
+        ];
+        $params = [
+            ':status'     => 'paid',
+            ':ae_id'      => $aliExpressOrderId,
+            ':updated_at' => date('Y-m-d H:i:s'),
+            ':ref'        => $orderRef,
+        ];
+
+        if ($trackingCode !== null && trim($trackingCode) !== '') {
+            $fields[] = 'tracking_code = :tracking';
+            $params[':tracking'] = trim($trackingCode);
+        }
+
+        $sql = "UPDATE domain_drop_orders SET " . implode(', ', $fields)
+            . " WHERE order_ref = :ref AND status IN ('dispatching', 'paid')";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->rowCount() === 1;
     }
 
     public function list(array $filters = [], int $limit = 50, int $offset = 0): array

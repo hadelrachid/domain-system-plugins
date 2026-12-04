@@ -17,8 +17,10 @@ use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
 use DomainSystem\Plugins\commerce\Contracts\SellerAwarePurchasableInterface;
+use DomainSystem\Plugins\commerce\Contracts\StockAvailabilityGuardInterface;
 use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 use DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder;
+use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
 
 /**
  * Controlador de Checkout e Finalização de Matrículas (SRP / DIP / Sem Superglobais).
@@ -39,6 +41,9 @@ class CheckoutController
     /** @var callable|null */
     private $dropshipCustomerAddressSaver;
     private ?MerchantEmailAlertService $alertService;
+    private ?PaymentApprovalCoordinator $approvalCoordinator;
+    /** @var array<int, StockAvailabilityGuardInterface> */
+    private array $stockGuards;
 
     public function __construct(
         SessionManagerInterface $session,
@@ -51,7 +56,9 @@ class CheckoutController
         ?callable $dropshipOrderFinder = null,
         ?callable $dropshipCustomerFinder = null,
         ?callable $dropshipCustomerAddressSaver = null,
-        ?MerchantEmailAlertService $alertService = null
+        ?MerchantEmailAlertService $alertService = null,
+        ?PaymentApprovalCoordinator $approvalCoordinator = null,
+        array $stockGuards = []
     ) {
         $this->session = $session;
         $this->orderRepo = $orderRepo;
@@ -64,6 +71,11 @@ class CheckoutController
         $this->dropshipCustomerFinder = $dropshipCustomerFinder;
         $this->dropshipCustomerAddressSaver = $dropshipCustomerAddressSaver;
         $this->alertService = $alertService;
+        $this->approvalCoordinator = $approvalCoordinator;
+        $this->stockGuards = array_values(array_filter(
+            $stockGuards,
+            static fn ($g): bool => $g instanceof StockAvailabilityGuardInterface
+        ));
     }
 
     private function isDemoModeEnabled(): bool
@@ -497,6 +509,31 @@ class CheckoutController
             }
         }
 
+        // Guarda de estoque em tempo real no fornecedor (ex.: API oficial AliExpress) + sugestão de similares
+        if (!empty($this->stockGuards) && $courseId > 0) {
+            $guardItemType = $resolvedItem !== null ? $resolvedItem->getType() : $itemType;
+            foreach ($this->stockGuards as $guard) {
+                if (!$guard->supports($guardItemType)) {
+                    continue;
+                }
+                try {
+                    $liveCheck = $guard->checkAvailability($courseId, $selectedSku !== '' ? $selectedSku : null, $quantity);
+                } catch (\Throwable $e) {
+                    error_log('[Commerce][LiveStockGuard] Falha ao consultar guarda de estoque: ' . $e->getMessage());
+                    continue;
+                }
+                if (empty($liveCheck['available'])) {
+                    return new JsonResponse([
+                        'success'          => false,
+                        'out_of_stock'     => true,
+                        'available_stock'  => $liveCheck['available_stock'] ?? 0,
+                        'message'          => (string)($liveCheck['message'] ?? 'Este produto não está disponível no momento. Gostaria de ver outro produto semelhante?'),
+                        'similar_products' => is_array($liveCheck['similar_products'] ?? null) ? $liveCheck['similar_products'] : [],
+                    ], 409);
+                }
+            }
+        }
+
         $originSnapshot = 'UNKNOWN';
         if ($resolvedItem !== null && method_exists($resolvedItem, 'getOriginSnapshot')) {
             $originSnapshot = (string)$resolvedItem->getOriginSnapshot();
@@ -704,53 +741,63 @@ class CheckoutController
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
         if ($paymentResult->status === 'approved') {
-            $transitioned = true;
-            if (method_exists($this->orderRepo, 'markPaidIfPending')) {
-                $transitioned = $this->orderRepo->markPaidIfPending($orderId, $paymentResult->transactionId);
-            } else {
-                $this->orderRepo->updateStatus($orderId, 'paid', $paymentResult->transactionId);
-            }
-
-            // Dispara evento reativo do Kernel para liberar a matrícula no Academy ou registrar pedido no DomainDrop
-            if ($transitioned && $this->dispatcher !== null) {
-                $approvalPayload = OrderApprovalPayloadBuilder::fromOrder([
-                    'user_id'   => $userId,
-                    'item_id'   => $courseId,
-                    'item_type' => $itemType,
-                    'order_ref' => $orderRef,
-                    'total'     => $total,
-                    'metadata'  => [
-                        'sku'               => $selectedSku,
-                        'quantity'          => $quantity,
-                        'unit_price'        => $unitPrice,
-                        'origin_snapshot'   => $originSnapshot,
-                        'seller_info'       => is_array($sellerInfo) ? $sellerInfo : [],
-                        'customer_name'     => $studentName,
-                        'customer_email'    => $studentEmail,
-                        'customer_phone'    => $payerPhone,
-                        'customer_document' => $payerCpf,
-                        'shipping_address'  => [
-                            'zip'             => $request->input('shipping_zip'),
-                            'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
-                            'number'          => $request->input('shipping_number'),
-                            'complement'      => $request->input('shipping_complement'),
-                            'neighborhood'    => $request->input('shipping_neighborhood'),
-                            'city'            => $request->input('shipping_city'),
-                            'state'           => $request->input('shipping_state'),
-                            'phone'           => $payerPhone,
-                            'sku'             => $selectedSku,
-                            'shipping_method' => $shippingMethod,
-                            'shipping_price'  => $shippingPrice,
-                        ],
+            $orderSnapshot = [
+                'id'        => $orderId,
+                'user_id'   => $userId,
+                'item_id'   => $courseId,
+                'item_type' => $itemType,
+                'order_ref' => $orderRef,
+                'total'     => $total,
+                'metadata'  => [
+                    'sku'               => $selectedSku,
+                    'quantity'          => $quantity,
+                    'unit_price'        => $unitPrice,
+                    'origin_snapshot'   => $originSnapshot,
+                    'seller_info'       => is_array($sellerInfo) ? $sellerInfo : [],
+                    'customer_name'     => $studentName,
+                    'customer_email'    => $studentEmail,
+                    'customer_phone'    => $payerPhone,
+                    'customer_document' => $payerCpf,
+                    'shipping_address'  => [
+                        'zip'             => $request->input('shipping_zip'),
+                        'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
+                        'number'          => $request->input('shipping_number'),
+                        'complement'      => $request->input('shipping_complement'),
+                        'neighborhood'    => $request->input('shipping_neighborhood'),
+                        'city'            => $request->input('shipping_city'),
+                        'state'           => $request->input('shipping_state'),
+                        'phone'           => $payerPhone,
+                        'sku'             => $selectedSku,
+                        'shipping_method' => $shippingMethod,
+                        'shipping_price'  => $shippingPrice,
                     ],
-                ]);
+                ],
+            ];
 
-                try {
-                    $this->dispatcher->dispatch('payment.approved', $approvalPayload);
-                } catch (\Throwable $e) {
-                    error_log("[Commerce] Falha no listener payment.approved após aprovação imediata de cartão (order_ref={$orderRef}): " . $e->getMessage());
+            $fulfillmentPending = false;
+            if ($this->approvalCoordinator !== null) {
+                $approvalRes = $this->approvalCoordinator->approve($orderSnapshot, $paymentResult->transactionId);
+                $fulfillmentPending = ($approvalRes['outcome'] === 'fulfillment_pending');
+            } else {
+                $transitioned = $this->orderRepo->markPaidIfPending($orderId, $paymentResult->transactionId);
+                if ($transitioned && $this->dispatcher !== null) {
+                    $approvalPayload = OrderApprovalPayloadBuilder::fromOrder($orderSnapshot);
+                    try {
+                        $this->dispatcher->dispatch('payment.approved', $approvalPayload);
+                        $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);
+                    } catch (\Throwable $e) {
+                        $fulfillmentPending = true;
+                        $this->orderRepo->incrementFulfillmentAttempt($orderId, $e->getMessage());
+                        error_log("[Commerce] Falha no listener payment.approved após aprovação imediata de cartão (order_ref={$orderRef}): " . $e->getMessage());
+                    }
                 }
             }
+
+            $message = $isPhysicalOrDropship
+                ? ($fulfillmentPending
+                    ? 'Pagamento aprovado! Estamos finalizando o registro do seu pedido.'
+                    : 'Pagamento aprovado com sucesso! Estamos preparando o seu pedido.')
+                : 'Pagamento aprovado com sucesso! Sua matrícula foi liberada.';
 
             return new JsonResponse([
                 'success'      => true,
@@ -759,9 +806,7 @@ class CheckoutController
                 'redirect_url' => $isPhysicalOrDropship
                     ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef))
                     : ($baseUrl . '/aluno/painel'),
-                'message'      => $isPhysicalOrDropship
-                    ? 'Pagamento aprovado com sucesso! Pedido enviado ao fornecedor.'
-                    : 'Pagamento aprovado com sucesso! Sua matrícula foi liberada.',
+                'message'      => $message,
             ]);
         }
 
@@ -960,21 +1005,21 @@ class CheckoutController
                 }
 
                 $txId = (string)($verified['transaction_id'] ?? $sessionId);
-                $transitioned = true;
-                if (method_exists($this->orderRepo, 'markPaidIfPending')) {
-                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                if ($this->approvalCoordinator !== null) {
+                    $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
                 } else {
-                    $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
-                }
-
-                if ($transitioned && $this->dispatcher !== null) {
-                    try {
-                        $this->dispatcher->dispatch(
-                            'payment.approved',
-                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                        );
-                    } catch (\Throwable $e) {
-                        error_log('[commerce] Falha ao disparar payment.approved no retorno Stripe order=' . $orderRef . ': ' . $e->getMessage());
+                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                    if ($transitioned && $this->dispatcher !== null) {
+                        try {
+                            $this->dispatcher->dispatch(
+                                'payment.approved',
+                                OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                            );
+                            $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
+                        } catch (\Throwable $e) {
+                            $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
+                            error_log('[commerce] Falha ao disparar payment.approved no retorno Stripe order=' . $orderRef . ': ' . $e->getMessage());
+                        }
                     }
                 }
 
@@ -984,21 +1029,21 @@ class CheckoutController
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($sessionId) && $this->isDemoModeEnabled()) {
             $txId = 'STRIPE_DEMO_' . time();
-            $transitioned = true;
-            if (method_exists($this->orderRepo, 'markPaidIfPending')) {
-                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+            if ($this->approvalCoordinator !== null) {
+                $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
             } else {
-                $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
-            }
-
-            if ($transitioned && $this->dispatcher !== null) {
-                try {
-                    $this->dispatcher->dispatch(
-                        'payment.approved',
-                        OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                    );
-                } catch (\Throwable $e) {
-                    error_log('[commerce] Falha ao disparar payment.approved no Stripe Demo order=' . $orderRef . ': ' . $e->getMessage());
+                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                if ($transitioned && $this->dispatcher !== null) {
+                    try {
+                        $this->dispatcher->dispatch(
+                            'payment.approved',
+                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                        );
+                        $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
+                    } catch (\Throwable $e) {
+                        $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
+                        error_log('[commerce] Falha ao disparar payment.approved no Stripe Demo order=' . $orderRef . ': ' . $e->getMessage());
+                    }
                 }
             }
             return Response::redirect($approvedRedirect);
@@ -1055,21 +1100,21 @@ class CheckoutController
                 }
 
                 $txId = (string)($captured['transaction_id'] ?? $token);
-                $transitioned = true;
-                if (method_exists($this->orderRepo, 'markPaidIfPending')) {
-                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                if ($this->approvalCoordinator !== null) {
+                    $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
                 } else {
-                    $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
-                }
-
-                if ($transitioned && $this->dispatcher !== null) {
-                    try {
-                        $this->dispatcher->dispatch(
-                            'payment.approved',
-                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                        );
-                    } catch (\Throwable $e) {
-                        error_log('[commerce] Falha ao disparar payment.approved no retorno PayPal order=' . $orderRef . ': ' . $e->getMessage());
+                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                    if ($transitioned && $this->dispatcher !== null) {
+                        try {
+                            $this->dispatcher->dispatch(
+                                'payment.approved',
+                                OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                            );
+                            $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
+                        } catch (\Throwable $e) {
+                            $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
+                            error_log('[commerce] Falha ao disparar payment.approved no retorno PayPal order=' . $orderRef . ': ' . $e->getMessage());
+                        }
                     }
                 }
 
@@ -1079,21 +1124,21 @@ class CheckoutController
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($token) && $this->isDemoModeEnabled()) {
             $txId = 'PAYPAL_DEMO_' . time();
-            $transitioned = true;
-            if (method_exists($this->orderRepo, 'markPaidIfPending')) {
-                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+            if ($this->approvalCoordinator !== null) {
+                $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
             } else {
-                $this->orderRepo->updateStatus((int)$order['id'], 'paid', $txId);
-            }
-
-            if ($transitioned && $this->dispatcher !== null) {
-                try {
-                    $this->dispatcher->dispatch(
-                        'payment.approved',
-                        OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                    );
-                } catch (\Throwable $e) {
-                    error_log('[commerce] Falha ao disparar payment.approved no PayPal Demo order=' . $orderRef . ': ' . $e->getMessage());
+                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                if ($transitioned && $this->dispatcher !== null) {
+                    try {
+                        $this->dispatcher->dispatch(
+                            'payment.approved',
+                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
+                        );
+                        $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
+                    } catch (\Throwable $e) {
+                        $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
+                        error_log('[commerce] Falha ao disparar payment.approved no PayPal Demo order=' . $orderRef . ': ' . $e->getMessage());
+                    }
                 }
             }
             return Response::redirect($approvedRedirect);

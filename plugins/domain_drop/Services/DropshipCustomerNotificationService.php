@@ -32,7 +32,10 @@ class DropshipCustomerNotificationService
         $customerName = htmlspecialchars((string)($order['customer_name'] ?? 'Cliente'), ENT_QUOTES, 'UTF-8');
         $productTitle = htmlspecialchars((string)($order['product_title'] ?? 'Item do Catálogo Dropshipping'), ENT_QUOTES, 'UTF-8');
         $totalPaid = number_format((float)($order['total_paid_brl'] ?? 0.0), 2, ',', '.');
-        $expectedDays = (int)($order['expected_delivery_days'] ?? 15);
+        $rawDays = $order['expected_delivery_days'] ?? null;
+        $expectedDaysLabel = ($rawDays !== null && (int)$rawDays > 0)
+            ? ((int)$rawDays . ' dias úteis')
+            : 'A confirmar pelo fornecedor';
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
         $accountUrl = $baseUrl . '/minha-conta';
 
@@ -69,7 +72,7 @@ class DropshipCustomerNotificationService
                     <div style="font-size: 14px; color: #e2e8f0; margin-bottom: 12px;">{$productTitle}</div>
                     <div style="font-size: 14px; color: #94a3b8;">
                         Total Pago: <strong style="color: #00d284;">R$ {$totalPaid}</strong><br>
-                        Prazo Estimado de Entrega: <strong style="color: #ffffff;">{$expectedDays} dias úteis</strong>
+                        Prazo Estimado de Entrega: <strong style="color: #ffffff;">{$expectedDaysLabel}</strong>
                     </div>
                 </div>
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_drop\Services;
 
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderCreatorInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
 use Throwable;
@@ -14,11 +16,12 @@ use Throwable;
  * via API oficial `aliexpress.ds.order.create` com suporte a Auto Pay (`try_to_pay`).
  *
  * Regras de segurança:
- * - Nunca despacha pedido sem status `paid` ou que já possua `aliexpress_order_id` (anti-duplicidade).
+ * - Reserva atomicamente o pedido (`paid` -> `dispatching`) antes de chamar a API (impede duplicidade concorrente).
+ * - Em falha de rede/timeout, marca como `dispatch_unknown` para conferência manual no AliExpress.
  * - Exige `aliexpress_product_id`, endereço de entrega e CPF (para destino BR).
  * - Persiste imediatamente o `aliexpress_order_id` retornado para travar reenvios.
  */
-final class AliExpressOrderDispatchService
+final class AliExpressOrderDispatchService implements AliExpressOrderDispatchServiceInterface
 {
     /** @var array<string, string> */
     private const BR_STATES = [
@@ -115,8 +118,15 @@ final class AliExpressOrderDispatchService
         $logisticsAddress = $this->buildLogisticsAddress($order, $shipAddr);
         $productItems = $this->buildProductItems($order, $aeProductId);
 
+        if (!$this->orderRepo->claimForDispatch($orderRef)) {
+            return [
+                'success' => false,
+                'message' => "Pedido {$orderRef} já está em despacho ou já foi enviado ao AliExpress. Duplicidade bloqueada.",
+            ];
+        }
+
         try {
-            if (method_exists($this->apiClient, 'createDropshipOrder')) {
+            if ($this->apiClient instanceof AliExpressOrderCreatorInterface) {
                 $response = $this->apiClient->createDropshipOrder($logisticsAddress, $productItems, $tryToPay, $payCurrency);
             } else {
                 $raw = $this->apiClient->execute('aliexpress.ds.order.create', [
@@ -134,9 +144,11 @@ final class AliExpressOrderDispatchService
                 $response = $raw['aliexpress_ds_order_create_response'] ?? $raw;
             }
         } catch (Throwable $e) {
+            // A API pode ter criado o pedido antes de cair a conexão: nunca liberar automaticamente para retry.
+            $this->orderRepo->releaseDispatchClaim($orderRef, 'dispatch_unknown');
             return [
                 'success' => false,
-                'message' => 'Falha de comunicação com a API AliExpress: ' . $e->getMessage(),
+                'message' => 'Falha de comunicação com a API AliExpress (status marcado como dispatch_unknown). Confira no painel do AliExpress antes de tentar novamente: ' . $e->getMessage(),
             ];
         }
 
@@ -145,6 +157,8 @@ final class AliExpressOrderDispatchService
         $orderList = $this->extractOrderList($result);
 
         if (!$isSuccess || empty($orderList)) {
+            // Recusa explícita da API AliExpress: seguro liberar a trava para permitir correção e nova tentativa.
+            $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
             $errCode = (string)($result['error_code'] ?? ($response['error_response']['code'] ?? 'UNKNOWN'));
             $errMsg = (string)($result['error_msg'] ?? ($response['error_response']['msg'] ?? ($this->apiClient->getLastError() ?: 'Erro desconhecido ao criar pedido no AliExpress.')));
             return [
@@ -155,9 +169,8 @@ final class AliExpressOrderDispatchService
         }
 
         $primaryAeOrderId = $orderList[0];
-        $this->orderRepo->updateFulfillment(
+        $this->orderRepo->markDispatched(
             $orderRef,
-            'paid',
             $primaryAeOrderId,
             !empty($order['tracking_code']) ? (string)$order['tracking_code'] : null
         );

@@ -166,6 +166,21 @@ foreach ($gateways as $gw) {
         </div>
     <?php endif; ?>
 
+    <?php if (!empty($failedFulfillmentCount) && (int)$failedFulfillmentCount > 0): ?>
+        <div style="background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; padding: 14px 20px; border-radius: 10px; margin-bottom: 24px; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 1.2rem;">⚠️</span>
+                <span><strong><?= (int)$failedFulfillmentCount ?> pedido(s) pago(s)</strong> ainda aguardando confirmação de fulfillment (DomainDrop / Academy).</span>
+            </div>
+            <form action="<?= $baseUrl ?>/admin/commerce/reconcile-fulfillment" method="POST" style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string)$csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" style="background: #f59e0b; color: #0a0e17; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 800; font-size: 0.85rem; cursor: pointer;">
+                    🔄 Reconciliar Fulfillment Agora
+                </button>
+            </form>
+        </div>
+    <?php endif; ?>
+
     <?php if (!empty($selectedPeriodLabel)): ?>
         <div style="background: rgba(69, 243, 255, 0.08); border: 1px solid rgba(69, 243, 255, 0.3); color: #45f3ff; padding: 12px 20px; border-radius: 10px; margin-bottom: 24px; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 8px;">

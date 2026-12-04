@@ -53,6 +53,9 @@ class PdoOrderRepository implements OrderRepositoryInterface
                 order_ref VARCHAR(64) NOT NULL,
                 transaction_id VARCHAR(128) NULL,
                 metadata_json TEXT NULL,
+                fulfillment_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                fulfillment_attempts INTEGER NOT NULL DEFAULT 0,
+                fulfillment_error VARCHAR(500) NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
@@ -73,6 +76,9 @@ class PdoOrderRepository implements OrderRepositoryInterface
                     order_ref VARCHAR(64) NOT NULL UNIQUE,
                     transaction_id VARCHAR(128) NULL,
                     metadata_json LONGTEXT NULL,
+                    fulfillment_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                    fulfillment_attempts INT NOT NULL DEFAULT 0,
+                    fulfillment_error VARCHAR(500) NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     INDEX idx_commerce_user (user_id),
@@ -90,12 +96,19 @@ class PdoOrderRepository implements OrderRepositoryInterface
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_commerce_status ON commerce_orders(status)");
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_commerce_created ON commerce_orders(created_at)");
             }
-            // Migração idempotente para bases existentes adicionando metadata_json (SKU, endereço, cliente)
-            try {
-                $colType = $driver === 'mysql' ? 'LONGTEXT NULL' : 'TEXT NULL';
-                $this->pdo->exec("ALTER TABLE commerce_orders ADD COLUMN metadata_json {$colType}");
-            } catch (Throwable $e) {
-                // Coluna já existe
+            // Migração idempotente para bases existentes adicionando metadata_json e colunas de fulfillment
+            $alterColumns = [
+                'metadata_json'        => $driver === 'mysql' ? 'LONGTEXT NULL' : 'TEXT NULL',
+                'fulfillment_status'   => "VARCHAR(20) NOT NULL DEFAULT 'pending'",
+                'fulfillment_attempts' => ($driver === 'mysql' ? 'INT' : 'INTEGER') . ' NOT NULL DEFAULT 0',
+                'fulfillment_error'    => 'VARCHAR(500) NULL',
+            ];
+            foreach ($alterColumns as $colName => $colDef) {
+                try {
+                    $this->pdo->exec("ALTER TABLE commerce_orders ADD COLUMN {$colName} {$colDef}");
+                } catch (Throwable $e) {
+                    // Coluna já existe
+                }
             }
             self::$ensuredConnections[$this->pdo] = true;
         } catch (Throwable $e) {
@@ -204,6 +217,59 @@ class PdoOrderRepository implements OrderRepositoryInterface
             WHERE id = ? AND status = 'pending'
         ");
         return $stmt->execute([$now, $orderId]) && $stmt->rowCount() > 0;
+    }
+
+    public function setFulfillmentStatus(int $orderId, string $status, ?string $error = null): bool
+    {
+        $this->ensureTable();
+        $allowed = in_array($status, ['pending', 'done', 'failed'], true) ? $status : 'failed';
+        $cleanError = $error !== null ? mb_substr(trim($error), 0, 500) : null;
+        $now = date('Y-m-d H:i:s');
+
+        $stmt = $this->pdo->prepare("
+            UPDATE commerce_orders
+            SET fulfillment_status = ?, fulfillment_error = ?, updated_at = ?
+            WHERE id = ?
+        ");
+
+        return $stmt->execute([$allowed, $cleanError, $now, $orderId]);
+    }
+
+    public function incrementFulfillmentAttempt(int $orderId, ?string $error = null): bool
+    {
+        $this->ensureTable();
+        $cleanError = $error !== null ? mb_substr(trim($error), 0, 500) : null;
+        $now = date('Y-m-d H:i:s');
+
+        $stmt = $this->pdo->prepare("
+            UPDATE commerce_orders
+            SET fulfillment_status = 'failed',
+                fulfillment_attempts = COALESCE(fulfillment_attempts, 0) + 1,
+                fulfillment_error = ?,
+                updated_at = ?
+            WHERE id = ?
+        ");
+
+        return $stmt->execute([$cleanError, $now, $orderId]);
+    }
+
+    public function findPaidWithPendingOrFailedFulfillment(int $limit = 50, int $maxAttempts = 10): array
+    {
+        $this->ensureTable();
+        $safeLimit = max(1, min(200, $limit));
+        $safeMax = max(1, $maxAttempts);
+
+        $stmt = $this->pdo->prepare("
+            SELECT * FROM commerce_orders
+            WHERE status = 'paid'
+              AND COALESCE(fulfillment_status, 'pending') IN ('pending', 'failed')
+              AND COALESCE(fulfillment_attempts, 0) < ?
+            ORDER BY id ASC
+            LIMIT {$safeLimit}
+        ");
+        $stmt->execute([$safeMax]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
     public function getUserOrders(int $userId): array

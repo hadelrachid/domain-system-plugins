@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_drop\Services;
 
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderCreatorInterface;
 use DomainSystem\Plugins\domain_drop\Exceptions\AliExpressApiException;
 use RuntimeException;
 use Throwable;
@@ -15,7 +16,7 @@ use Throwable;
  * Implementa o protocolo de assinatura criptográfica oficial HMAC-SHA256 (IOP Protocol),
  * compatível com o gateway internacional: https://api-sg.aliexpress.com/sync.
  */
-class AliExpressApiClient implements AliExpressApiClientInterface
+class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrderCreatorInterface
 {
     private string $appKey;
     private string $appSecret;

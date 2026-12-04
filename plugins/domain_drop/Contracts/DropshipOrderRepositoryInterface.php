@@ -46,6 +46,22 @@ interface DropshipOrderRepositoryInterface
     public function updateFulfillment(string $orderRef, string $status, ?string $aliExpressOrderId = null, ?string $trackingCode = null): bool;
 
     /**
+     * Reserva atomicamente um pedido pago para despacho ao AliExpress (`paid` -> `dispatching`).
+     * Retorna true apenas para o único chamador que conquistou a trava (impede pedido duplicado com Auto Pay).
+     */
+    public function claimForDispatch(string $orderRef): bool;
+
+    /**
+     * Libera a reserva de despacho (`dispatching` -> `paid` em recusa explícita, ou `dispatch_unknown` em falha de rede).
+     */
+    public function releaseDispatchClaim(string $orderRef, string $newStatus = 'paid'): bool;
+
+    /**
+     * Finaliza o despacho gravando o `aliexpress_order_id` de forma condicional (`dispatching`/`paid` -> `paid`).
+     */
+    public function markDispatched(string $orderRef, string $aliExpressOrderId, ?string $trackingCode = null): bool;
+
+    /**
      * Atualiza origem do fornecedor e janela SLA esperada do pedido.
      */
     public function updateSellerAndSla(

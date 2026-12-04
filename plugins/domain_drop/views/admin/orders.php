@@ -422,6 +422,8 @@ foreach ($orders as $ordItem) {
                                         <input type="text" name="tracking_code" placeholder="Cód. Rastreio" value="<?= $e($o['tracking_code'] ?? '') ?>" style="width: 115px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 6px 8px; border-radius: 4px; font-size: 12px;">
                                         <select name="status" style="background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 6px 8px; border-radius: 4px; font-size: 12px;">
                                             <option value="paid" <?= $ordStatus === 'paid' ? 'selected' : '' ?>>Pago</option>
+                                            <option value="dispatching" <?= $ordStatus === 'dispatching' ? 'selected' : '' ?>>Enviando ao AliExpress...</option>
+                                            <option value="dispatch_unknown" <?= $ordStatus === 'dispatch_unknown' ? 'selected' : '' ?>>⚠️ Conferir no AliExpress</option>
                                             <option value="shipped" <?= $ordStatus === 'shipped' ? 'selected' : '' ?>>Enviado</option>
                                             <option value="delivered" <?= $ordStatus === 'delivered' ? 'selected' : '' ?>>Entregue</option>
                                             <option value="refunded" <?= $ordStatus === 'refunded' ? 'selected' : '' ?>>Reembolsado</option>
@@ -431,17 +433,22 @@ foreach ($orders as $ordItem) {
 
                                     <div style="display: flex; gap: 6px; align-items: center;">
                                         <select name="seller_origin" title="Origem do Fornecedor" style="background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 5px 6px; border-radius: 4px; font-size: 11.5px;">
+                                            <option value="UNKNOWN" <?= !in_array($slaOrigin, ['BR', 'CN'], true) ? 'selected' : '' ?>>❓ A confirmar</option>
                                             <option value="BR" <?= $slaOrigin === 'BR' ? 'selected' : '' ?>>🇧🇷 Brasil (7d)</option>
                                             <option value="CN" <?= $slaOrigin === 'CN' ? 'selected' : '' ?>>🇨🇳 China (25d)</option>
                                         </select>
-                                        <input type="number" name="expected_delivery_days" min="1" max="90" placeholder="SLA (d)" value="<?= (int)($o['expected_delivery_days'] ?? ($slaOrigin === 'BR' ? 7 : 25)) ?>" style="width: 62px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 5px 6px; border-radius: 4px; font-size: 11.5px;" title="Prazo esperado de entrega (dias)">
+                                        <input type="number" name="expected_delivery_days" min="1" max="90" placeholder="SLA (d)" value="<?= !empty($o['expected_delivery_days']) ? (int)$o['expected_delivery_days'] : ($slaOrigin === 'BR' ? 7 : ($slaOrigin === 'CN' ? 25 : '')) ?>" style="width: 62px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 5px 6px; border-radius: 4px; font-size: 11.5px;" title="Prazo esperado de entrega (dias)">
                                         <input type="email" name="seller_email" placeholder="E-mail fornecedor" value="<?= $e($o['seller_email'] ?? '') ?>" style="width: 130px; background: rgba(0,0,0,0.3); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 11.5px;">
                                         <button type="submit" style="background: rgba(69, 243, 255, 0.15); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 6px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;" title="Salvar Rastreio, ID AliExpress, Origem e Status">
                                             <i class="fas fa-save"></i>
                                         </button>
                                     </div>
                                 </form>
-                                <?php if ($ordStatus === 'paid' && empty($o['aliexpress_order_id']) && !empty($o['aliexpress_product_id'])): ?>
+                                <?php if ($ordStatus === 'dispatch_unknown'): ?>
+                                    <div style="margin-top: 6px; padding: 6px 10px; border-radius: 5px; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 11px; text-align: right;">
+                                        ⚠️ <strong>Falha de rede no envio:</strong> confira no painel AliExpress antes de reenviar para evitar pedido duplicado.
+                                    </div>
+                                <?php elseif ($ordStatus === 'paid' && empty($o['aliexpress_order_id']) && !empty($o['aliexpress_product_id'])): ?>
                                     <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end;" data-order-ref="<?= $e($o['order_ref'] ?? '') ?>" data-product-title="<?= $e($o['product_title'] ?? 'Produto') ?>" data-qty="<?= (int)($o['quantity'] ?? 1) ?>" onsubmit="return confirmAliExpressAutoPay(event, this);">
                                         <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
                                         <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">

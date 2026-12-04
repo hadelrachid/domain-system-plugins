@@ -1105,6 +1105,11 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                     } else {
                         showNotify(data.message || 'Solicitação processada.', 'info');
                     }
+                } else if (data && data.out_of_stock) {
+                    showOutOfStockModal(
+                        data.message || 'Este produto não está disponível no momento. Gostaria de ver outro produto semelhante?',
+                        Array.isArray(data.similar_products) ? data.similar_products : []
+                    );
                 } else {
                     showNotify((data && data.message) ? data.message : 'Falha ao processar pagamento.', 'error');
                 }
@@ -1114,6 +1119,52 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                 selectPaymentMethod(selectedMethod);
                 showNotify('Erro de conexão ao processar pagamento: ' + err.message, 'error');
             });
+        }
+
+        function showOutOfStockModal(message, similarProducts) {
+            var existing = document.getElementById('ds_out_of_stock_modal');
+            if (existing) existing.remove();
+
+            var esc = function(s) {
+                var d = document.createElement('div');
+                d.textContent = String(s || '');
+                return d.innerHTML;
+            };
+
+            var cardsHtml = '';
+            if (similarProducts && similarProducts.length > 0) {
+                cardsHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px;">';
+                similarProducts.forEach(function(p) {
+                    var priceFmt = 'R$ ' + Number(p.price || 0).toFixed(2).replace('.', ',');
+                    var imgHtml = p.image
+                        ? '<img src="' + esc(p.image) + '" alt="' + esc(p.title) + '" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;">'
+                        : '';
+                    cardsHtml += '<a href="' + esc(p.url || (baseUrl + '/loja')) + '" style="display:flex;flex-direction:column;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;text-decoration:none;color:#f8fafc;transition:border-color .2s;" onmouseover="this.style.borderColor=\'#45f3ff\'" onmouseout="this.style.borderColor=\'rgba(255,255,255,0.12)\'">'
+                        + imgHtml
+                        + '<div style="font-size:0.82rem;font-weight:700;line-height:1.3;margin-bottom:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">' + esc(p.title) + '</div>'
+                        + '<div style="margin-top:auto;font-size:0.9rem;font-weight:800;color:#00d284;">' + esc(priceFmt) + '</div>'
+                        + '<div style="margin-top:6px;font-size:0.75rem;color:#45f3ff;font-weight:700;">Ver produto &rarr;</div>'
+                        + '</a>';
+                });
+                cardsHtml += '</div>';
+            }
+
+            var modal = document.createElement('div');
+            modal.id = 'ds_out_of_stock_modal';
+            modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,10,18,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;';
+            modal.innerHTML = '<div style="max-width:640px;width:100%;background:#111827;border:1px solid rgba(245,158,11,0.45);border-radius:14px;padding:24px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.6);max-height:90vh;overflow-y:auto;">'
+                + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">'
+                + '<h3 style="margin:0;font-size:1.15rem;color:#fbbf24;">⚠️ Produto Indisponível no Momento</h3>'
+                + '<button type="button" onclick="document.getElementById(\'ds_out_of_stock_modal\').remove()" style="background:transparent;border:none;color:#94a3b8;font-size:1.3rem;cursor:pointer;line-height:1;">&times;</button>'
+                + '</div>'
+                + '<p style="margin:12px 0 0;font-size:0.92rem;line-height:1.55;color:#cbd5e1;">' + esc(message) + '</p>'
+                + cardsHtml
+                + '<div style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">'
+                + '<button type="button" onclick="document.getElementById(\'ds_out_of_stock_modal\').remove()" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#e2e8f0;padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:600;">Fechar</button>'
+                + '<a href="' + esc(baseUrl + '/loja') + '" style="background:linear-gradient(135deg,#00d284,#00b370);color:#041016;text-decoration:none;padding:9px 18px;border-radius:8px;font-weight:800;">Explorar Catálogo &rarr;</a>'
+                + '</div>'
+                + '</div>';
+            document.body.appendChild(modal);
         }
 
         function copyPixCode() {

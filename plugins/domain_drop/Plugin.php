@@ -68,6 +68,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
         $os->listenHook('commerce.register_item_resolvers');
+        $os->listenHook('commerce.register_stock_guards');
         $os->listenHook('payment.approved');
         $os->listenHook('payment.refunded');
         $os->listenHook('dropship.order_created');
@@ -381,6 +382,14 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater();
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class, function () use ($runtime) {
+            return new \DomainSystem\Plugins\domain_drop\Services\AliExpressOrderDispatchService(
+                apiClient: $runtime->make(AliExpressApiClientInterface::class),
+                orderRepo: $runtime->make(DropshipOrderRepositoryInterface::class),
+                catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class)
+            );
+        });
+
         $runtime->singleton(DropshipAdminController::class, function () use ($runtime, $root) {
             return new DropshipAdminController(
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
@@ -400,7 +409,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 notificationService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class),
                 authUrlBuilder: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressAuthorizationUrlBuilderInterface::class),
                 tokenExchangeService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TokenExchangeServiceInterface::class),
-                pricingUpdater: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater::class)
+                pricingUpdater: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater::class),
+                orderDispatcher: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
             );
         });
 
@@ -551,12 +561,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         $repo = $runtime->make(DropshipCatalogRepositoryInterface::class);
                         $product = $repo->findById($id);
                         if ($product !== null) {
-                            // Resolve SKU a partir do contexto explicitamente fornecido (sem superglobais)
+                            // Resolve SKU exclusivamente a partir do contexto explicitamente fornecido (zero superglobais)
                             $requestedSku = trim((string)($context['sku'] ?? ''));
-                            if ($requestedSku === '') {
-                                // Fallback retrocompatível caso não injetado no contexto
-                                $requestedSku = trim((string)($_GET['sku'] ?? ($_POST['sku'] ?? '')));
-                            }
                             return new DropshipProductPurchasableAdapter($product, $requestedSku !== '' ? $requestedSku : null);
                         }
                         return null;
@@ -569,29 +575,44 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
         });
 
-        // 5. Integração com Pagamentos Aprovados (Criação de Pedido de Dropshipping)
+        // 4.1 Guarda de Estoque ao Vivo via API Oficial AliExpress + Recomendação de Produtos Semelhantes
+        $runtime->onHook('commerce.register_stock_guards', function ($bucket) use ($runtime) {
+            if (!interface_exists(\DomainSystem\Plugins\commerce\Contracts\StockAvailabilityGuardInterface::class)) {
+                return;
+            }
+            if ($bucket instanceof \ArrayObject) {
+                $bucket[] = new \DomainSystem\Plugins\domain_drop\Services\LiveStockGuardService(
+                    catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
+                    apiClient: $runtime->make(AliExpressApiClientInterface::class)
+                );
+            }
+        });
+
+        // 5. Integração com Pagamentos Aprovados (Criação de Pedido de Dropshipping via DTO explícito F4)
         $runtime->onHook('payment.approved', function ($payload) use ($runtime) {
             if (!is_array($payload)) {
                 return;
             }
-            $itemType = (string)($payload['item_type'] ?? '');
-            $itemId = (int)($payload['item_id'] ?? ($payload['course_id'] ?? 0));
-            $orderRef = (string)($payload['order_ref'] ?? '');
+            $approvedDto = \DomainSystem\Plugins\domain_drop\DTO\PaymentApprovedPayload::fromArray($payload);
+            if ($approvedDto === null) {
+                return;
+            }
 
-            if (in_array($itemType, ['dropship_product', 'dropship', 'product'], true) && $orderRef !== '') {
+            $itemId = $approvedDto->itemId;
+            $orderRef = $approvedDto->orderRef;
+
+            if ($orderRef !== '') {
                 try {
                     /** @var DropshipOrderRepositoryInterface $orderRepo */
                     $orderRepo = $runtime->make(DropshipOrderRepositoryInterface::class);
                     $existing = $orderRepo->findByOrderRef($orderRef);
                     if ($existing === null) {
-                        $snapshotOrigin = strtoupper(trim((string)($payload['origin_snapshot'] ?? '')));
-                        if (in_array($snapshotOrigin, ['BR', 'CN'], true)) {
-                            $sellerOrigin = $snapshotOrigin;
-                            $expectedDays = $snapshotOrigin === 'BR' ? 7 : 25;
-                        } else {
-                            $sellerOrigin = 'UNKNOWN';
-                            $expectedDays = null;
-                        }
+                        $sellerOrigin = $approvedDto->originSnapshot;
+                        $expectedDays = match ($sellerOrigin) {
+                            'BR'    => 7,
+                            'CN'    => 25,
+                            default => null,
+                        };
                         $sellerName = null;
                         $productSlug = null;
                         $productTitle = null;
@@ -599,8 +620,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         $supplierUrl = null;
                         $selectedColor = null;
                         $selectedSize = null;
-                        $requestedSku = trim((string)($payload['sku'] ?? ($payload['shipping_address']['sku'] ?? ($payload['selected_sku'] ?? ''))));
-                        $qty = max(1, (int)($payload['quantity'] ?? ($payload['shipping_address']['quantity'] ?? 1)));
+                        $requestedSku = $approvedDto->sku;
+                        $qty = $approvedDto->quantity;
 
                         if ($itemId > 0) {
                             try {
@@ -761,7 +782,15 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             'shipping_cost_brl'      => $shippingPrice,
                             'fulfillment_dossier'    => $dossier,
                         ];
-                        $orderRepo->create($newDropOrder);
+                        try {
+                            $orderRepo->create($newDropOrder);
+                        } catch (\PDOException $pdoEx) {
+                            if (in_array((string)$pdoEx->getCode(), ['23000', '23505'], true)) {
+                                // Corrida concorrente (ex.: webhook + polling simultâneos): outro fluxo já gravou o order_ref.
+                                return;
+                            }
+                            throw $pdoEx;
+                        }
 
                         // Se houver endereço e cliente cadastrado, atualiza endereço no cliente caso ainda não tenha
                         try {
@@ -831,14 +860,14 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         }
                     }
 
-                    // Registra conversão de venda no Livro de Demanda com identidade completa do comprador
+                    // Registra conversão de venda no Livro de Demanda com identidade completa do comprador (sem session_id() em webhooks)
                     try {
                         /** @var \DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface $demandTracker */
                         $demandTracker = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface::class);
-                        $cId = (int)($payload['user_id'] ?? 0);
-                        $cName = trim((string)($payload['customer_name'] ?? ''));
-                        $cEmail = strtolower(trim((string)($payload['customer_email'] ?? '')));
-                        $sessionId = session_id() ?: null;
+                        $cId = $approvedDto->userId;
+                        $cName = $approvedDto->customerName;
+                        $cEmail = $approvedDto->customerEmail;
+                        $sessionId = $approvedDto->sessionId;
 
                         $demandTracker->recordInteraction(new \DomainSystem\Plugins\domain_drop\DTO\DemandEvent(
                             productId: ($aeProductId ?? '') !== '' ? (string)$aeProductId : (string)$itemId,

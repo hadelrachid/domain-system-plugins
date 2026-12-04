@@ -14,6 +14,7 @@ use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
+use DomainSystem\Plugins\commerce\Services\FulfillmentReconciler;
 use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 
 /**
@@ -27,6 +28,7 @@ class OrdersAdminController
     private ?CommerceSettingsInterface $settings;
     private ?EventDispatcherInterface $dispatcher;
     private ?MerchantEmailAlertService $alertService;
+    private ?FulfillmentReconciler $reconciler;
 
     public function __construct(
         SessionManagerInterface $session,
@@ -34,7 +36,8 @@ class OrdersAdminController
         PaymentGatewayRegistryInterface $gatewayRegistry,
         ?CommerceSettingsInterface $settings = null,
         ?EventDispatcherInterface $dispatcher = null,
-        ?MerchantEmailAlertService $alertService = null
+        ?MerchantEmailAlertService $alertService = null,
+        ?FulfillmentReconciler $reconciler = null
     ) {
         $this->session = $session;
         $this->orderRepo = $orderRepo;
@@ -42,6 +45,7 @@ class OrdersAdminController
         $this->settings = $settings;
         $this->dispatcher = $dispatcher;
         $this->alertService = $alertService;
+        $this->reconciler = $reconciler;
     }
 
     /**
@@ -62,20 +66,22 @@ class OrdersAdminController
         $paymentBreakdown = $this->orderRepo->getPaymentMethodBreakdown($filterPeriod);
 
         $flashMessages = $this->extractFlashMessages();
+        $failedFulfillmentOrders = $this->orderRepo->findPaidWithPendingOrFailedFulfillment(50, 10);
 
         $html = $this->renderView('admin/dashboard', [
-            'baseUrl'          => $baseUrl,
-            'gateways'         => $gateways,
-            'orders'           => $orders,
-            'metrics'          => $metrics,
-            'salesTimeline'    => $salesTimeline,
-            'paymentBreakdown' => $paymentBreakdown,
-            'csrfToken'        => (string)$this->session->getCsrfToken(),
-            'flash'            => $flashMessages['flash'],
-            'error'            => $flashMessages['error'],
-            'settings'         => $this->settings ? $this->settings->all() : [],
-            'selectedPeriod'   => $filterPeriod,
-            'availablePeriods' => $availablePeriods,
+            'baseUrl'                 => $baseUrl,
+            'gateways'                => $gateways,
+            'orders'                  => $orders,
+            'metrics'                 => $metrics,
+            'salesTimeline'           => $salesTimeline,
+            'paymentBreakdown'        => $paymentBreakdown,
+            'csrfToken'               => (string)$this->session->getCsrfToken(),
+            'flash'                   => $flashMessages['flash'],
+            'error'                   => $flashMessages['error'],
+            'settings'                => $this->settings ? $this->settings->all() : [],
+            'selectedPeriod'          => $filterPeriod,
+            'availablePeriods'        => $availablePeriods,
+            'failedFulfillmentCount'  => count($failedFulfillmentOrders),
         ]);
 
         return new ViewResponse($html);
@@ -318,6 +324,48 @@ class OrdersAdminController
             'success' => true,
             'result'  => $result,
         ]);
+    }
+
+    /**
+     * Reconcilia pedidos pagos cujo fulfillment (`payment.approved`) falhou temporariamente:
+     * POST /admin/commerce/reconcile-fulfillment
+     */
+    public function reconcileFulfillment(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = strtolower((string)($request->server['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains(strtolower((string)($request->server['HTTP_ACCEPT'] ?? '')), 'application/json');
+
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expectedToken = (string)$this->session->getCsrfToken();
+        if ($token === '' || !hash_equals($expectedToken, $token)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+            }
+            $this->session->setFlash('error', 'Token CSRF inválido.');
+            return Response::redirect($baseUrl . '/admin/commerce');
+        }
+
+        $reconciler = $this->reconciler ?? new FulfillmentReconciler($this->orderRepo, $this->dispatcher);
+        $summary = $reconciler->run(50, 10);
+
+        $msg = sprintf(
+            'Reconciliação concluída: %d analisado(s), %d recuperado(s), %d ainda com falha.',
+            $summary['processed'],
+            $summary['fixed'],
+            $summary['failed']
+        );
+
+        if ($isAjax) {
+            return new JsonResponse([
+                'success' => true,
+                'message' => $msg,
+                'summary' => $summary,
+            ]);
+        }
+
+        $this->session->setFlash($summary['failed'] > 0 ? 'error' : 'success', $msg);
+        return Response::redirect($baseUrl . '/admin/commerce');
     }
 
     /**

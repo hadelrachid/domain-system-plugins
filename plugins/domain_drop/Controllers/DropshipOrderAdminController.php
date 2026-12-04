@@ -11,6 +11,7 @@ use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DemandLogStorageInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DemandMetricsRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface;
@@ -36,7 +37,8 @@ class DropshipOrderAdminController
         private readonly ?AliExpressApiClientInterface $apiClient = null,
         private readonly ?DemandMetricsRepositoryInterface $metricsRepo = null,
         private readonly ?DemandLogStorageInterface $logStorage = null,
-        private readonly ?DropshipCustomerNotificationService $notificationService = null
+        private readonly ?DropshipCustomerNotificationService $notificationService = null,
+        private readonly ?AliExpressOrderDispatchServiceInterface $orderDispatcher = null
     ) {
     }
 
@@ -163,8 +165,8 @@ class DropshipOrderAdminController
         $tryToPayRaw = $request->input('try_to_pay', '1');
         $tryToPay = ($tryToPayRaw === true || $tryToPayRaw === 1 || $tryToPayRaw === '1' || $tryToPayRaw === 'true');
 
-        if ($this->apiClient === null || $this->orderRepo === null) {
-            $msg = 'Cliente da API AliExpress ou repositório de pedidos não configurado.';
+        if ($this->orderDispatcher === null) {
+            $msg = 'Serviço de despacho AliExpress não configurado.';
             if ($isAjax) {
                 return new JsonResponse(['success' => false, 'message' => $msg], 500);
             }
@@ -172,11 +174,7 @@ class DropshipOrderAdminController
             return Response::redirect($baseUrl . '/admin/dropship/orders');
         }
 
-        $dispatcher = new \DomainSystem\Plugins\domain_drop\Services\AliExpressOrderDispatchService(
-            $this->apiClient,
-            $this->orderRepo
-        );
-        $res = $dispatcher->dispatchOrder($orderRef, $tryToPay);
+        $res = $this->orderDispatcher->dispatchOrder($orderRef, $tryToPay);
 
         if ($isAjax) {
             return new JsonResponse($res, $res['success'] ? 200 : 422);

@@ -51,7 +51,8 @@ class DropshipAdminController
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notificationService = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressAuthorizationUrlBuilderInterface $authUrlBuilder = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TokenExchangeServiceInterface $tokenExchangeService = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater $pricingUpdater = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater $pricingUpdater = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null
     ) {
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
         $this->basePathRoot = $root;
@@ -91,7 +92,8 @@ class DropshipAdminController
             apiClient: $this->apiClient,
             metricsRepo: $this->metricsRepo,
             logStorage: $this->logStorage,
-            notificationService: $this->notificationService
+            notificationService: $this->notificationService,
+            orderDispatcher: $this->orderDispatcher
         );
     }
 

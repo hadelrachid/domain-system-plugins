@@ -41,6 +41,28 @@ interface OrderRepositoryInterface
     public function updateStatus(int $orderId, string $status, ?string $transactionId = null): bool;
 
     /**
+     * Transição atômica `pending -> paid` (impede corrida entre polling e webhook).
+     */
+    public function markPaidIfPending(int $orderId, ?string $transactionId = null): bool;
+
+    /**
+     * Atualiza o estado de entrega operacional (`pending`, `done`, `failed`) sem alterar o status financeiro.
+     */
+    public function setFulfillmentStatus(int $orderId, string $status, ?string $error = null): bool;
+
+    /**
+     * Incrementa o contador de tentativas de fulfillment e grava o último erro.
+     */
+    public function incrementFulfillmentAttempt(int $orderId, ?string $error = null): bool;
+
+    /**
+     * Retorna pedidos já pagos (`status = 'paid'`) cujo fulfillment ainda está pendente ou falhou.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function findPaidWithPendingOrFailedFulfillment(int $limit = 50, int $maxAttempts = 10): array;
+
+    /**
      * Retorna o histórico de pedidos de um usuário/aluno.
      *
      * @return array<array<string, mixed>>
