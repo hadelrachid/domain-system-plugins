@@ -156,21 +156,32 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         $decoded = json_decode($responseBody, true);
         $apiMessage = is_array($decoded) ? trim((string)($decoded['error']['message'] ?? '')) : '';
         $apiStatus = is_array($decoded) ? trim((string)($decoded['error']['status'] ?? '')) : '';
+        $serviceName = '';
+        if (is_array($decoded['error']['details'] ?? null)) {
+            foreach ($decoded['error']['details'] as $detailItem) {
+                if (is_array($detailItem) && !empty($detailItem['metadata']['service'])) {
+                    $serviceName = trim((string)$detailItem['metadata']['service']);
+                    break;
+                }
+            }
+        }
+        $serviceSuffix = $serviceName !== '' ? " no serviço {$serviceName}" : '';
+        $statusSuffix = $apiStatus !== '' ? " — {$apiStatus}" : '';
 
         if ($httpCode === 403 || strtoupper($apiStatus) === 'PERMISSION_DENIED') {
-            $detail = $apiMessage !== '' ? $apiMessage : 'Permissão negada no serviço pagespeedonline.googleapis.com.';
-            return "Google PageSpeed API HTTP 403 ({$detail}) — Ative a 'PageSpeed Insights API' no Google Cloud Console e remova restrições de HTTP Referrer da chave (chamadas server-side PHP não enviam Referer).";
+            $detail = $apiMessage !== '' ? " (\"{$apiMessage}\")" : '';
+            return "O Google retornou HTTP {$httpCode}{$statusSuffix}{$serviceSuffix}{$detail}. Ative a 'PageSpeed Insights API' no Google Cloud Console e remova restrições de HTTP Referrer da chave.";
         }
 
         if ($httpCode === 429) {
-            return 'Google PageSpeed API HTTP 429 (cota excedida) — Configure ou verifique sua Google PageSpeed API Key gratuita.';
+            return "O Google retornou HTTP 429{$statusSuffix}{$serviceSuffix} (cota excedida). Configure ou verifique sua Google PageSpeed API Key gratuita.";
         }
 
         if ($apiMessage !== '') {
-            return "Google PageSpeed API HTTP {$httpCode}: {$apiMessage}";
+            return "O Google retornou HTTP {$httpCode}{$statusSuffix}{$serviceSuffix} (\"{$apiMessage}\").";
         }
 
-        return "Google PageSpeed API HTTP {$httpCode}: Resposta inválida";
+        return "O Google retornou HTTP {$httpCode}: Resposta inválida.";
     }
 
     /**

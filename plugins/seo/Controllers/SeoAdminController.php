@@ -119,46 +119,52 @@ class SeoAdminController
                 @set_time_limit(120);
             }
 
+            $apiErrorMsg = null;
+
             if ($runBoth) {
                 $mob = $this->auditService->audit($targetUrl, 'mobile');
-                if (($mob['is_persistable'] ?? true) === true) {
-                    $this->auditRepo->save($mob);
-                }
-                $results['mobile'] = $mob;
+                if (!empty($mob['api_error'])) {
+                    $apiErrorMsg = trim((string)$mob['api_error']);
+                } else {
+                    if (($mob['is_persistable'] ?? true) === true) {
+                        $this->auditRepo->save($mob);
+                    }
+                    $results['mobile'] = $mob;
 
-                $desk = $this->auditService->audit($targetUrl, 'desktop');
-                if (($desk['is_persistable'] ?? true) === true) {
-                    $this->auditRepo->save($desk);
+                    $desk = $this->auditService->audit($targetUrl, 'desktop');
+                    if (!empty($desk['api_error'])) {
+                        $apiErrorMsg = trim((string)$desk['api_error']);
+                    } else {
+                        if (($desk['is_persistable'] ?? true) === true) {
+                            $this->auditRepo->save($desk);
+                        }
+                        $results['desktop'] = $desk;
+                    }
                 }
-                $results['desktop'] = $desk;
             } else {
                 $strat = in_array($strategy, ['mobile', 'desktop'], true) ? $strategy : 'mobile';
                 $audit = $this->auditService->audit($targetUrl, $strat);
-                if (($audit['is_persistable'] ?? true) === true) {
-                    $this->auditRepo->save($audit);
-                }
-                $results[$strat] = $audit;
-            }
-
-            $fallbackNotice = null;
-            foreach ($results as $res) {
-                if (!empty($res['api_error'])) {
-                    $fallbackNotice = trim((string)($res['metrics']['notice'] ?? $res['api_error']));
-                    break;
+                if (!empty($audit['api_error'])) {
+                    $apiErrorMsg = trim((string)$audit['api_error']);
+                } else {
+                    if (($audit['is_persistable'] ?? true) === true) {
+                        $this->auditRepo->save($audit);
+                    }
+                    $results[$strat] = $audit;
                 }
             }
 
-            if ($fallbackNotice !== null) {
+            if ($apiErrorMsg !== null && $apiErrorMsg !== '') {
                 if ($this->isAjax($request)) {
                     return new JsonResponse([
                         'success' => false,
-                        'message' => $fallbackNotice,
-                        'results' => $results,
+                        'message' => $apiErrorMsg,
+                        'results' => [],
                     ], 502);
                 }
 
                 if ($this->session) {
-                    $this->session->setFlash('error', $fallbackNotice);
+                    $this->session->setFlash('error', $apiErrorMsg);
                 }
                 return Response::redirect($baseUrl . '/admin/seo');
             }
@@ -282,6 +288,112 @@ class SeoAdminController
     {
         $summary = $this->auditRepo->getSummaryForAi();
         return new JsonResponse($summary);
+    }
+
+    /**
+     * Gera e baixa o relatório consolidado de otimização em formato Markdown (.md)
+     * pronto para arquivamento, auditoria ou envio direto para a I.A.
+     */
+    public function downloadMarkdownReport(Request $request): ResponseInterface
+    {
+        $latestPair = $this->auditRepo->getLatestPair();
+        $defaultUrl = $this->resolveDefaultUrl($request);
+        $markdown = self::buildMarkdownReport(
+            $latestPair['mobile'] ?? null,
+            $latestPair['desktop'] ?? null,
+            $defaultUrl
+        );
+
+        $filename = 'relatorio-pagespeed-' . date('Y-m-d-His') . '.md';
+        return new Response($markdown, 200, [
+            'Content-Type'        => 'text/markdown; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control'       => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    /**
+     * Monta o documento Markdown (.md) a partir das últimas medições Mobile e Desktop.
+     *
+     * @param array<string, mixed>|null $mobile
+     * @param array<string, mixed>|null $desktop
+     */
+    public static function buildMarkdownReport(?array $mobile, ?array $desktop, string $defaultUrl = ''): string
+    {
+        $targetUrl = (string)($mobile['url'] ?? $desktop['url'] ?? $defaultUrl);
+        $generatedAt = date('Y-m-d H:i:s');
+
+        $fmtVal = static function (?array $row, string $key, string $fallback = '--'): string {
+            if ($row === null || !isset($row[$key]) || $row[$key] === '' || $row[$key] === null) {
+                return $fallback;
+            }
+            return (string)$row[$key];
+        };
+
+        $lines = [
+            '# Relatório de Otimização Google PageSpeed & SEO',
+            '',
+            '- **URL analisada:** ' . ($targetUrl !== '' ? $targetUrl : 'Não informada'),
+            '- **Gerado em:** ' . $generatedAt,
+            '- **Fonte Mobile:** ' . ($mobile ? (($mobile['source'] ?? '') === 'google_pagespeed_api' ? 'Google PageSpeed API v5' : (string)($mobile['source'] ?? 'N/A')) : 'Sem medição'),
+            '- **Fonte Desktop:** ' . ($desktop ? (($desktop['source'] ?? '') === 'google_pagespeed_api' ? 'Google PageSpeed API v5' : (string)($desktop['source'] ?? 'N/A')) : 'Sem medição'),
+            '',
+            '## 1. Resumo dos 4 Pilares Lighthouse & Core Web Vitals',
+            '',
+            '| Métrica | Mobile | Desktop |',
+            '| :--- | :---: | :---: |',
+            '| **Performance** | ' . $fmtVal($mobile, 'score') . ' | ' . $fmtVal($desktop, 'score') . ' |',
+            '| **SEO** | ' . $fmtVal($mobile, 'seo_score') . ' | ' . $fmtVal($desktop, 'seo_score') . ' |',
+            '| **Acessibilidade** | ' . $fmtVal($mobile, 'accessibility_score') . ' | ' . $fmtVal($desktop, 'accessibility_score') . ' |',
+            '| **Práticas Recomendadas** | ' . $fmtVal($mobile, 'best_practices_score') . ' | ' . $fmtVal($desktop, 'best_practices_score') . ' |',
+            '| **LCP** | ' . $fmtVal($mobile, 'lcp') . ' | ' . $fmtVal($desktop, 'lcp') . ' |',
+            '| **CLS** | ' . $fmtVal($mobile, 'cls') . ' | ' . $fmtVal($desktop, 'cls') . ' |',
+            '| **INP** | ' . $fmtVal($mobile, 'inp') . ' | ' . $fmtVal($desktop, 'inp') . ' |',
+            '| **FCP** | ' . $fmtVal($mobile, 'fcp') . ' | ' . $fmtVal($desktop, 'fcp') . ' |',
+            '| **TTFB** | ' . $fmtVal($mobile, 'ttfb') . ' | ' . $fmtVal($desktop, 'ttfb') . ' |',
+            '',
+        ];
+
+        $renderOpportunities = static function (string $title, ?array $row) use (&$lines): void {
+            $lines[] = '## ' . $title;
+            $lines[] = '';
+            $ops = is_array($row['opportunities'] ?? null) ? $row['opportunities'] : [];
+            if ($ops === []) {
+                $lines[] = '_Nenhuma oportunidade crítica pendente nesta estratégia._';
+                $lines[] = '';
+                return;
+            }
+            foreach ($ops as $idx => $op) {
+                if (!is_array($op)) {
+                    continue;
+                }
+                $opTitle = (string)($op['title'] ?? 'Oportunidade');
+                $savings = trim((string)($op['savings'] ?? ''));
+                $desc = trim((string)($op['description'] ?? ''));
+                $badge = $savings !== '' ? " (`{$savings}`)" : '';
+                $lines[] = '### ' . ($idx + 1) . '. ' . $opTitle . $badge;
+                if ($desc !== '') {
+                    $lines[] = $desc;
+                }
+                $files = is_array($op['files'] ?? null) ? $op['files'] : [];
+                if ($files !== []) {
+                    $lines[] = '';
+                    $lines[] = '**Arquivos / Recursos:**';
+                    foreach ($files as $f) {
+                        $lines[] = '- `' . (string)$f . '`';
+                    }
+                }
+                $lines[] = '';
+            }
+        };
+
+        $renderOpportunities('2. Oportunidades de Otimização — Mobile', $mobile);
+        $renderOpportunities('3. Oportunidades de Otimização — Desktop', $desktop);
+
+        $lines[] = '---';
+        $lines[] = '_Relatório gerado automaticamente pelo DomainSEO & Performance Hub._';
+
+        return implode("\n", $lines) . "\n";
     }
 
     /**

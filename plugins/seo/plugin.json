@@ -1,7 +1,7 @@
 {
     "slug": "seo",
     "name": "SEO & Theme Engine",
-    "version": "2.9.12",
+    "version": "2.9.13",
     "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS), gerenciar cache de assets e auditar performance via PageSpeed API v5.",
     "author": "Rachid",
     "repository": "https://github.com/hadelrachid/seo",

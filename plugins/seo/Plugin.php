@@ -261,6 +261,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/seo/audit', [SeoAdminController::class, 'runAudit'], 'seo', ['admin']);
             $router->addRoute('POST', '/admin/seo/clear-cache', [SeoAdminController::class, 'clearCache'], 'seo', ['admin']);
             $router->addRoute('GET', '/admin/seo/ai-feed', [SeoAdminController::class, 'getAiFeed'], 'seo', ['admin']);
+            $router->addRoute('GET', '/admin/seo/report.md', [SeoAdminController::class, 'downloadMarkdownReport'], 'seo', ['admin']);
 
             // Gestão de Redirecionamentos 301/302 (Anti-404)
             $router->addRoute('GET', '/admin/seo/redirects', [SeoRedirectAdminController::class, 'index'], 'seo', ['admin']);

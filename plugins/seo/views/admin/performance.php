@@ -322,9 +322,15 @@ $renderScoreGauge = function (?int $score, string $color): string {
                 <textarea id="ai_prompt_text" readonly style="width: 100%; height: 110px; background: transparent; border: none; color: #94a3b8; font-family: monospace; font-size: 12px; resize: none; outline: none; line-height: 1.5;">Olá I.A.! Por favor, leia a última auditoria de performance do DomainSEO (em /admin/seo/ai-feed) para o site <?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?>. Verifique as oportunidades de melhoria identificadas no PageSpeed e aplique as otimizações necessárias nos arquivos CSS, scripts e imagens para elevar o score dos 4 pilares Lighthouse.</textarea>
             </div>
 
-            <div style="display: flex; gap: 10px;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <a href="<?= $baseUrl ?>/admin/seo/report.md" style="flex: 1; text-align: center; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #10b981; padding: 8px 12px; border-radius: 6px; font-size: 12px; text-decoration: none; font-weight: 700;">
+                    📝 Baixar Relatório (.md)
+                </a>
+                <a href="<?= $baseUrl ?>/admin/seo/ai-feed" download="pagespeed-relatorio.json" style="flex: 1; text-align: center; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; padding: 8px 12px; border-radius: 6px; font-size: 12px; text-decoration: none; font-weight: 600;">
+                    📥 Baixar JSON
+                </a>
                 <a href="<?= $baseUrl ?>/admin/seo/ai-feed" target="_blank" style="flex: 1; text-align: center; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #e2e8f0; padding: 8px 12px; border-radius: 6px; font-size: 12px; text-decoration: none; font-weight: 600;">
-                    Visualizar JSON da I.A.
+                    Visualizar JSON
                 </a>
             </div>
         </div>
@@ -482,7 +488,7 @@ $renderScoreGauge = function (?int $score, string $color): string {
             <button type="button" onclick="closeAuditModal()" style="background: none; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">&times;</button>
         </div>
 
-        <form action="<?= $baseUrl ?>/admin/seo/audit" method="POST" onsubmit="showLoadingState(this)">
+        <form id="seo_audit_form" action="<?= $baseUrl ?>/admin/seo/audit" method="POST" onsubmit="return submitGoogleAuditAjax(event, this)">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 
             <div style="margin-bottom: 16px;">
@@ -536,6 +542,56 @@ function showLoadingState(form) {
     }
 }
 
+function resetLoadingState() {
+    var btn = document.getElementById('btn_submit_audit');
+    if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '🚀 Iniciar Auditoria';
+    }
+}
+
+function submitGoogleAuditAjax(event, form) {
+    if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+    }
+    showLoadingState(form);
+
+    var formData = new FormData(form);
+    fetch(form.action, {
+        method: 'POST',
+        headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token': <?= json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+        },
+        body: formData
+    })
+    .then(function(res) {
+        return res.json().catch(function() {
+            return { success: false, message: 'Resposta inesperada do servidor (HTTP ' + res.status + ').' };
+        });
+    })
+    .then(function(data) {
+        closeAuditModal();
+        resetLoadingState();
+        if (data && data.success) {
+            showSeoToast((data.message || 'Auditoria Google PageSpeed executada com sucesso!') + ' Buscando relatórios atualizados...', true);
+            setTimeout(function() {
+                window.location.href = window.location.pathname + '?updated=' + Date.now();
+            }, 700);
+        } else {
+            showSeoToast((data && data.message) ? data.message : 'Falha ao consultar a API do Google PageSpeed.', false);
+        }
+    })
+    .catch(function() {
+        closeAuditModal();
+        resetLoadingState();
+        showSeoToast('Erro de comunicação ao executar a auditoria do Google PageSpeed.', false);
+    });
+
+    return false;
+}
+
 function copyAiPrompt() {
     var txt = document.getElementById('ai_prompt_text');
     var btn = document.getElementById('copy_btn');
@@ -553,13 +609,33 @@ function copyAiPrompt() {
 
 function showSeoToast(message, isSuccess) {
     var toast = document.getElementById('seo_inline_toast');
-    if (!toast) return;
-    toast.style.display = 'flex';
-    toast.style.background = isSuccess ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)';
-    toast.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)';
-    toast.style.color = isSuccess ? '#10b981' : '#ef4444';
-    toast.innerHTML = '<div></div><button type="button" onclick="this.parentElement.style.display=\'none\'" style="background:none;border:none;color:inherit;cursor:pointer;font-size:16px;">&times;</button>';
-    toast.firstChild.textContent = message;
+    if (toast) {
+        toast.style.display = 'flex';
+        toast.style.background = isSuccess ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+        toast.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)';
+        toast.style.color = isSuccess ? '#10b981' : '#f87171';
+        toast.innerHTML = '<div></div><button type="button" onclick="this.parentElement.style.display=\'none\'" style="background:none;border:none;color:inherit;cursor:pointer;font-size:16px;margin-left:12px;">&times;</button>';
+        toast.firstChild.textContent = message;
+    }
+
+    var floating = document.getElementById('seo_floating_toast');
+    if (!floating) {
+        floating = document.createElement('div');
+        floating.id = 'seo_floating_toast';
+        floating.style.cssText = 'position:fixed;top:20px;right:20px;z-index:10050;max-width:460px;padding:14px 18px;border-radius:10px;font-size:13.5px;line-height:1.45;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;box-shadow:0 12px 32px rgba(0,0,0,0.45);backdrop-filter:blur(8px);';
+        document.body.appendChild(floating);
+    }
+    floating.style.display = 'flex';
+    floating.style.background = isSuccess ? 'rgba(6, 78, 59, 0.96)' : 'rgba(127, 29, 29, 0.96)';
+    floating.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.6)' : '1px solid rgba(248, 113, 113, 0.6)';
+    floating.style.color = '#f8fafc';
+    floating.innerHTML = '<div></div><button type="button" onclick="this.parentElement.style.display=\'none\'" style="background:none;border:none;color:#f8fafc;cursor:pointer;font-size:18px;line-height:1;padding:0;">&times;</button>';
+    floating.firstChild.textContent = message;
+
+    if (window._seoToastTimer) clearTimeout(window._seoToastTimer);
+    window._seoToastTimer = setTimeout(function() {
+        if (floating) floating.style.display = 'none';
+    }, isSuccess ? 4000 : 12000);
 }
 
 function clearSeoAssetCache() {
