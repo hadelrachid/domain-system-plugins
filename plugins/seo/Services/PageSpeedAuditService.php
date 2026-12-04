@@ -17,7 +17,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
     private ?string $apiKey;
     private int $timeoutSeconds;
 
-    public function __construct(?string $apiKey = null, int $timeoutSeconds = 30)
+    public function __construct(?string $apiKey = null, int $timeoutSeconds = 60)
     {
         $this->apiKey = $apiKey ?: self::loadConfiguredApiKey();
         $this->timeoutSeconds = $timeoutSeconds;
@@ -79,7 +79,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             ? "API Google indisponível ({$apiErrorDetail}); executada auditoria com o Profiler Nativo de contingência."
             : 'API Google indisponível no momento; executada auditoria com o Profiler Nativo de contingência.';
 
-        return $this->runLocalProfiler($targetUrl, $strategy, $now, $notice);
+        return $this->runLocalProfiler($targetUrl, $strategy, $now, $notice, $apiErrorDetail);
     }
 
     /**
@@ -136,11 +136,41 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         curl_close($ch);
 
         if ($response === false || $httpCode !== 200) {
-            throw new \RuntimeException("Google PageSpeed API HTTP {$httpCode}: " . ($curlError ?: 'Resposta inválida'));
+            throw new \RuntimeException(self::extractGoogleApiErrorMessage(is_string($response) ? $response : '', (int)$httpCode, (string)$curlError));
         }
 
         $data = json_decode((string)$response, true);
         return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Extrai a mensagem real de erro retornada pela Google PageSpeed API v5
+     * e adiciona orientação acionável para HTTP 403 (PERMISSION_DENIED) e HTTP 429.
+     */
+    public static function extractGoogleApiErrorMessage(string $responseBody, int $httpCode, string $curlError = ''): string
+    {
+        if ($curlError !== '') {
+            return "Google PageSpeed API HTTP {$httpCode}: {$curlError}";
+        }
+
+        $decoded = json_decode($responseBody, true);
+        $apiMessage = is_array($decoded) ? trim((string)($decoded['error']['message'] ?? '')) : '';
+        $apiStatus = is_array($decoded) ? trim((string)($decoded['error']['status'] ?? '')) : '';
+
+        if ($httpCode === 403 || strtoupper($apiStatus) === 'PERMISSION_DENIED') {
+            $detail = $apiMessage !== '' ? $apiMessage : 'Permissão negada no serviço pagespeedonline.googleapis.com.';
+            return "Google PageSpeed API HTTP 403 ({$detail}) — Ative a 'PageSpeed Insights API' no Google Cloud Console e remova restrições de HTTP Referrer da chave (chamadas server-side PHP não enviam Referer).";
+        }
+
+        if ($httpCode === 429) {
+            return 'Google PageSpeed API HTTP 429 (cota excedida) — Configure ou verifique sua Google PageSpeed API Key gratuita.';
+        }
+
+        if ($apiMessage !== '') {
+            return "Google PageSpeed API HTTP {$httpCode}: {$apiMessage}";
+        }
+
+        return "Google PageSpeed API HTTP {$httpCode}: Resposta inválida";
     }
 
     /**
@@ -257,7 +287,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
      *
      * @return array<string, mixed>
      */
-    private function runLocalProfiler(string $url, string $strategy, string $now, string $notice = ''): array
+    private function runLocalProfiler(string $url, string $strategy, string $now, string $notice = '', string $apiErrorDetail = ''): array
     {
         $startTime = microtime(true);
         $html = '';
@@ -355,6 +385,7 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             'source'               => 'native_seo_profiler',
             'is_estimated'         => true,
             'is_persistable'       => false,
+            'api_error'            => $apiErrorDetail,
             'lcp'                  => $lcpEst,
             'cls'                  => $clsEst,
             'inp'                  => $inpEst,

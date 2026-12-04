@@ -115,6 +115,10 @@ class SeoAdminController
         $results = [];
 
         try {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(120);
+            }
+
             if ($runBoth) {
                 $mob = $this->auditService->audit($targetUrl, 'mobile');
                 if (($mob['is_persistable'] ?? true) === true) {
@@ -134,6 +138,29 @@ class SeoAdminController
                     $this->auditRepo->save($audit);
                 }
                 $results[$strat] = $audit;
+            }
+
+            $fallbackNotice = null;
+            foreach ($results as $res) {
+                if (!empty($res['api_error'])) {
+                    $fallbackNotice = trim((string)($res['metrics']['notice'] ?? $res['api_error']));
+                    break;
+                }
+            }
+
+            if ($fallbackNotice !== null) {
+                if ($this->isAjax($request)) {
+                    return new JsonResponse([
+                        'success' => false,
+                        'message' => $fallbackNotice,
+                        'results' => $results,
+                    ], 502);
+                }
+
+                if ($this->session) {
+                    $this->session->setFlash('error', $fallbackNotice);
+                }
+                return Response::redirect($baseUrl . '/admin/seo');
             }
 
             if ($this->isAjax($request)) {
