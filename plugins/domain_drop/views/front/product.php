@@ -422,7 +422,17 @@ $seoPluginActive = isset($GLOBALS['app'])
                                         <span>📦</span> <span>Frete Padrão com Rastreamento</span>
                                     </div>
                                     <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
-                                        <?= $isNational ? 'Prazo estimado de <strong>3 a 7 dias úteis</strong> (Estoque Nacional 🇧🇷)' : 'Prazo estimado de <strong>15 a 25 dias úteis</strong> (Envio Internacional 🇨🇳)' ?>
+                                        <?php
+                                            $customDelivery = trim(strip_tags((string)($product->attributes['delivery_estimate'] ?? '')));
+                                            $originBadge = $isNational ? '🇧🇷 Brasil' : '🇨🇳 China';
+                                        ?>
+                                        <?php if ($customDelivery !== ''): ?>
+                                            Entrega estimada: <strong style="color: #fff;"><?= htmlspecialchars($customDelivery, ENT_QUOTES, 'UTF-8') ?></strong> (Envio: <?= $originBadge ?>)
+                                        <?php elseif ($isNational): ?>
+                                            Prazo estimado de <strong>aproximadamente 7 dias úteis</strong> (Estoque Nacional 🇧🇷 Brasil)
+                                        <?php else: ?>
+                                            Prazo estimado de <strong>15 a 25 dias úteis</strong> (Envio Internacional 🇨🇳 China)
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                                 <div style="text-align: right; padding-left: 10px;">
@@ -843,10 +853,11 @@ $seoPluginActive = isset($GLOBALS['app'])
                 <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 16px;">
                     <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 4px;">Procedência &amp; Entreposto</div>
                     <div style="font-size: 14.5px; font-weight: 700; color: #34d399; margin-bottom: 4px;">
-                        <?= !empty($product->attributes['origem_brasil']) ? '🇧🇷 Entreposto no Brasil (Envio Sedex)' : '✈️ Envio Internacional Oficial Rastreado' ?>
+                        <?= $isNational ? '🇧🇷 Brasil — Entreposto Nacional (aprox. 7 dias úteis)' : '🇨🇳 China — Envio Internacional Oficial Rastreado' ?>
                     </div>
                     <div style="font-size: 12px; color: #94a3b8;">
-                        Rastreamento em tempo real sincronizado com Correios Brasil.
+                        <?php $storeDelivery = trim(strip_tags((string)($product->attributes['delivery_estimate'] ?? ''))); ?>
+                        <?= $storeDelivery !== '' ? ('Entrega prevista: <strong style="color:#fff;">' . htmlspecialchars($storeDelivery, ENT_QUOTES, 'UTF-8') . '</strong> • ') : '' ?>Rastreamento em tempo real sincronizado com Correios Brasil.
                     </div>
                 </div>
 

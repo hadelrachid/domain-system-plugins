@@ -927,6 +927,24 @@ class DropshipAdminController
         $attributes['frete_tipo'] = $freteTipo;
         $attributes['frete_valor'] = $freteValor;
 
+        // 7.1 Local de Envio (Brasil / China) e Prazo de Entrega Editável (ex.: "17 de Dez até 29 de Dez")
+        $rawShipFrom = strtoupper(trim((string)$request->input('ship_from', '')));
+        if (in_array($rawShipFrom, ['BR', 'CN', 'UNKNOWN'], true)) {
+            $attributes['ship_from'] = $rawShipFrom;
+            $attributes['origem_brasil'] = ($rawShipFrom === 'BR');
+            $attributes['origem_china'] = ($rawShipFrom === 'CN');
+        }
+
+        $rawDeliveryEstimate = $request->input('delivery_estimate');
+        if ($rawDeliveryEstimate !== null) {
+            $cleanDelivery = mb_substr(trim(strip_tags((string)$rawDeliveryEstimate)), 0, 120);
+            if ($cleanDelivery !== '') {
+                $attributes['delivery_estimate'] = $cleanDelivery;
+            } else {
+                unset($attributes['delivery_estimate']);
+            }
+        }
+
         if ($aliexpressUrl !== '') {
             $attributes['aliexpress_url'] = $aliexpressUrl;
         }
@@ -1058,6 +1076,8 @@ class DropshipAdminController
                 'frete_tipo'          => $freteTipo,
                 'frete_valor'         => $freteValor,
                 'frete_formatted'     => $freteGratis ? 'Frete Grátis' : 'R$ ' . number_format($freteValor, 2, ',', '.'),
+                'ship_from'           => (string)($attributes['ship_from'] ?? ''),
+                'delivery_estimate'   => (string)($attributes['delivery_estimate'] ?? ''),
                 'aliexpress_url'      => $attributes['aliexpress_url'] ?? '',
             ]);
         }

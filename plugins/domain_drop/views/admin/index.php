@@ -1533,6 +1533,23 @@
                             <input type="number" step="0.01" min="0" id="configFreteValor" placeholder="19.90" style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(52, 211, 153, 0.35); color: #fff; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; outline: none; box-sizing: border-box;">
                         </div>
                     </div>
+
+                    <!-- Local de Envio (Brasil / China com Bandeira) & Prazo de Entrega Customizado -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                        <div>
+                            <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">📍 Local de Envio (Origem):</label>
+                            <select id="configShipFrom" onchange="updateDeliveryHintByOrigin(this.value)" style="width: 100%; background: #111827; border: 1px solid rgba(52, 211, 153, 0.35); color: #fff; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; outline: none;">
+                                <option value="BR">🇧🇷 Brasil (aprox. 7 dias úteis)</option>
+                                <option value="CN">🇨🇳 China (prazo internacional maior)</option>
+                                <option value="UNKNOWN">🌍 Não especificado</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">📅 Prazo de Entrega (editável):</label>
+                            <input type="text" id="configDeliveryEstimate" maxlength="120" placeholder="Ex.: 17 de Dez até 29 de Dez" style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(52, 211, 153, 0.35); color: #fff; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; outline: none; box-sizing: border-box;">
+                        </div>
+                    </div>
+                    <div id="configDeliveryHint" style="margin-top: 6px; font-size: 11px; color: #94a3b8; line-height: 1.4;"></div>
                 </div>
 
                 <!-- 5. BLOCO DE ESPECIFICAÇÕES & MARKDOWN ADICIONAL -->
@@ -2062,6 +2079,8 @@
                 'freteGratis'        => (bool)$freteGratis,
                 'freteTipo'          => (string)$freteTipo,
                 'freteValor'         => (float)$freteValor,
+                'shipFrom'           => (string)($p->attributes['ship_from'] ?? ($isBr ? 'BR' : ($isCn ? 'CN' : 'UNKNOWN'))),
+                'deliveryEstimate'   => (string)($p->attributes['delivery_estimate'] ?? ''),
             ];
         }
         ?>
@@ -3468,6 +3487,17 @@
             }
             toggleShippingTypeInput(fTipo);
 
+            const shipFromSelect = document.getElementById('configShipFrom');
+            const deliveryEstInput = document.getElementById('configDeliveryEstimate');
+            const shipFromVal = prod.shipFrom || (prod.isNational ? 'BR' : (prod.isChina ? 'CN' : 'UNKNOWN'));
+            if (shipFromSelect) {
+                shipFromSelect.value = (shipFromVal === 'BR' || shipFromVal === 'CN') ? shipFromVal : 'UNKNOWN';
+            }
+            if (deliveryEstInput) {
+                deliveryEstInput.value = prod.deliveryEstimate || '';
+            }
+            updateDeliveryHintByOrigin(shipFromSelect ? shipFromSelect.value : 'UNKNOWN');
+
             renderConfigSizeTags();
             renderConfigColorTags();
             renderConfigVoltageTags();
@@ -3493,6 +3523,21 @@
             configModalEl.addEventListener('click', function(e) {
                 if (e.target === this) closeProductConfigModal();
             });
+        }
+
+        function updateDeliveryHintByOrigin(origin) {
+            const hint = document.getElementById('configDeliveryHint');
+            if (!hint) return;
+            if (origin === 'BR') {
+                hint.style.color = '#34d399';
+                hint.innerHTML = '🇧🇷 <strong>Brasil:</strong> prazo padrão aproximado de <strong>7 dias úteis</strong>. Se quiser definir datas exatas (ex.: Natal), preencha acima.';
+            } else if (origin === 'CN') {
+                hint.style.color = '#fbbf24';
+                hint.innerHTML = '🇨🇳 <strong>China:</strong> lembre-se que o prazo internacional é um pouco maior (ex.: <strong>15 a 25 dias úteis</strong> ou datas como <em>17 de Dez até 29 de Dez</em>).';
+            } else {
+                hint.style.color = '#94a3b8';
+                hint.innerHTML = '🌍 Informe a origem (Brasil ou China) e, se desejar, uma janela exata de entrega (ex.: <em>17 de Dez até 29 de Dez</em>).';
+            }
         }
 
         function toggleShippingTypeInput(val) {
@@ -3711,6 +3756,8 @@
             const fTipo = document.getElementById('configFreteTipo').value;
             const fValor = parseFloat(document.getElementById('configFreteValor').value) || 0.0;
             const fGratis = (fTipo === 'gratis') ? '1' : '0';
+            const shipFromVal = document.getElementById('configShipFrom') ? document.getElementById('configShipFrom').value : '';
+            const deliveryEstVal = document.getElementById('configDeliveryEstimate') ? document.getElementById('configDeliveryEstimate').value.trim() : '';
             const aeUrl = document.getElementById('configAliexpressUrl').value.trim();
             const mdText = document.getElementById('configAdditionalMarkdown') ? document.getElementById('configAdditionalMarkdown').value.trim() : '';
             const pNotice = document.getElementById('configPurchaseNotice') ? document.getElementById('configPurchaseNotice').value.trim() : '';
@@ -3728,6 +3775,8 @@
             payload.append('frete_tipo', fTipo);
             payload.append('frete_gratis', fGratis);
             payload.append('frete_valor', fValor);
+            payload.append('ship_from', shipFromVal);
+            payload.append('delivery_estimate', deliveryEstVal);
             payload.append('aliexpress_url', aeUrl);
 
             try {
@@ -3797,6 +3846,14 @@
                         prod.freteTipo = data.frete_tipo || fTipo;
                         prod.freteGratis = data.frete_gratis;
                         prod.freteValor = data.frete_valor;
+                        if (typeof data.ship_from !== 'undefined') {
+                            prod.shipFrom = data.ship_from;
+                            prod.isNational = (data.ship_from === 'BR');
+                            prod.isChina = (data.ship_from === 'CN');
+                        }
+                        if (typeof data.delivery_estimate !== 'undefined') {
+                            prod.deliveryEstimate = data.delivery_estimate;
+                        }
                         if (data.aliexpress_url) prod.aliexpressUrl = data.aliexpress_url;
                     }
 
