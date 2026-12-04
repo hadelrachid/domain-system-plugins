@@ -10,6 +10,97 @@
  * @var string|null $error
  */
 ?>
+<style>
+.ds-gw-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+.ds-gw-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.ds-gw-field--full {
+    grid-column: 1 / -1;
+}
+.ds-gw-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #cbd5e1;
+    line-height: 1.3;
+    min-height: 22px;
+}
+.ds-gw-label small {
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: #64748b;
+    font-family: monospace;
+    white-space: nowrap;
+}
+.ds-gw-input {
+    width: 100%;
+    height: 42px;
+    box-sizing: border-box;
+    background: #151c28;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 7px;
+    padding: 0 13px;
+    color: #fff;
+    font-family: monospace;
+    font-size: 0.88rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ds-gw-input:focus {
+    outline: none;
+    border-color: rgba(69, 243, 255, 0.6);
+    box-shadow: 0 0 0 2px rgba(69, 243, 255, 0.14);
+}
+.ds-gw-pass-wrap {
+    display: flex;
+    align-items: stretch;
+    height: 42px;
+}
+.ds-gw-pass-wrap .ds-gw-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border-right: none;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.ds-gw-eye {
+    width: 44px;
+    height: 42px;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    border-top-right-radius: 7px;
+    border-bottom-right-radius: 7px;
+    cursor: pointer;
+    font-size: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #cbd5e1;
+    transition: background 0.15s ease;
+}
+.ds-gw-eye:hover {
+    background: rgba(255, 255, 255, 0.13);
+}
+@media (max-width: 780px) {
+    .ds-gw-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
 <div class="ds-commerce-settings" style="padding: 28px; max-width: 1100px; margin: 0 auto; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;">
 
     <!-- Cabeçalho -->
@@ -90,25 +181,34 @@
                 Gateway de pagamento oficial e preferencial com API pública completa: <strong>Pix Instantâneo</strong> (com QR Code dinâmico e Copia-e-Cola), <strong>Cartão de Crédito nacional parcelado em até 12x</strong>, <strong>Boleto Bancário</strong> e <strong>Checkout Pro Oficial</strong> com proteção contra fraude.
             </p>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Access Token (Produção ou Teste <code>TEST-...</code>)</label>
-                    <div style="display: flex; align-items: stretch;">
-                        <input type="password" id="mp_access_token_input" name="mercadopago_access_token" value="<?= htmlspecialchars((string)($settings['mercadopago_access_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="APP_USR-... ou TEST-..." style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
-                        <button type="button" onclick="commTogglePass('mp_access_token_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'" title="Revelar ou ocultar token" aria-label="Mostrar ou ocultar token">👁️</button>
+            <div class="ds-gw-grid">
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="mp_access_token_input">
+                        <span>Access Token</span>
+                        <small>APP_USR-... / TEST-...</small>
+                    </label>
+                    <div class="ds-gw-pass-wrap">
+                        <input type="password" id="mp_access_token_input" name="mercadopago_access_token" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['mercadopago_access_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="APP_USR-... ou TEST-...">
+                        <button type="button" class="ds-gw-eye" onclick="commTogglePass('mp_access_token_input', this)" title="Revelar ou ocultar token" aria-label="Mostrar ou ocultar token">👁️</button>
                     </div>
-                    <div id="mp_token_status_box" style="margin-top: 8px; font-size: 0.83rem; display: none; padding: 8px 12px; border-radius: 6px;"></div>
+                    <div id="mp_token_status_box" style="margin-top: 2px; font-size: 0.83rem; display: none; padding: 8px 12px; border-radius: 6px;"></div>
                 </div>
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Public Key (Chave Pública do Mercado Pago)</label>
-                    <input type="text" id="mp_public_key_input" name="mercadopago_public_key" value="<?= htmlspecialchars((string)($settings['mercadopago_public_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="APP_USR-... ou TEST-..." style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
-                    <div id="mp_pubkey_status_box" style="margin-top: 8px; font-size: 0.83rem; display: none; padding: 8px 12px; border-radius: 6px;"></div>
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="mp_public_key_input">
+                        <span>Public Key</span>
+                        <small>Chave Pública</small>
+                    </label>
+                    <input type="text" id="mp_public_key_input" name="mercadopago_public_key" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['mercadopago_public_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="APP_USR-... ou TEST-...">
+                    <div id="mp_pubkey_status_box" style="margin-top: 2px; font-size: 0.83rem; display: none; padding: 8px 12px; border-radius: 6px;"></div>
                 </div>
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Assinatura Secreta do Webhook (Opcional — HMAC <code>x-signature</code>)</label>
-                    <div style="display: flex; align-items: stretch;">
-                        <input type="password" id="mp_webhook_secret_input" name="mercadopago_webhook_secret" value="<?= htmlspecialchars((string)($settings['mercadopago_webhook_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Cole a Assinatura secreta da tela de Webhooks" style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
-                        <button type="button" onclick="commTogglePass('mp_webhook_secret_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1;" title="Revelar ou ocultar assinatura secreta" aria-label="Mostrar ou ocultar assinatura secreta">👁️</button>
+                <div class="ds-gw-field ds-gw-field--full">
+                    <label class="ds-gw-label" for="mp_webhook_secret_input">
+                        <span>Assinatura Secreta do Webhook (Opcional)</span>
+                        <small>HMAC x-signature</small>
+                    </label>
+                    <div class="ds-gw-pass-wrap">
+                        <input type="password" id="mp_webhook_secret_input" name="mercadopago_webhook_secret" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['mercadopago_webhook_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Cole a Assinatura secreta exibida na tela de Webhooks do Mercado Pago">
+                        <button type="button" class="ds-gw-eye" onclick="commTogglePass('mp_webhook_secret_input', this)" title="Revelar ou ocultar assinatura secreta" aria-label="Mostrar ou ocultar assinatura secreta">👁️</button>
                     </div>
                 </div>
             </div>
@@ -165,21 +265,30 @@
                 Permite que alunos do mundo inteiro paguem com saldo PayPal ou cartões internacionais. Conecte com suas credenciais obtidas no Portal de Desenvolvedores do PayPal.
             </p>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Client ID (Sandbox ou Live)</label>
-                    <input type="text" id="pp_client_id_input" name="paypal_client_id" value="<?= htmlspecialchars((string)($settings['paypal_client_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="YS... ou Live Client ID" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
+            <div class="ds-gw-grid">
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="pp_client_id_input">
+                        <span>Client ID</span>
+                        <small>Sandbox ou Live</small>
+                    </label>
+                    <input type="text" id="pp_client_id_input" name="paypal_client_id" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['paypal_client_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="BAA... ou Sandbox Client ID">
                 </div>
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Client Secret (Chave Secreta)</label>
-                    <div style="display: flex; align-items: stretch;">
-                        <input type="password" id="pp_client_secret_input" name="paypal_client_secret" value="<?= htmlspecialchars((string)($settings['paypal_client_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="E... ou Live Secret" style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
-                        <button type="button" onclick="commTogglePass('pp_client_secret_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'" title="Revelar ou ocultar secret" aria-label="Mostrar ou ocultar secret">👁️</button>
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="pp_client_secret_input">
+                        <span>Client Secret</span>
+                        <small>Chave Secreta</small>
+                    </label>
+                    <div class="ds-gw-pass-wrap">
+                        <input type="password" id="pp_client_secret_input" name="paypal_client_secret" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['paypal_client_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="E... ou Live Secret">
+                        <button type="button" class="ds-gw-eye" onclick="commTogglePass('pp_client_secret_input', this)" title="Revelar ou ocultar secret" aria-label="Mostrar ou ocultar secret">👁️</button>
                     </div>
                 </div>
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Webhook ID (Live Webhooks)</label>
-                    <input type="text" id="pp_webhook_id_input" name="paypal_webhook_id" value="<?= htmlspecialchars((string)($settings['paypal_webhook_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex: 5WH12345AB678901C" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
+                <div class="ds-gw-field ds-gw-field--full">
+                    <label class="ds-gw-label" for="pp_webhook_id_input">
+                        <span>Webhook ID</span>
+                        <small>Live Webhooks</small>
+                    </label>
+                    <input type="text" id="pp_webhook_id_input" name="paypal_webhook_id" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['paypal_webhook_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex: 5WH12345AB678901C">
                 </div>
             </div>
 
@@ -233,23 +342,32 @@
                 Checkout Session de alta conversão com suporte a cartões de crédito/débito globais, Apple Pay e Google Pay.
             </p>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Secret Key (<code>rk_live_...</code>, <code>sk_live_...</code> ou <code>sk_test_...</code>)</label>
-                    <div style="display: flex; align-items: stretch;">
-                        <input type="password" id="stripe_secret_key_input" name="stripe_secret_key" value="<?= htmlspecialchars((string)($settings['stripe_secret_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="sk_test_..." style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
-                        <button type="button" onclick="commTogglePass('stripe_secret_key_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'" title="Revelar ou ocultar chave" aria-label="Mostrar ou ocultar chave">👁️</button>
+            <div class="ds-gw-grid">
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="stripe_secret_key_input">
+                        <span>Secret Key</span>
+                        <small>rk_live_ / sk_live_ / sk_test_</small>
+                    </label>
+                    <div class="ds-gw-pass-wrap">
+                        <input type="password" id="stripe_secret_key_input" name="stripe_secret_key" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['stripe_secret_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="rk_live_... ou sk_live_...">
+                        <button type="button" class="ds-gw-eye" onclick="commTogglePass('stripe_secret_key_input', this)" title="Revelar ou ocultar chave" aria-label="Mostrar ou ocultar chave">👁️</button>
                     </div>
                 </div>
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Publishable Key (<code>pk_test_...</code> ou <code>pk_live_...</code>)</label>
-                    <input type="text" id="stripe_publishable_key_input" name="stripe_publishable_key" value="<?= htmlspecialchars((string)($settings['stripe_publishable_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="pk_test_..." style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; color: #fff; font-family: monospace;">
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="stripe_publishable_key_input">
+                        <span>Publishable Key</span>
+                        <small>pk_live_ / pk_test_</small>
+                    </label>
+                    <input type="text" id="stripe_publishable_key_input" name="stripe_publishable_key" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['stripe_publishable_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="pk_live_... ou pk_test_...">
                 </div>
-                <div>
-                    <label style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">Webhook Signing Secret (<code>whsec_...</code>)</label>
-                    <div style="display: flex; align-items: stretch;">
-                        <input type="password" id="stripe_webhook_secret_input" name="stripe_webhook_secret" value="<?= htmlspecialchars((string)($settings['stripe_webhook_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="whsec_..." style="flex: 1; min-width: 0; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-right: none; border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 10px 14px; color: #fff; font-family: monospace;">
-                        <button type="button" onclick="commTogglePass('stripe_webhook_secret_input', this)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-left: 1px solid rgba(255,255,255,0.08); border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 14px; cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; color: #cbd5e1; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.12)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'" title="Revelar ou ocultar webhook secret" aria-label="Mostrar ou ocultar webhook secret">👁️</button>
+                <div class="ds-gw-field ds-gw-field--full">
+                    <label class="ds-gw-label" for="stripe_webhook_secret_input">
+                        <span>Webhook Signing Secret</span>
+                        <small>whsec_...</small>
+                    </label>
+                    <div class="ds-gw-pass-wrap">
+                        <input type="password" id="stripe_webhook_secret_input" name="stripe_webhook_secret" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['stripe_webhook_secret'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="whsec_...">
+                        <button type="button" class="ds-gw-eye" onclick="commTogglePass('stripe_webhook_secret_input', this)" title="Revelar ou ocultar webhook secret" aria-label="Mostrar ou ocultar webhook secret">👁️</button>
                     </div>
                 </div>
             </div>
