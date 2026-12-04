@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\seo\Middlewares;
 
 use Closure;
+use DomainSystem\Core\Contracts\EventDispatcherInterface;
 use DomainSystem\Core\Contracts\MiddlewareInterface;
+use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Plugins\seo\Contracts\HtmlOptimizerInterface;
@@ -15,11 +17,19 @@ class SeoMiddleware implements MiddlewareInterface
 {
     private HtmlOptimizerInterface $htmlOptimizer;
     private SeoManagerInterface $seo;
+    private ?EventDispatcherInterface $events;
+    private ?SessionManagerInterface $session;
 
-    public function __construct(HtmlOptimizerInterface $htmlOptimizer, SeoManagerInterface $seo)
-    {
+    public function __construct(
+        HtmlOptimizerInterface $htmlOptimizer,
+        SeoManagerInterface $seo,
+        ?EventDispatcherInterface $events = null,
+        ?SessionManagerInterface $session = null
+    ) {
         $this->htmlOptimizer = $htmlOptimizer;
         $this->seo = $seo;
+        $this->events = $events;
+        $this->session = $session;
     }
 
     public function handle(Request $request, Closure $next, array $routeConfig = []): mixed
@@ -71,6 +81,22 @@ class SeoMiddleware implements MiddlewareInterface
 
                 if (file_exists($mainLayout)) {
                     $seo = $this->seo;
+                    $layoutData = [
+                        'customer_id'       => $this->session !== null ? (int)$this->session->get('customer_id', 0) : 0,
+                        'customer_name'     => $this->session !== null ? (string)$this->session->get('customer_name', '') : '',
+                        'csrf_token'        => $this->session !== null ? (string)$this->session->getCsrfToken() : '',
+                        'request_path'      => $uri,
+                        'current_cat'       => trim((string)$request->query('cat', '')),
+                        'current_q'         => trim((string)$request->query('q', '')),
+                        'current_sort'      => trim((string)$request->query('sort', '')),
+                        'current_dept_code' => '',
+                    ];
+                    if ($this->events !== null) {
+                        $filteredLayout = $this->events->applyFilters('theme.layout.data', $layoutData, $themeName, $request);
+                        if (is_array($filteredLayout)) {
+                            $layoutData = $filteredLayout;
+                        }
+                    }
                     // Envelopa o fragmento dentro do layout
                     ob_start();
                     require $mainLayout;

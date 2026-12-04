@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\flextheme\Controllers;
 
+use DomainSystem\Core\Contracts\EventDispatcherInterface;
+use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Contracts\ShortcodeManagerInterface;
 use DomainSystem\Core\Contracts\SiteStateInterface;
 use DomainSystem\Core\Contracts\ThemePathResolverInterface;
@@ -20,6 +22,8 @@ class ThemeController
     private PublicUrlResolverInterface $urlResolver;
     private ThemePathResolverInterface $themeResolver;
     private string $baseRoot;
+    private ?EventDispatcherInterface $events;
+    private ?SessionManagerInterface $session;
 
     public function __construct(
         SiteStateInterface $siteState,
@@ -27,7 +31,9 @@ class ThemeController
         ?ShortcodeManagerInterface $shortcodes,
         PublicUrlResolverInterface $urlResolver,
         ThemePathResolverInterface $themeResolver,
-        ?string $baseRoot = null
+        ?string $baseRoot = null,
+        ?EventDispatcherInterface $events = null,
+        ?SessionManagerInterface $session = null
     ) {
         $this->siteState = $siteState;
         $this->partRenderer = $partRenderer;
@@ -35,6 +41,8 @@ class ThemeController
         $this->urlResolver = $urlResolver;
         $this->themeResolver = $themeResolver;
         $this->baseRoot = $baseRoot ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
+        $this->events = $events;
+        $this->session = $session;
     }
 
     public function renderHome(Request $request): Response
@@ -53,6 +61,7 @@ class ThemeController
                 ob_start();
                 $baseUrl = $this->urlResolver->getBaseUrl();
                 $siteName = 'Domain-System OS';
+                $homeData = $this->buildHomeData((string)$previewTheme, $baseUrl);
                 require $themePath;
                 $html = (string)ob_get_clean();
                 if ($this->shortcodes !== null) {
@@ -97,6 +106,7 @@ class ThemeController
         ob_start();
         $baseUrl = $this->urlResolver->getBaseUrl();
         $siteName = 'Domain-System OS';
+        $homeData = $this->buildHomeData($themeName, $baseUrl);
         require $themePath;
         $html = ob_get_clean();
 
@@ -112,6 +122,31 @@ class ThemeController
 
         // O SEO Middleware vai interceptar esta Response e envelopá-la no main.php + Minificar!
         return $this->withNoCache(new Response($html));
+    }
+
+    /**
+     * Monta o pacote de dados da Home e permite que plugins Ring 3 (ex.: domain_drop)
+     * injetem ViewModels prontos via filtro 'theme.home.data' sem acoplar o tema ao container.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildHomeData(string $themeName, string $baseUrl): array
+    {
+        $data = [
+            'customer_id'   => $this->session !== null ? (int)$this->session->get('customer_id', 0) : 0,
+            'customer_name' => $this->session !== null ? (string)$this->session->get('customer_name', '') : '',
+            'csrf_token'    => $this->session !== null ? (string)$this->session->getCsrfToken() : '',
+            'storefront'    => null,
+        ];
+
+        if ($this->events !== null) {
+            $filtered = $this->events->applyFilters('theme.home.data', $data, $themeName, $baseUrl);
+            if (is_array($filtered)) {
+                $data = $filtered;
+            }
+        }
+
+        return $data;
     }
 
     private function withNoCache(Response $response): Response

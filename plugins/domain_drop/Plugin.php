@@ -24,6 +24,7 @@ use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\ProductLinkScraperInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\ProductMediaSyncInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\ProductMiningServiceInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\StorefrontHomeProviderInterface;
 use DomainSystem\Plugins\domain_drop\Controllers\CustomerAccountController;
 use DomainSystem\Plugins\domain_drop\Controllers\DropshipAdminController;
 use DomainSystem\Plugins\domain_drop\Repositories\PdoDropshipCatalogRepository;
@@ -40,6 +41,8 @@ use DomainSystem\Plugins\domain_drop\Services\OrderSlaProgressService;
 use DomainSystem\Plugins\domain_drop\Services\ProductMediaSyncService;
 use DomainSystem\Plugins\domain_drop\Services\ProductMiningService;
 use DomainSystem\Plugins\domain_drop\Services\SellerMediationService;
+use DomainSystem\Plugins\domain_drop\Services\Storefront\ProductCardPresenter;
+use DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontHomeProvider;
 use DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface;
 use Throwable;
 
@@ -77,6 +80,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('shortcodes.register');
         $os->listenHook('seo.sitemap.collect');
         $os->listenHook('seo.merchant_feed.collect');
+        $os->listenHook('theme.home.data');
+        $os->listenHook('theme.layout.data');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -1070,6 +1075,51 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 // Isolamento gracioso
             }
             return $items;
+        });
+
+        // 10. Fornece dados prontos e desacoplados para a Home e Header dos temas (T1 + T5)
+        $runtime->singleton(ProductCardPresenter::class, static fn () => new ProductCardPresenter());
+        $runtime->singleton(StorefrontHomeProviderInterface::class, static function () use ($runtime) {
+            return new StorefrontHomeProvider(
+                $runtime->make(DropshipCatalogRepositoryInterface::class),
+                $runtime->make(ProductMiningServiceInterface::class),
+                $runtime->make(ProductCardPresenter::class)
+            );
+        });
+
+        $runtime->onHook('theme.home.data', function (array $data, string $themeName = '', string $baseUrl = '') use ($runtime): array {
+            try {
+                /** @var StorefrontHomeProviderInterface $provider */
+                $provider = $runtime->make(StorefrontHomeProviderInterface::class);
+                $data['storefront'] = $provider->build(12, $baseUrl);
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][theme.home.data] ' . $e->getMessage());
+                $data['storefront'] = [
+                    'cards' => [],
+                    'cycle' => [
+                        'seconds_remaining'   => 0,
+                        'formatted_remaining' => '00:00:00',
+                        'is_due'              => false,
+                        'last_cycle_date'     => '',
+                    ],
+                    'state' => 'error',
+                ];
+            }
+            return $data;
+        });
+
+        $runtime->onHook('theme.layout.data', function (array $data) use ($runtime): array {
+            $currentCat = trim((string)($data['current_cat'] ?? ''));
+            if ($currentCat !== '') {
+                try {
+                    /** @var CategoryTaxonomyInterface $taxonomy */
+                    $taxonomy = $runtime->make(CategoryTaxonomyInterface::class);
+                    $data['current_dept_code'] = $taxonomy->getDepartmentByName($currentCat)?->code ?? strtolower($currentCat);
+                } catch (Throwable $e) {
+                    $data['current_dept_code'] = strtolower($currentCat);
+                }
+            }
+            return $data;
         });
     }
 }

@@ -686,7 +686,8 @@ class DropshipFrontController
 
     /**
      * Gatilho assíncrono em background (auto-tick de 24h quando o cronômetro zera): POST /dropship/cron-tick
-     * Protegido por lock exclusivo (flock) dentro de runDailyAutomatedRotation() e só executa quando is_due === true.
+     * Protegido por throttle global atômico (1 execução por 60s via flock não-bloqueante),
+     * limite curto de tempo web e lock exclusivo dentro de runDailyAutomatedRotation().
      */
     public function cronTick(Request $request): ResponseInterface
     {
@@ -695,33 +696,48 @@ class DropshipFrontController
         }
 
         $info = $this->miningService->getDailyCycleInfo();
-        $rotated = false;
-        if (!empty($info['auto_sync_enabled']) && !empty($info['is_due'])) {
-            try {
-                $res = $this->miningService->runDailyAutomatedRotation(10);
-                $rotated = !empty($res['success']);
-            } catch (Throwable $e) {
-                $rotated = false;
-            }
-            $info = $this->miningService->getDailyCycleInfo();
-        }
-
-        // 2. Sentinela de Preços, Estoque & Volatilidade de 6h
         $priceInfo = method_exists($this->miningService, 'getPriceSyncInfo') ? $this->miningService->getPriceSyncInfo() : null;
+        $needsDaily = !empty($info['auto_sync_enabled']) && !empty($info['is_due']);
+        $needsPrice = $priceInfo !== null && !empty($priceInfo['auto_sync_enabled']) && !empty($priceInfo['is_due']);
+
+        $rotated = false;
         $pricesSynced = false;
-        if ($priceInfo !== null && !empty($priceInfo['auto_sync_enabled']) && !empty($priceInfo['is_due'])) {
-            try {
-                $syncRes = $this->miningService->runPriceAndStockSync(50);
-                $pricesSynced = !empty($syncRes['success']);
-            } catch (Throwable $e) {
-                $pricesSynced = false;
+        $throttled = false;
+
+        if ($needsDaily || $needsPrice) {
+            if (!$this->acquireCronTickThrottle(60)) {
+                $throttled = true;
+            } else {
+                if (PHP_SAPI !== 'cli' && function_exists('set_time_limit')) {
+                    @set_time_limit(25);
+                }
+
+                if ($needsDaily) {
+                    try {
+                        $res = $this->miningService->runDailyAutomatedRotation(10);
+                        $rotated = !empty($res['success']);
+                    } catch (Throwable $e) {
+                        $rotated = false;
+                    }
+                    $info = $this->miningService->getDailyCycleInfo();
+                }
+
+                if ($needsPrice) {
+                    try {
+                        $syncRes = $this->miningService->runPriceAndStockSync(50);
+                        $pricesSynced = !empty($syncRes['success']);
+                    } catch (Throwable $e) {
+                        $pricesSynced = false;
+                    }
+                    $priceInfo = $this->miningService->getPriceSyncInfo();
+                }
             }
-            $priceInfo = $this->miningService->getPriceSyncInfo();
         }
 
         return new Response(json_encode([
             'success'               => true,
             'rotated'               => $rotated,
+            'throttled'             => $throttled,
             'seconds_remaining'     => (int)($info['seconds_remaining'] ?? 86400),
             'formatted_remaining'   => (string)($info['formatted_remaining'] ?? '24:00:00'),
             'last_cycle_date'       => (string)($info['last_cycle_date'] ?? ''),
@@ -734,6 +750,48 @@ class DropshipFrontController
             'Content-Type'  => 'application/json',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
         ]);
+    }
+
+    /**
+     * Limita disparos públicos de /dropship/cron-tick a no máximo 1 tentativa a cada $cooldownSeconds.
+     */
+    private function acquireCronTickThrottle(int $cooldownSeconds = 60): bool
+    {
+        $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
+        $cacheDir = $root . '/storage/cache';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+
+        $lockPath = $cacheDir . '/dropship_cron_tick.throttle';
+        $fp = @fopen($lockPath, 'c+b');
+        if ($fp === false) {
+            return false;
+        }
+
+        try {
+            if (!@flock($fp, LOCK_EX | LOCK_NB)) {
+                return false;
+            }
+
+            rewind($fp);
+            $lastTs = (int)trim((string)stream_get_contents($fp));
+            $now = time();
+
+            if ($lastTs > 0 && ($now - $lastTs) < $cooldownSeconds) {
+                return false;
+            }
+
+            ftruncate($fp, 0);
+            rewind($fp);
+            fwrite($fp, (string)$now);
+            fflush($fp);
+
+            return true;
+        } finally {
+            @flock($fp, LOCK_UN);
+            @fclose($fp);
+        }
     }
 
     /**
