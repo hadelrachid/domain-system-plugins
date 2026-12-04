@@ -1,4 +1,4 @@
-# DomainCommerce (`v2.8.8`)
+# DomainCommerce (`v2.8.18`)
 
 > Official **Stable & Certified** extension for the **[Domain-System OS](https://github.com/hadelrachid/domain-system)** ecosystem.
 
@@ -6,13 +6,16 @@ Decoupled e-commerce engine, multi-gateway checkout, and financial settlement co
 
 ---
 
-## ✨ Key Features (`v2.8.8`)
+## ✨ Key Features (`v2.8.18`)
 
 - **Multi-Gateway Payment Settlement:**
-  - **Mercado Pago:** Instant Pix (in-page QR Code & Copy-Paste), Credit Cards up to 12x, Boleto, and Checkout Pro, with live Sandbox/Production credential diagnostics.
-  - **PayPal:** Official global checkout integration with enforced SSL peer/host verification (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`).
-  - **Stripe:** Official international card & Apple Pay checkout with strict SSL enforcement.
+  - **Mercado Pago:** Instant Pix (in-page QR Code & Copy-Paste), Credit Cards up to 12x, Boleto, and Checkout Pro, with HMAC Webhook Secret (`x-signature`), Production/Sandbox radio selector, and live credential diagnostics.
+  - **PayPal:** Official Orders v2 global checkout integration with enforced SSL peer/host verification (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`) and live OAuth2 connection test.
+  - **Stripe:** Official international card & Apple Pay checkout with restricted key (`rk_live_`) support and strict SSL enforcement.
   - **Affiliate Webhooks:** Idempotent webhook processing for Hotmart, Eduzz, Monetizze, and ClickBank.
+- **📧 Real-Time Merchant Sales Email Alerts:**
+  - Instant email alerts to any configured inbox (e.g. Gmail) on every **checkout attempt** (pending Pix/checkout or declined payment) and every **approved sale** (with direct admin order/dispatch links).
+  - Built-in SMTP configuration (Hostinger SSL `465`, Gmail STARTTLS `587`, or `.env` fallback) plus a live **Test Send & Receive** button with unique confirmation codes (`TEST-XXXXXX`).
 - **Financial Security & SOLID Design:**
   - **100% Server-Side Pricing:** Totals, quantities, and shipping are computed strictly on the backend — tamper-proof against client-side payload manipulation.
   - **Typed & Idempotent Webhooks:** `WebhookController` with typed `CommerceSettingsInterface` injection, amount mismatch protection, duplicate-event idempotency, and disabled-gateway guards.
