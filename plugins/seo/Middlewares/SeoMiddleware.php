@@ -81,9 +81,26 @@ class SeoMiddleware implements MiddlewareInterface
 
                 if (file_exists($mainLayout)) {
                     $seo = $this->seo;
+                    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                    $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
+                    $baseEnv = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+                    $originUrl = preg_match('#^https?://#i', $baseEnv)
+                        ? $baseEnv
+                        : ($host !== '' ? $scheme . '://' . $host . $baseEnv : $baseEnv);
+
+                    $isAdmin = false;
+                    if ($this->session !== null) {
+                        $role = strtolower((string)$this->session->get('user_role', ''));
+                        $isAdmin = in_array($role, ['admin', 'superadmin', 'super_admin'], true)
+                            || (bool)$this->session->get('is_admin', false)
+                            || (int)$this->session->get('admin_id', 0) > 0;
+                    }
+
                     $layoutData = [
+                        'origin_url'        => $originUrl,
                         'customer_id'       => $this->session !== null ? (int)$this->session->get('customer_id', 0) : 0,
                         'customer_name'     => $this->session !== null ? (string)$this->session->get('customer_name', '') : '',
+                        'is_admin'          => $isAdmin,
                         'csrf_token'        => $this->session !== null ? (string)$this->session->getCsrfToken() : '',
                         'request_path'      => $uri,
                         'current_cat'       => trim((string)$request->query('cat', '')),
