@@ -636,93 +636,187 @@ $seoPluginActive = isset($GLOBALS['app'])
     </div>
 
     <!-- ========================================================
-         GUIA 3: AVALIAÇÕES (#nav-review)
+         GUIA 3: AVALIAÇÕES (#nav-review) — 100% REAIS (ZERO PLACEHOLDERS)
          ======================================================== -->
+    <?php
+        $realReviewsRaw = is_array($product->attributes['reviews'] ?? null) ? $product->attributes['reviews'] : [];
+        $realReviews = [];
+        $starBuckets = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
+        $starSum = 0;
+        foreach ($realReviewsRaw as $rv) {
+            if (!is_array($rv)) continue;
+            $rvAuthor = trim(strip_tags((string)($rv['author'] ?? '')));
+            $rvComment = trim(strip_tags((string)($rv['comment'] ?? '')));
+            if ($rvAuthor === '' || $rvComment === '') continue;
+            $rvStars = max(1, min(5, (int)($rv['rating'] ?? 5)));
+            $starBuckets[$rvStars]++;
+            $starSum += $rvStars;
+            $realReviews[] = [
+                'author'            => $rvAuthor,
+                'rating'            => $rvStars,
+                'comment'           => $rvComment,
+                'verified_purchase' => !empty($rv['verified_purchase']),
+                'country'           => trim(strip_tags((string)($rv['country'] ?? 'Brasil'))) ?: 'Brasil',
+                'created_at'        => (string)($rv['created_at'] ?? ''),
+            ];
+        }
+        $realReviewCount = count($realReviews);
+        $displayAvg = $realReviewCount > 0 ? round($starSum / $realReviewCount, 1) : $ratingScore;
+        $reviewCsrf = isset($csrfToken) ? (string)$csrfToken : '';
+        $reviewActionUrl = $baseUrl . '/produto/' . rawurlencode((string)$product->slug) . '/avaliar';
+    ?>
     <div id="nav-review" class="ae-nav-anchor-section">
         <div style="background: #171d22; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 28px; margin-bottom: 30px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 16px; flex-wrap: wrap; gap: 14px;">
                 <div>
                     <h2 style="font-size: 20px; font-weight: 700; color: #fff; margin: 0 0 4px 0; display: flex; align-items: center; gap: 8px;">
-                        <span>⭐</span> Avaliações dos Compradores (AliExpress &amp; Brasil)
+                        <span>⭐</span> Avaliações dos Clientes
                     </h2>
                     <p style="margin: 0; font-size: 13px; color: #94a3b8;">
-                        Depoimentos reais de clientes verificados que adquiriram este produto oficial.
+                        Comentários reais enviados por clientes da nossa loja.
                     </p>
                 </div>
                 <span style="background: rgba(250,204,21,0.12); color: #facc15; border: 1px solid rgba(250,204,21,0.3); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
-                    <span>★ <?= number_format($ratingScore, 1) ?></span> • 98.4% de recomendação
+                    <span>★ <?= number_format($displayAvg, 1) ?></span> • <?= $realReviewCount ?> <?= $realReviewCount === 1 ? 'avaliação' : 'avaliações' ?>
                 </span>
             </div>
 
-            <!-- Resumo com Barras de Estrelas -->
+            <!-- Resumo com Barras Reais de Estrelas -->
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; align-items: center; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 20px; margin-bottom: 24px;">
                 <div style="text-align: center;">
-                    <div style="font-size: 42px; font-weight: 900; color: #F0D060; line-height: 1;"><?= number_format($ratingScore, 1) ?></div>
-                    <div style="color: #facc15; font-size: 18px; margin: 6px 0; letter-spacing: 2px;">★★★★★</div>
-                    <div style="font-size: 12px; color: #94a3b8;"><?= number_format($reviewsCountVal, 0, ',', '.') ?> avaliações verificadas</div>
+                    <div style="font-size: 42px; font-weight: 900; color: #F0D060; line-height: 1;"><?= number_format($displayAvg, 1) ?></div>
+                    <div style="color: #facc15; font-size: 18px; margin: 6px 0; letter-spacing: 2px;"><?= str_repeat('★', max(1, min(5, (int)round($displayAvg)))) ?></div>
+                    <div style="font-size: 12px; color: #94a3b8;">
+                        <?php if ($realReviewCount > 0): ?>
+                            Baseado em <?= $realReviewCount ?> <?= $realReviewCount === 1 ? 'avaliação real' : 'avaliações reais' ?>
+                        <?php else: ?>
+                            Nota de catálogo (seja o primeiro a comentar abaixo)
+                        <?php endif; ?>
+                    </div>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 6px;">
-                    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1;">
-                        <span style="width: 25px;">5★</span>
-                        <div style="flex: 1; background: rgba(255,255,255,0.08); height: 7px; border-radius: 4px; overflow: hidden;">
-                            <div style="background: #facc15; width: 88%; height: 100%;"></div>
+                    <?php foreach ([5, 4, 3, 2, 1] as $starRow):
+                        $pct = $realReviewCount > 0 ? (int)round(($starBuckets[$starRow] / $realReviewCount) * 100) : 0;
+                    ?>
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1;">
+                            <span style="width: 25px;"><?= $starRow ?>★</span>
+                            <div style="flex: 1; background: rgba(255,255,255,0.08); height: 7px; border-radius: 4px; overflow: hidden;">
+                                <div style="background: #facc15; width: <?= $pct ?>%; height: 100%;"></div>
+                            </div>
+                            <span style="width: 32px; text-align: right; color: #94a3b8;"><?= $pct ?>%</span>
                         </div>
-                        <span style="width: 32px; text-align: right; color: #94a3b8;">88%</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1;">
-                        <span style="width: 25px;">4★</span>
-                        <div style="flex: 1; background: rgba(255,255,255,0.08); height: 7px; border-radius: 4px; overflow: hidden;">
-                            <div style="background: #facc15; width: 9%; height: 100%;"></div>
-                        </div>
-                        <span style="width: 32px; text-align: right; color: #94a3b8;">9%</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1;">
-                        <span style="width: 25px;">3★</span>
-                        <div style="flex: 1; background: rgba(255,255,255,0.08); height: 7px; border-radius: 4px; overflow: hidden;">
-                            <div style="background: #facc15; width: 2%; height: 100%;"></div>
-                        </div>
-                        <span style="width: 32px; text-align: right; color: #94a3b8;">2%</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1;">
-                        <span style="width: 25px;">2★</span>
-                        <div style="flex: 1; background: rgba(255,255,255,0.08); height: 7px; border-radius: 4px; overflow: hidden;">
-                            <div style="background: #facc15; width: 1%; height: 100%;"></div>
-                        </div>
-                        <span style="width: 32px; text-align: right; color: #94a3b8;">1%</span>
-                    </div>
+                    <?php endforeach; ?>
                 </div>
             </div>
 
-            <!-- Depoimentos Reais / Verificados -->
-            <div style="display: flex; flex-direction: column; gap: 14px;">
-                <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 16px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="font-weight: 700; color: #fff; font-size: 13.5px;">Marcelo R.</span>
-                            <span style="font-size: 11px; color: #34d399; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); padding: 1px 7px; border-radius: 10px;">✓ Compra Verificada</span>
-                            <span style="font-size: 11px; color: #94a3b8;">🇧🇷 Brasil</span>
-                        </div>
-                        <span style="color: #facc15; font-size: 13px;">★★★★★</span>
+            <!-- Lista de Avaliações Reais -->
+            <div id="ddReviewsList" style="display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px;">
+                <?php if (empty($realReviews)): ?>
+                    <div id="ddReviewsEmpty" style="background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.12); border-radius: 8px; padding: 20px; text-align: center; color: #94a3b8; font-size: 13.5px;">
+                        Ainda não há comentários escritos para este produto na nossa loja. Seja o primeiro a compartilhar sua opinião abaixo!
                     </div>
-                    <p style="margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
-                        "Produto excelente, exatamente como descrito! Chegou super rápido e bem embalado. A qualidade me surpreendeu positivamente, recomendo com certeza!"
-                    </p>
-                </div>
-
-                <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 16px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="font-weight: 700; color: #fff; font-size: 13.5px;">Camila S.</span>
-                            <span style="font-size: 11px; color: #34d399; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); padding: 1px 7px; border-radius: 10px;">✓ Compra Verificada</span>
-                            <span style="font-size: 11px; color: #94a3b8;">🇧🇷 Brasil</span>
+                <?php else: ?>
+                    <?php foreach ($realReviews as $rv): ?>
+                        <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 16px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="font-weight: 700; color: #fff; font-size: 13.5px;"><?= htmlspecialchars($rv['author'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if (!empty($rv['verified_purchase'])): ?>
+                                        <span style="font-size: 11px; color: #34d399; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); padding: 1px 7px; border-radius: 10px;">✓ Compra Verificada</span>
+                                    <?php endif; ?>
+                                    <span style="font-size: 11px; color: #94a3b8;">🌎 <?= htmlspecialchars($rv['country'], ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <span style="color: #facc15; font-size: 13px;"><?= str_repeat('★', (int)$rv['rating']) . str_repeat('☆', 5 - (int)$rv['rating']) ?></span>
+                            </div>
+                            <p style="margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
+                                <?= nl2br(htmlspecialchars($rv['comment'], ENT_QUOTES, 'UTF-8')) ?>
+                            </p>
                         </div>
-                        <span style="color: #facc15; font-size: 13px;">★★★★★</span>
-                    </div>
-                    <p style="margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
-                        "Muito satisfeita com a compra. Funciona perfeitamente e o atendimento da loja é nota 10. Vou comprar outros itens da mesma loja."
-                    </p>
-                </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             </div>
+
+            <!-- Formulário para Deixar Avaliação Real -->
+            <form id="ddReviewForm" method="POST" action="<?= htmlspecialchars($reviewActionUrl, ENT_QUOTES, 'UTF-8') ?>" onsubmit="submitProductReview(event)" style="background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 20px;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($reviewCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                <h3 style="margin: 0 0 12px 0; font-size: 15px; font-weight: 700; color: #fff;">✍️ Deixe sua avaliação sobre este produto</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px;">Seu nome</label>
+                        <input type="text" name="author" id="ddReviewAuthor" required minlength="2" maxlength="80" placeholder="Ex.: João Silva" style="width: 100%; box-sizing: border-box; background: #111827; border: 1px solid rgba(255,255,255,0.14); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px;">Sua nota</label>
+                        <select name="rating" id="ddReviewRating" style="width: 100%; box-sizing: border-box; background: #111827; border: 1px solid rgba(255,255,255,0.14); color: #facc15; padding: 9px 12px; border-radius: 6px; font-size: 13px; font-weight: 700;">
+                            <option value="5">★★★★★ (5 — Excelente)</option>
+                            <option value="4">★★★★☆ (4 — Muito bom)</option>
+                            <option value="3">★★★☆☆ (3 — Bom)</option>
+                            <option value="2">★★☆☆☆ (2 — Regular)</option>
+                            <option value="1">★☆☆☆☆ (1 — Ruim)</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-bottom: 12px;">
+                    <label style="display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px;">Seu comentário</label>
+                    <textarea name="comment" id="ddReviewComment" rows="3" required minlength="5" maxlength="1000" placeholder="Conte como foi sua experiência com o produto..." style="width: 100%; box-sizing: border-box; background: #111827; border: 1px solid rgba(255,255,255,0.14); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; resize: vertical;"></textarea>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                    <span id="ddReviewFeedback" style="font-size: 12.5px; color: #94a3b8;"></span>
+                    <button type="submit" id="ddReviewSubmitBtn" style="background: linear-gradient(135deg, #facc15, #eab308); color: #0a0e17; border: none; padding: 9px 20px; border-radius: 7px; font-size: 13px; font-weight: 800; cursor: pointer;">
+                        Publicar Avaliação
+                    </button>
+                </div>
+            </form>
+            <script>
+            function submitProductReview(e) {
+                e.preventDefault();
+                var form = document.getElementById('ddReviewForm');
+                var btn = document.getElementById('ddReviewSubmitBtn');
+                var fb = document.getElementById('ddReviewFeedback');
+                if (!form) return;
+                btn.disabled = true;
+                btn.textContent = 'Publicando...';
+                fb.textContent = '';
+
+                fetch(form.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                    body: new FormData(form)
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    btn.disabled = false;
+                    btn.textContent = 'Publicar Avaliação';
+                    if (data && data.success && data.review) {
+                        fb.style.color = '#34d399';
+                        fb.textContent = data.message || 'Avaliação publicada!';
+                        var emptyEl = document.getElementById('ddReviewsEmpty');
+                        if (emptyEl) emptyEl.remove();
+                        var list = document.getElementById('ddReviewsList');
+                        if (list) {
+                            var esc = function(s) { var d = document.createElement('div'); d.textContent = String(s || ''); return d.innerHTML; };
+                            var rv = data.review;
+                            var st = '★'.repeat(rv.rating || 5) + '☆'.repeat(5 - (rv.rating || 5));
+                            var badge = rv.verified_purchase ? '<span style="font-size:11px;color:#34d399;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);padding:1px 7px;border-radius:10px;">✓ Compra Verificada</span>' : '';
+                            var card = document.createElement('div');
+                            card.style.cssText = 'background:rgba(255,255,255,0.03);border:1px solid rgba(250,204,21,0.3);border-radius:8px;padding:16px;';
+                            card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-weight:700;color:#fff;font-size:13.5px;">' + esc(rv.author) + '</span>' + badge + '<span style="font-size:11px;color:#94a3b8;">🌎 ' + esc(rv.country || 'Brasil') + '</span></div><span style="color:#facc15;font-size:13px;">' + st + '</span></div><p style="margin:0;font-size:13px;color:#cbd5e1;line-height:1.5;">' + esc(rv.comment) + '</p>';
+                            list.insertBefore(card, list.firstChild);
+                        }
+                        form.reset();
+                    } else {
+                        fb.style.color = '#f87171';
+                        fb.textContent = (data && data.message) || 'Não foi possível publicar sua avaliação.';
+                    }
+                })
+                .catch(function() {
+                    btn.disabled = false;
+                    btn.textContent = 'Publicar Avaliação';
+                    fb.style.color = '#f87171';
+                    fb.textContent = 'Erro de conexão ao enviar avaliação.';
+                });
+            }
+            </script>
         </div>
     </div>
 

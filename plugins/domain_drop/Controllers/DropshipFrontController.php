@@ -440,6 +440,8 @@ class DropshipFrontController
             targetPrice: (float)$product->salePriceBrl
         );
 
+        $csrfToken = $this->session !== null ? (string)$this->session->getCsrfToken() : '';
+
         ob_start();
         include dirname(__DIR__) . '/views/front/product.php';
         $content = (string)ob_get_clean();
@@ -447,6 +449,57 @@ class DropshipFrontController
         $this->applyProductSeoMetadata($product, $baseUrl);
 
         return $this->wrapWithThemeOrRaw($content, $product->title . ' - Loja Oficial');
+    }
+
+    /**
+     * Publica uma avaliação real de cliente na página do produto: POST /produto/{slug}/avaliar
+     */
+    public function submitReview(Request $request, string $slug): ResponseInterface
+    {
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expected = $this->session !== null ? (string)$this->session->getCsrfToken() : '';
+        if ($expected !== '' && ($token === '' || !hash_equals($expected, $token))) {
+            return Response::json(['success' => false, 'message' => 'Token de segurança inválido. Recarregue a página.'], 403);
+        }
+
+        $cleanSlug = trim(urldecode($slug));
+        $product = ctype_digit($cleanSlug)
+            ? $this->catalogRepo->findById((int)$cleanSlug)
+            : $this->catalogRepo->findBySlug($cleanSlug);
+
+        if ($product === null || $product->id === null) {
+            return Response::json(['success' => false, 'message' => 'Produto não encontrado.'], 404);
+        }
+
+        $author = (string)$request->input('author', '');
+        $rating = (int)$request->input('rating', 5);
+        $comment = (string)$request->input('comment', '');
+
+        // Verifica se o cliente logado comprou este produto na loja para conceder selo real de Compra Verificada
+        $verifiedPurchase = false;
+        if ($this->session !== null && $this->orderRepo !== null) {
+            $custEmail = strtolower(trim((string)$this->session->get('dropship_customer_email', '')));
+            if ($custEmail !== '') {
+                try {
+                    foreach ($this->orderRepo->findByCustomerEmail($custEmail, 50) as $ord) {
+                        $ordStatus = strtolower((string)($ord['status'] ?? ''));
+                        if (in_array($ordStatus, ['paid', 'shipped', 'delivered'], true)
+                            && ((int)($ord['product_id'] ?? 0) === $product->id
+                                || ((string)($ord['aliexpress_product_id'] ?? '') !== '' && (string)$ord['aliexpress_product_id'] === $product->aliexpressId))
+                        ) {
+                            $verifiedPurchase = true;
+                            break;
+                        }
+                    }
+                } catch (Throwable $e) {
+                }
+            }
+        }
+
+        $svc = new \DomainSystem\Plugins\domain_drop\Services\ProductReviewService($this->catalogRepo);
+        $res = $svc->addReview($product->id, $author, $rating, $comment, $verifiedPurchase, 'Brasil');
+
+        return Response::json($res, $res['success'] ? 200 : 422);
     }
 
     /**
