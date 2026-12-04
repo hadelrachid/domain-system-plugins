@@ -284,9 +284,16 @@ abstract class AbstractProductCard implements ProductCardInterface
 
         $html = '<div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; display: flex; flex-direction: column; gap: 8px;">';
 
-        // Linha 0: Controle de Validade na Vitrine (Horas ou Dias) + Botão Revalidar em 1 clique
+        // Linha 0: Controle de Validade na Vitrine (Combobox único de 1 a 30 dias -> contabilizado em horas)
         $ttlVal = $this->product->getVisibilityTtlValue();
         $ttlUnit = $this->product->getVisibilityTtlUnit();
+        $selectedDays = 0;
+        if ($ttlUnit === 'days' && $ttlVal > 0) {
+            $selectedDays = min(30, $ttlVal);
+        } elseif ($ttlUnit === 'hours' && $ttlVal > 0) {
+            $selectedDays = min(30, max(1, (int)ceil($ttlVal / 24)));
+        }
+
         $expiresAt = $this->product->getVisibilityExpiresAt();
         $expiredReason = $this->product->getVisibilityExpiredReason();
         $isExpired = $this->product->isVisibilityExpired() || $expiredReason !== null;
@@ -297,24 +304,27 @@ abstract class AbstractProductCard implements ProductCardInterface
         } elseif ($expiresAt !== null) {
             $diffSec = strtotime($expiresAt) - time();
             if ($diffSec > 0) {
-                $d = intdiv($diffSec, 86400);
-                $h = intdiv($diffSec % 86400, 3600);
-                $ttlBadgeText = $d > 0 ? "⏳ {$d}d {$h}h" : "⏳ {$h}h";
+                $totalHours = intdiv($diffSec, 3600);
+                $remMins = intdiv($diffSec % 3600, 60);
+                $ttlBadgeText = $totalHours > 0
+                    ? "⏳ {$totalHours}h"
+                    : '⏳ ' . max(1, $remMins) . 'm';
             }
         }
 
-        $html .= '<div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; background: rgba(0,0,0,0.24); border: 1px solid ' . ($isExpired ? 'rgba(245,158,11,0.45)' : 'rgba(255,255,255,0.07)') . '; border-radius: 6px; padding: 5px 7px; flex-wrap: wrap;">';
-        $html .= '<div style="display: inline-flex; align-items: center; gap: 4px;">';
-        $html .= '<span style="font-size: 10.5px; color: #94a3b8;" title="Tempo máximo de exibição na vitrine antes de voltar para Revisão">⏱️</span>';
-        $html .= '<input type="number" id="prod-ttl-val-' . $id . '" min="0" max="365" value="' . ($ttlVal > 0 ? $ttlVal : '') . '" placeholder="—" style="width: 42px; height: 22px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #fff; border-radius: 4px; padding: 0 4px; font-size: 11px; text-align: center;" title="Quantidade de horas ou dias">';
-        $html .= '<select id="prod-ttl-unit-' . $id . '" style="height: 22px; background: #111827; border: 1px solid rgba(255,255,255,0.14); color: #cbd5e1; border-radius: 4px; font-size: 10.5px; padding: 0 3px;">';
-        $html .= '<option value="none"' . ($ttlUnit === 'none' ? ' selected' : '') . '>Sem limite</option>';
-        $html .= '<option value="days"' . ($ttlUnit === 'days' ? ' selected' : '') . '>Dias</option>';
-        $html .= '<option value="hours"' . ($ttlUnit === 'hours' ? ' selected' : '') . '>Horas</option>';
+        $html .= '<div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(0,0,0,0.24); border: 1px solid ' . ($isExpired ? 'rgba(245,158,11,0.45)' : 'rgba(255,255,255,0.07)') . '; border-radius: 6px; padding: 5px 8px; flex-wrap: wrap;">';
+        $html .= '<div style="display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0;">';
+        $html .= '<label for="prod-ttl-days-' . $id . '" style="font-size: 10.5px; color: #94a3b8; white-space: nowrap; margin: 0;" title="Validade na vitrine em dias (contabilizada em horas na página Ver Detalhes). Ao vencer, o produto fica oculto para reavaliação.">⏱️ Validade:</label>';
+        $html .= '<select id="prod-ttl-days-' . $id . '" onchange="saveProductVisibilityTtl(' . $id . ')" style="height: 24px; background: #111827; border: 1px solid rgba(255,255,255,0.16); color: #f8fafc; border-radius: 4px; font-size: 11px; padding: 0 6px; cursor: pointer; flex: 1; min-width: 112px; max-width: 150px;" title="Selecione a quantidade de dias (até 30 dias) para o temporizador do produto">';
+        $html .= '<option value="0"' . ($selectedDays === 0 ? ' selected' : '') . '>Sem limite</option>';
+        for ($dayOpt = 1; $dayOpt <= 30; $dayOpt++) {
+            $hoursOpt = $dayOpt * 24;
+            $dayLabel = $dayOpt === 1 ? '1 dia (24h)' : "{$dayOpt} dias ({$hoursOpt}h)";
+            $html .= '<option value="' . $dayOpt . '"' . ($selectedDays === $dayOpt ? ' selected' : '') . '>' . $dayLabel . '</option>';
+        }
         $html .= '</select>';
-        $html .= '<button type="button" onclick="saveProductVisibilityTtl(' . $id . ')" style="height: 22px; padding: 0 7px; font-size: 10.5px; font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); border-radius: 4px; cursor: pointer;" title="Salvar validade na vitrine">OK</button>';
         $html .= '</div>';
-        $html .= '<span id="prod-ttl-badge-' . $id . '" style="font-size: 10.5px; font-weight: 700; color: ' . ($isExpired ? '#fbbf24' : '#38bdf8') . ';">' . htmlspecialchars($ttlBadgeText) . '</span>';
+        $html .= '<span id="prod-ttl-badge-' . $id . '" style="font-size: 10.5px; font-weight: 700; color: ' . ($isExpired ? '#fbbf24' : '#38bdf8') . '; white-space: nowrap;">' . htmlspecialchars($ttlBadgeText) . '</span>';
         $html .= '</div>';
 
         if (!$isLive && $isExpired) {
@@ -335,7 +345,7 @@ abstract class AbstractProductCard implements ProductCardInterface
 
         $html .= '<button type="button" onclick="openProductConfigModal(' . $id . ')" style="height: 28px; padding: 0 9px; font-size: 11px; font-weight: 700; color: #c084fc; background: rgba(192, 132, 252, 0.12); border: 1px solid rgba(192, 132, 252, 0.35); border-radius: 5px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; box-sizing: border-box; line-height: 1;" title="Configurações do Card: Tamanhos, Cores, Frete e Fornecedor"><i class="fas fa-cog"></i> Ajustes</button>';
 
-        $html .= '<button type="button" onclick="openDeleteProductModal(' . $id . ', ' . $titleJson . ')" style="height: 28px; padding: 0 8px; font-size: 11px; font-weight: 600; color: #ef4444; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 5px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; box-sizing: border-box; line-height: 1;" title="Excluir produto do catálogo"><i class="fas fa-trash-alt"></i></button>';
+        $html .= '<button type="button" onclick="openDeleteProductModal(' . $id . ', ' . $titleJson . ')" style="height: 28px; padding: 0 9px; font-size: 11px; font-weight: 700; color: #f87171; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 5px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; box-sizing: border-box; line-height: 1; white-space: nowrap;" title="Excluir produto do catálogo" aria-label="Excluir produto">✕ Excluir</button>';
 
         $html .= '</div>';
 

@@ -245,6 +245,40 @@ $seoPluginActive = isset($GLOBALS['app'])
                             <span><?= htmlspecialchars($purchaseNotice) ?></span>
                         </div>
                     <?php endif; ?>
+                    <?php
+                    $prodExpiresAt = method_exists($product, 'getVisibilityExpiresAt') ? $product->getVisibilityExpiresAt() : null;
+                    $prodRemainingSec = $prodExpiresAt !== null ? max(0, (int)strtotime($prodExpiresAt) - time()) : 0;
+                    if ($prodRemainingSec > 0):
+                        $initH = str_pad((string)intdiv($prodRemainingSec, 3600), 2, '0', STR_PAD_LEFT);
+                        $initM = str_pad((string)intdiv($prodRemainingSec % 3600, 60), 2, '0', STR_PAD_LEFT);
+                        $initS = str_pad((string)($prodRemainingSec % 60), 2, '0', STR_PAD_LEFT);
+                    ?>
+                        <div class="product-visibility-timer" style="margin-top: 12px; display: inline-flex; align-items: center; gap: 10px; background: rgba(212, 175, 55, 0.10); border: 1px solid rgba(212, 175, 55, 0.35); padding: 7px 14px; border-radius: 8px; font-size: 12.5px; flex-wrap: wrap;">
+                            <span style="color: #cbd5e1; font-weight: 600;">⏱️ Oferta disponível por:</span>
+                            <span id="product-offer-countdown" data-remaining-seconds="<?= $prodRemainingSec ?>" style="color: #F0D060; font-weight: 800; font-family: 'Fira Code', monospace; font-size: 14px; letter-spacing: 0.5px;"><?= $initH . ':' . $initM . ':' . $initS ?></span>
+                        </div>
+                        <script>
+                        (function() {
+                            var el = document.getElementById('product-offer-countdown');
+                            if (!el) return;
+                            var rem = parseInt(el.getAttribute('data-remaining-seconds') || '0', 10);
+                            if (isNaN(rem) || rem <= 0) return;
+                            var iv = setInterval(function() {
+                                rem--;
+                                if (rem <= 0) {
+                                    el.textContent = '00:00:00';
+                                    clearInterval(iv);
+                                    window.location.reload();
+                                    return;
+                                }
+                                var h = String(Math.floor(rem / 3600)).padStart(2, '0');
+                                var m = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+                                var s = String(rem % 60).padStart(2, '0');
+                                el.textContent = h + ':' + m + ':' + s;
+                            }, 1000);
+                        })();
+                        </script>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Identificação do Vendedor / Fornecedor Exclusivo & Transparência da Curadoria -->

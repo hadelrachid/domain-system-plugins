@@ -3014,15 +3014,18 @@
         }
 
         function saveProductVisibilityTtl(productId) {
-            var valEl = document.getElementById('prod-ttl-val-' + productId);
-            var unitEl = document.getElementById('prod-ttl-unit-' + productId);
+            var daysEl = document.getElementById('prod-ttl-days-' + productId);
             var badgeEl = document.getElementById('prod-ttl-badge-' + productId);
-            var val = valEl ? parseInt(valEl.value || '0', 10) : 0;
-            var unit = unitEl ? unitEl.value : 'none';
+            var days = daysEl ? parseInt(daysEl.value || '0', 10) : 0;
+            if (isNaN(days) || days < 0) days = 0;
+            if (days > 30) days = 30;
+            var unit = days > 0 ? 'days' : 'none';
+
+            if (daysEl) daysEl.disabled = true;
 
             var fd = new FormData();
             fd.append('csrf_token', dropshipCsrfToken);
-            fd.append('ttl_value', String(isNaN(val) ? 0 : val));
+            fd.append('ttl_value', String(days));
             fd.append('ttl_unit', unit);
 
             fetch(baseAdminUrl + '/product/' + productId + '/visibility-ttl', {
@@ -3035,7 +3038,7 @@
                 if (data && data.success) {
                     if (badgeEl) {
                         badgeEl.style.color = '#38bdf8';
-                        badgeEl.textContent = data.label ? data.label.replace('Expira em ', '') : '';
+                        badgeEl.textContent = days > 0 ? ('⏳ ' + (days * 24) + 'h') : '';
                     }
                     showToastFeedback(data.message || 'Validade atualizada!', 'success');
                 } else {
@@ -3044,6 +3047,9 @@
             })
             .catch(function() {
                 showToastFeedback('Erro de conexão ao salvar validade.', 'error');
+            })
+            .finally(function() {
+                if (daysEl) daysEl.disabled = false;
             });
         }
 
