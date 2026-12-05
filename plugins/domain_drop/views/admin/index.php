@@ -47,8 +47,8 @@
             <button type="button" onclick="openCatalogAuditModal()" style="background: rgba(69, 243, 255, 0.12); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(69, 243, 255, 0.2); transition: all 0.2s ease;" title="Auditoria completa de estoque: produtos nacionais, importados e saúde do link">
                 <i class="fas fa-file-medical-alt"></i> Relatório do Catálogo
             </button>
-            <button type="button" onclick="document.getElementById('modalAcquireNew').style.display='flex'" style="background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; border: none; padding: 9px 18px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(212,175,55,0.3); transition: transform 0.2s ease;">
-                <i class="fas fa-bolt"></i> Adquirir Novos (24h)
+            <button type="button" onclick="document.getElementById('modalAcquireNew').style.display='flex'" style="background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s ease;" title="Abrir opções avançadas de mineração em lote">
+                <span>⛏️</span> Mineração Avançada
             </button>
             <a href="<?= $baseUrl ?>/admin/dropship/settings" class="btn" style="background: rgba(255,255,255,0.06); border: 1px solid var(--border, rgba(255,255,255,0.15)); color: #fff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                 <i class="fas fa-sliders-h"></i> Configurações & API
@@ -118,74 +118,54 @@
         </div>
     </div>
 
-    <!-- 24h Autonomous Daily Rotation Cycle Banner -->
+    <!-- CONTAINER 1: ⛏️ MINERAÇÃO EM LOTE (9 CATEGORIAS OFICIAIS — ISOLADO) -->
     <?php
-    $adminRemSeconds = isset($cycleInfo['seconds_remaining']) ? (int)$cycleInfo['seconds_remaining'] : 86400;
+    $activeFlashDeals = is_array($flashDeals ?? null) ? $flashDeals : [];
+    $flashCount = count($activeFlashDeals);
+    $adminRemSeconds = 0;
+    foreach ($activeFlashDeals as $fdItem) {
+        $fdSec = $fdItem->getFlashDealRemainingSeconds();
+        if ($fdSec > $adminRemSeconds) {
+            $adminRemSeconds = $fdSec;
+        }
+    }
     $adminH = str_pad((string)floor($adminRemSeconds / 3600), 2, '0', STR_PAD_LEFT);
     $adminM = str_pad((string)floor(($adminRemSeconds % 3600) / 60), 2, '0', STR_PAD_LEFT);
     $adminS = str_pad((string)($adminRemSeconds % 60), 2, '0', STR_PAD_LEFT);
-    $isDailyCycleActive = !empty($cycleInfo['auto_sync_enabled'] ?? true);
     ?>
-    <div style="background: linear-gradient(135deg, rgba(212,175,55,0.12) 0%, rgba(20,24,30,0.95) 100%); border: 1px solid rgba(212,175,55,0.4); border-radius: 10px; padding: 22px 24px; margin-bottom: 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.25);">
-        <div style="display: flex; align-items: center; gap: 16px;">
-            <div style="width: 50px; height: 50px; border-radius: 50%; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 0 16px rgba(212,175,55,0.45); flex-shrink: 0;">
-                ⚡
+    <div style="background: linear-gradient(135deg, rgba(56,189,248,0.08) 0%, rgba(20,24,30,0.95) 100%); border: 1px solid rgba(56,189,248,0.3); border-radius: 10px; padding: 20px 24px; margin-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; box-shadow: 0 4px 20px rgba(0,0,0,0.22);">
+        <div style="display: flex; align-items: center; gap: 14px;">
+            <div style="width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%); display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 0 14px rgba(56,189,248,0.35); flex-shrink: 0;">
+                ⛏️
             </div>
             <div>
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
-                    <span style="font-size: 16px; font-weight: 800; color: #FFE082; text-transform: uppercase; letter-spacing: 0.5px;">
-                        Ciclo Autônomo 24 Horas • Rotação de 9 Categorias
-                    </span>
-                    <span id="cycleActiveBadge" style="background: <?= $isDailyCycleActive ? 'rgba(34,197,94,0.2)' : 'rgba(239,68,68,0.2)' ?>; color: <?= $isDailyCycleActive ? '#4ade80' : '#f87171' ?>; border: 1px solid <?= $isDailyCycleActive ? 'rgba(34,197,94,0.4)' : 'rgba(239,68,68,0.4)' ?>; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;">
-                        <?= $isDailyCycleActive ? 'Ativo' : 'Pausado' ?>
+                    <span style="font-size: 15.5px; font-weight: 800; color: #e0f2fe; text-transform: uppercase; letter-spacing: 0.5px;">
+                        Mineração em Lote • 9 Categorias Oficiais
                     </span>
                 </div>
                 <div style="font-size: 13px; color: #cbd5e1;">
-                    Motor exclusivo de mineração em lote nas 9 categorias oficiais (desacoplado das Ofertas Relâmpago da Home).
+                    Motor exclusivo de mineração no AliExpress (totalmente independente das Ofertas Relâmpago da Home).
                 </div>
                 <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">
-                    Último ciclo: <strong style="color: #fff;"><?= htmlspecialchars((string)($cycleInfo['last_cycle_date'] ?? 'Pendente')) ?></strong>
-                    &nbsp;•&nbsp; 
-                    8 Categorias Oficiais: <span style="color: #F0D060;">Eletrônicos, Casa, Beleza, Ferramentas, Pet Shop, Veículos, Moda, Lingerie</span>
+                    Última mineração: <strong style="color: #fff;"><?= htmlspecialchars((string)($cycleInfo['last_cycle_date'] ?? 'Pendente')) ?></strong>
                     &nbsp;•&nbsp;
-                    Capacidade: <span style="color: #10b981; font-weight: 600;">80 a 100 itens / 24h</span>
+                    Categorias: <span style="color: #7dd3fc;">Eletrônicos, Casa, Beleza, Ferramentas, Pet Shop, Veículos, Moda, Lingerie</span>
+                    &nbsp;•&nbsp;
+                    Capacidade: <span style="color: #10b981; font-weight: 600;">80 a 100 itens</span>
                     &nbsp;•&nbsp;
                     Destino: <span style="color: #60a5fa; font-weight: 600;">🇧🇷 Brasil (Preços em R$ BRL)</span>
                 </div>
             </div>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
-            <!-- Countdown Ticker -->
-            <div style="display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.5); padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.3);">
-                <div style="text-align: center; min-width: 32px;">
-                    <div id="adminTimerH" style="font-size: 18px; font-weight: 800; color: #fff; font-family: monospace;"><?= $adminH ?></div>
-                    <div style="font-size: 8px; color: #94a3b8; text-transform: uppercase;">Horas</div>
-                </div>
-                <span style="color: #F0D060; font-weight: 800;">:</span>
-                <div style="text-align: center; min-width: 32px;">
-                    <div id="adminTimerM" style="font-size: 18px; font-weight: 800; color: #fff; font-family: monospace;"><?= $adminM ?></div>
-                    <div style="font-size: 8px; color: #94a3b8; text-transform: uppercase;">Min</div>
-                </div>
-                <span style="color: #F0D060; font-weight: 800;">:</span>
-                <div style="text-align: center; min-width: 32px;">
-                    <div id="adminTimerS" style="font-size: 18px; font-weight: 800; color: #FFE082; font-family: monospace;"><?= $adminS ?></div>
-                    <div style="font-size: 8px; color: #94a3b8; text-transform: uppercase;">Seg</div>
-                </div>
-            </div>
-
-            <!-- Botão Amarelo para Pausar / Desabilitar Rotação 24h -->
-            <button type="button" id="btnToggleDailyCycle" onclick="toggleDailyCycleAutoSync()" style="background: <?= $isDailyCycleActive ? 'linear-gradient(135deg, #fbbf24 0%, #d97706 100%)' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)' ?>; color: #0b0f17; border: none; padding: 11px 18px; border-radius: 6px; font-weight: 700; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(245,158,11,0.3); transition: all 0.2s ease;" title="<?= $isDailyCycleActive ? 'Pausar o ciclo autônomo de 24 horas' : 'Reativar o ciclo autônomo de 24 horas' ?>">
-                <i class="fas <?= $isDailyCycleActive ? 'fa-pause-circle' : 'fa-play-circle' ?>" id="btnToggleDailyCycleIcon"></i>
-                <span id="btnToggleDailyCycleText"><?= $isDailyCycleActive ? 'Pausar 24 Horas' : 'Ativar 24 Horas' ?></span>
-            </button>
-
-            <!-- Manual Trigger Form -->
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <!-- Manual Mining Trigger Form -->
             <form action="<?= $baseUrl ?>/admin/dropship/run-daily-cycle" method="POST" id="formRunDailyCycle" style="margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
 
-                <div style="display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.5); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(212,175,55,0.35);">
-                    <label for="dailyCycleWarehouseOrigin" style="font-size: 11px; font-weight: 700; color: #FFE082; text-transform: uppercase; display: flex; align-items: center; gap: 4px;">
+                <div style="display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.5); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(56,189,248,0.35);">
+                    <label for="dailyCycleWarehouseOrigin" style="font-size: 11px; font-weight: 700; color: #7dd3fc; text-transform: uppercase; display: flex; align-items: center; gap: 4px;">
                         <i class="fas fa-warehouse"></i> Entrepostos:
                     </label>
                     <select name="warehouse_origin" id="dailyCycleWarehouseOrigin" style="background: transparent; border: none; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; outline: none;">
@@ -195,14 +175,14 @@
                     </select>
                 </div>
 
-                <button type="submit" id="btnRunDailyCycle" style="background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; border: none; padding: 11px 20px; border-radius: 6px; font-weight: 700; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(212,175,55,0.3); transition: transform 0.2s ease;">
-                    <i class="fas fa-bolt"></i> Rodar Ciclo Diário 24h Agora
+                <button type="submit" id="btnRunDailyCycle" style="background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; border: none; padding: 11px 20px; border-radius: 6px; font-weight: 800; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(212,175,55,0.3); transition: transform 0.2s ease;">
+                    <span>⛏️</span> Minerar 9 Categorias Agora
                 </button>
             </form>
         </div>
 
-        <!-- Barra de Status em Progresso (9 Categorias em Porcentagem até 100%) -->
-        <div id="dailyCycleProgressBox" style="display: none; width: 100%; margin-top: 10px; background: rgba(0,0,0,0.5); border: 1px solid rgba(212,175,55,0.35); border-radius: 8px; padding: 14px 18px;">
+        <!-- Barra de Status de Carregamento da Mineração (9 Categorias até 100%) -->
+        <div id="dailyCycleProgressBox" style="display: none; width: 100%; margin-top: 10px; background: rgba(0,0,0,0.5); border: 1px solid rgba(56,189,248,0.35); border-radius: 8px; padding: 14px 18px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <i class="fas fa-spinner fa-spin" style="color: #F0D060; font-size: 14px;"></i>
@@ -231,18 +211,14 @@
         </div>
     </div>
 
-    <!-- CONTAINER DEDICADO: ⚡ OFERTAS RELÂMPAGO DO DIA (24H • SELEÇÃO MANUAL PARA A HOME) -->
-    <?php
-    $activeFlashDeals = is_array($flashDeals ?? null) ? $flashDeals : [];
-    $flashCount = count($activeFlashDeals);
-    ?>
+    <!-- CONTAINER 2: ⚡ OFERTAS RELÂMPAGO DO DIA (24 HORAS • SELEÇÃO MANUAL PARA A HOME) -->
     <div id="flashDealsContainer" style="background: linear-gradient(135deg, rgba(245,158,11,0.10) 0%, rgba(15,23,42,0.96) 100%); border: 1px solid rgba(240,208,96,0.45); border-radius: 10px; padding: 18px 22px; margin-bottom: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.22);">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 14px;">
             <div style="display: flex; align-items: center; gap: 12px;">
-                <div style="width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; flex-shrink: 0;">⚡</div>
+                <div style="width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; box-shadow: 0 0 14px rgba(212,175,55,0.45); flex-shrink: 0;">⚡</div>
                 <div>
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #FFE082; text-transform: uppercase; letter-spacing: 0.4px;">
+                        <h3 style="margin: 0; font-size: 15.5px; font-weight: 800; color: #FFE082; text-transform: uppercase; letter-spacing: 0.4px;">
                             Ofertas Relâmpago do Dia (24 Horas)
                         </h3>
                         <span id="flashDealsCountBadge" style="background: rgba(240,208,96,0.18); color: #F0D060; border: 1px solid rgba(240,208,96,0.4); padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 700;">
@@ -254,9 +230,30 @@
                     </p>
                 </div>
             </div>
-            <a href="<?= $baseUrl ?>/#desejos" target="_blank" style="background: rgba(240,208,96,0.12); border: 1px solid rgba(240,208,96,0.35); color: #F0D060; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap;">
-                👁️ Ver na Home
-            </a>
+
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <!-- Cronômetro 24h Real das Ofertas Relâmpago -->
+                <div style="display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.5); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.35);" title="Tempo restante das Ofertas Relâmpago ativas na Home">
+                    <div style="text-align: center; min-width: 32px;">
+                        <div id="adminTimerH" style="font-size: 18px; font-weight: 800; color: #fff; font-family: monospace;"><?= $adminH ?></div>
+                        <div style="font-size: 8px; color: #94a3b8; text-transform: uppercase;">Horas</div>
+                    </div>
+                    <span style="color: #F0D060; font-weight: 800;">:</span>
+                    <div style="text-align: center; min-width: 32px;">
+                        <div id="adminTimerM" style="font-size: 18px; font-weight: 800; color: #fff; font-family: monospace;"><?= $adminM ?></div>
+                        <div style="font-size: 8px; color: #94a3b8; text-transform: uppercase;">Min</div>
+                    </div>
+                    <span style="color: #F0D060; font-weight: 800;">:</span>
+                    <div style="text-align: center; min-width: 32px;">
+                        <div id="adminTimerS" style="font-size: 18px; font-weight: 800; color: #FFE082; font-family: monospace;"><?= $adminS ?></div>
+                        <div style="font-size: 8px; color: #94a3b8; text-transform: uppercase;">Seg</div>
+                    </div>
+                </div>
+
+                <a href="<?= $baseUrl ?>/#desejos" target="_blank" style="background: rgba(240,208,96,0.12); border: 1px solid rgba(240,208,96,0.35); color: #F0D060; padding: 9px 14px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap;">
+                    👁️ Ver na Home
+                </a>
+            </div>
         </div>
 
         <div id="flashDealsEmptyState" style="display: <?= $flashCount === 0 ? 'block' : 'none' ?>; background: rgba(0,0,0,0.28); border: 1px dashed rgba(240,208,96,0.3); border-radius: 8px; padding: 14px 16px; font-size: 12.5px; color: #94a3b8; text-align: center;">
@@ -296,6 +293,13 @@
         var hElem = document.getElementById('adminTimerH');
         var mElem = document.getElementById('adminTimerM');
         var sElem = document.getElementById('adminTimerS');
+        window.syncFlashAdminTimer = function(seconds) {
+            adminRemSeconds = Math.max(0, parseInt(seconds || 0, 10) || 0);
+            if (hElem) hElem.textContent = String(Math.floor(adminRemSeconds / 3600)).padStart(2, '0');
+            if (mElem) mElem.textContent = String(Math.floor((adminRemSeconds % 3600) / 60)).padStart(2, '0');
+            if (sElem) sElem.textContent = String(adminRemSeconds % 60).padStart(2, '0');
+        };
+
         var form = document.getElementById('formRunDailyCycle');
         var btn = document.getElementById('btnRunDailyCycle');
 
@@ -3178,6 +3182,13 @@
                         emptyEl.style.display = countNow === 0 ? 'block' : 'none';
                         var badge = document.getElementById('flashDealsCountBadge');
                         if (badge) badge.textContent = countNow + (countNow === 1 ? ' ativo na Home' : ' ativos na Home');
+                        if (typeof window.syncFlashAdminTimer === 'function') {
+                            if (countNow === 0) {
+                                window.syncFlashAdminTimer(0);
+                            } else if (isNowActive && data.remaining_seconds) {
+                                window.syncFlashAdminTimer(data.remaining_seconds);
+                            }
+                        }
                     }
 
                     showToastFeedback(data.message || 'Oferta Relâmpago atualizada!', 'success');

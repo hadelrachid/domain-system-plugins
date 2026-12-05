@@ -53,10 +53,11 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
             ];
         }
 
-        // Prioriza Ofertas Relâmpago (24h) selecionadas manualmente pelo lojista
-        // Totalmente desacoplado do Ciclo Autônomo de Mineração.
+        // Separa Ofertas Relâmpago (24h) dos demais produtos publicados (sem cronômetro)
+        // Totalmente desacoplado do motor de mineração.
         $now = time();
         $flashProducts = [];
+        $regularProducts = [];
         $maxFlashRemaining = 0;
 
         foreach ($allPublished as $product) {
@@ -66,6 +67,8 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
                 if ($rem > $maxFlashRemaining) {
                     $maxFlashRemaining = $rem;
                 }
+            } else {
+                $regularProducts[] = $product;
             }
         }
 
@@ -74,7 +77,6 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
             usort($flashProducts, static function ($a, $b) use ($now): int {
                 return $a->getFlashDealRemainingSeconds($now) <=> $b->getFlashDealRemainingSeconds($now);
             });
-            $selectedProducts = array_slice($flashProducts, 0, $safeLimit);
             $cycle = [
                 'seconds_remaining'   => $maxFlashRemaining,
                 'formatted_remaining' => \DomainSystem\Plugins\domain_drop\Services\FlashDealService::formatSeconds($maxFlashRemaining),
@@ -83,21 +85,28 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
                 'source'              => 'flash_deals',
             ];
         } else {
-            // Fallback gracioso: exibe os produtos publicados recentes sem cronômetro
-            $selectedProducts = array_slice($allPublished, 0, $safeLimit);
             $cycle = $defaultCycle;
         }
 
-        $cards = [];
-        foreach ($selectedProducts as $product) {
-            $cards[] = $this->presenter->present($product, $baseUrl);
+        $flashCards = [];
+        foreach (array_slice($flashProducts, 0, $safeLimit) as $product) {
+            $flashCards[] = $this->presenter->present($product, $baseUrl);
         }
+
+        $catalogCards = [];
+        foreach (array_slice($regularProducts, 0, $safeLimit) as $product) {
+            $catalogCards[] = $this->presenter->present($product, $baseUrl);
+        }
+
+        $cards = $hasFlashDeals ? $flashCards : $catalogCards;
 
         return [
             'cards'              => $cards,
+            'flash_cards'        => $flashCards,
+            'catalog_cards'      => $catalogCards,
             'cycle'              => $cycle,
             'flash_deals_active' => $hasFlashDeals,
-            'state'              => $cards === [] ? 'empty' : 'ok',
+            'state'              => ($flashCards === [] && $catalogCards === []) ? 'empty' : 'ok',
         ];
     }
 
