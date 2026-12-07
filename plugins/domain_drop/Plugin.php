@@ -578,6 +578,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/orders/{id}/dispatch-aliexpress', [DropshipAdminController::class, 'dispatchToAliExpress'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/check-sdk', [DropshipAdminController::class, 'checkOrderSdk'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/mediate', [DropshipAdminController::class, 'mediateDispute'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/disputes/{id}/legs', [DropshipAdminController::class, 'updateDisputeLegs'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/customers', [DropshipAdminController::class, 'customers'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/customers/{id}/status', [DropshipAdminController::class, 'updateCustomerStatus'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/demand', [DropshipAdminController::class, 'demandLedger'], 'domain_drop', ['admin']);
@@ -641,6 +642,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/sair', [CustomerAccountController::class, 'logout'], 'domain_drop');
             $router->addRoute('GET', '/minha-conta', [CustomerAccountController::class, 'account'], 'domain_drop');
             $router->addRoute('GET', '/meus-pedidos', [CustomerAccountController::class, 'account'], 'domain_drop');
+            $router->addRoute('GET', '/meus-pedidos/disputa/{orderRef}', [CustomerAccountController::class, 'orderDispute'], 'domain_drop');
+            $router->addRoute('GET', '/minha-conta/disputa/{orderRef}', [CustomerAccountController::class, 'orderDispute'], 'domain_drop');
             $router->addRoute('POST', '/minha-conta/endereco', [CustomerAccountController::class, 'updateAddress'], 'domain_drop');
             $router->addRoute('POST', '/minha-conta/reclamar', [CustomerAccountController::class, 'submitComplaint'], 'domain_drop');
             $router->addRoute('GET', '/dropship/disputes/attachment/{id}/{file}', [CustomerAccountController::class, 'serveAttachment'], 'domain_drop');

@@ -336,6 +336,51 @@ class DropshipOrderAdminController
         return Response::redirect($baseUrl . '/admin/dropship/orders');
     }
 
+    /**
+     * Atualiza as 2 pernas financeiras/operacionais de uma disputa:
+     * Perna 1 (Cliente <-> Loja) e Perna 2 (Loja <-> Fornecedor).
+     */
+    public function updateDisputeLegs(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $disputeId = (int)$id;
+        if ($disputeId <= 0 || $this->disputeRepo === null || $this->disputeRepo->findById($disputeId) === null) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Disputa não encontrada.'], 404);
+            }
+            $this->session->setFlash('error', 'Disputa não encontrada.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $payload = [
+            'customer_leg_status'   => trim((string)$request->input('customer_leg_status', 'pending')),
+            'customer_refund_brl'   => $request->input('customer_refund_brl', ''),
+            'supplier_leg_status'   => trim((string)$request->input('supplier_leg_status', 'pending')),
+            'supplier_recovery_brl' => $request->input('supplier_recovery_brl', ''),
+            'resolution_notes'      => trim((string)$request->input('resolution_notes', '')),
+        ];
+
+        $this->disputeRepo->updateResolutionLegs($disputeId, $payload);
+        $msg = 'Tratativa em 2 Pernas (Cliente ↔ Loja & Loja ↔ Fornecedor) atualizada com sucesso!';
+
+        if ($isAjax) {
+            return new JsonResponse(['success' => true, 'message' => $msg]);
+        }
+
+        $this->session->setFlash('success', $msg);
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
     public function customers(Request $request): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';

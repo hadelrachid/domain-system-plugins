@@ -394,6 +394,53 @@ foreach ($orders as $ordItem) {
                                                 <pre style="margin: 6px 0 0 0; padding: 8px; background: rgba(0,0,0,0.45); border-radius: 6px; color: #e2e8f0; font-size: 11px; white-space: pre-wrap; max-height: 180px; overflow-y: auto;"><?= $e($latestDispute['translated_message']) ?></pre>
                                             </details>
                                         <?php endif; ?>
+
+                                        <!-- Painel 2 Pernas: Perna 1 (Cliente <-> Loja) + Perna 2 (Loja <-> Fornecedor) -->
+                                        <?php
+                                        $leg1St = (string)($latestDispute['customer_leg_status'] ?? 'pending');
+                                        $leg2St = (string)($latestDispute['supplier_leg_status'] ?? 'pending');
+                                        $leg1Refund = $latestDispute['customer_refund_brl'] ?? null;
+                                        $leg2Recov = $latestDispute['supplier_recovery_brl'] ?? null;
+                                        $orderPaidVal = (float)($o['total_paid_brl'] ?? 0.0);
+                                        $netDelta = ($leg2Recov !== null ? (float)$leg2Recov : 0.0) - ($leg1Refund !== null ? (float)$leg1Refund : 0.0);
+                                        ?>
+                                        <details style="margin-top: 8px; background: rgba(0,0,0,0.32); border: 1px solid rgba(69,243,255,0.28); border-radius: 6px; padding: 8px 10px;">
+                                            <summary style="cursor: pointer; font-size: 11px; color: #45f3ff; font-weight: 700;">
+                                                ⚖️ Controle 2 Pernas — P1: <?= $e($leg1St) ?> | P2: <?= $e($leg2St) ?>
+                                            </summary>
+                                            <form action="<?= $e($baseUrl) ?>/admin/dropship/disputes/<?= (int)($latestDispute['id'] ?? 0) ?>/legs" method="POST" style="margin-top: 8px; display: flex; flex-direction: column; gap: 7px;">
+                                                <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                                                <div style="display: grid; grid-template-columns: 1fr 90px; gap: 6px;">
+                                                    <select name="customer_leg_status" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                        <option value="pending" <?= $leg1St === 'pending' ? 'selected' : '' ?>>Perna 1 (Cliente): Pendente</option>
+                                                        <option value="refunded" <?= $leg1St === 'refunded' ? 'selected' : '' ?>>Perna 1: Reembolsado Total</option>
+                                                        <option value="partial_refunded" <?= $leg1St === 'partial_refunded' ? 'selected' : '' ?>>Perna 1: Reembolso Parcial</option>
+                                                        <option value="replaced" <?= $leg1St === 'replaced' ? 'selected' : '' ?>>Perna 1: Reenvio Autorizado</option>
+                                                        <option value="rejected" <?= $leg1St === 'rejected' ? 'selected' : '' ?>>Perna 1: Negado</option>
+                                                    </select>
+                                                    <input type="number" step="0.01" min="0" name="customer_refund_brl" value="<?= $leg1Refund !== null ? $e(number_format((float)$leg1Refund, 2, '.', '')) : '' ?>" placeholder="R$ <?= number_format($orderPaidVal, 2, '.', '') ?>" title="Valor estornado ao cliente (R$)" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fca5a5; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                </div>
+                                                <div style="display: grid; grid-template-columns: 1fr 90px; gap: 6px;">
+                                                    <select name="supplier_leg_status" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                        <option value="pending" <?= $leg2St === 'pending' ? 'selected' : '' ?>>Perna 2 (Fornecedor): Pendente</option>
+                                                        <option value="opened_aliexpress" <?= $leg2St === 'opened_aliexpress' ? 'selected' : '' ?>>Perna 2: Disputa Aberta AliExpress</option>
+                                                        <option value="recovered" <?= $leg2St === 'recovered' ? 'selected' : '' ?>>Perna 2: Valor Recuperado</option>
+                                                        <option value="not_applicable" <?= $leg2St === 'not_applicable' ? 'selected' : '' ?>>Perna 2: Não Aplicável (Estoque BR)</option>
+                                                        <option value="rejected" <?= $leg2St === 'rejected' ? 'selected' : '' ?>>Perna 2: Negado pelo Fornecedor</option>
+                                                    </select>
+                                                    <input type="number" step="0.01" min="0" name="supplier_recovery_brl" value="<?= $leg2Recov !== null ? $e(number_format((float)$leg2Recov, 2, '.', '')) : '' ?>" placeholder="R$ 0.00" title="Valor recuperado do fornecedor (R$)" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #6ee7b7; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                </div>
+                                                <textarea name="resolution_notes" rows="2" placeholder="Resposta visível ao cliente na página da disputa..." style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px 7px; border-radius: 4px; font-size: 11px; resize: vertical;"><?= $e($latestDispute['resolution_notes'] ?? '') ?></textarea>
+                                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                                                    <span style="font-size: 10.5px; color: #94a3b8;">
+                                                        Fluxo Disputa: <strong style="color: <?= $netDelta >= 0 ? '#6ee7b7' : '#fbbf24' ?>;">R$ <?= number_format($netDelta, 2, ',', '.') ?></strong>
+                                                    </span>
+                                                    <button type="submit" style="padding: 5px 10px; border: none; border-radius: 5px; background: #00d284; color: #052e16; font-size: 11px; font-weight: 800; cursor: pointer;">
+                                                        💾 Salvar 2 Pernas
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        </details>
                                     </div>
                                 <?php endif; ?>
                             </td>

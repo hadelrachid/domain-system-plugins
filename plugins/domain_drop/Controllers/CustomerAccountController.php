@@ -405,6 +405,106 @@ class CustomerAccountController
         return $this->wrapWithThemeOrRaw($content, 'Minha Conta, Rastreio e Atendimento - RachidD.com');
     }
 
+    /**
+     * Página dedicada de Disputa, Devolução & Suporte por Pedido/Produto:
+     * GET /meus-pedidos/disputa/{orderRef} e GET /minha-conta/disputa/{orderRef}
+     */
+    public function orderDispute(Request $request, string $orderRef): ResponseInterface
+    {
+        $baseUrl = $this->baseUrl();
+        $cleanRef = trim(urldecode($orderRef));
+        if (!$this->isLoggedIn()) {
+            $redirectTarget = $baseUrl . '/meus-pedidos/disputa/' . rawurlencode($cleanRef);
+            $this->session->setFlash('info', 'Faça login para abrir ou acompanhar a disputa deste pedido.');
+            return Response::redirect($baseUrl . '/entrar?redirect=' . rawurlencode($redirectTarget));
+        }
+
+        $customerId = (int)$this->session->get('customer_id', 0);
+        $customerEmail = strtolower(trim((string)$this->session->get('customer_email', '')));
+        $order = $this->findOwnedOrderForCustomer($cleanRef, $customerId, $customerEmail);
+
+        if ($order === null) {
+            $this->session->setFlash('error', 'Pedido não encontrado ou não vinculado à sua conta.');
+            return Response::redirect($baseUrl . '/meus-pedidos');
+        }
+
+        $disputes = $this->disputeRepo->findByOrderRef((string)$order['order_ref']);
+        $csrfToken = (string)$this->session->getCsrfToken();
+        $flash = $this->session->getFlash();
+
+        ob_start();
+        include dirname(__DIR__) . '/views/front/order_dispute.php';
+        $content = (string)ob_get_clean();
+
+        return $this->wrapWithThemeOrRaw($content, 'Disputa & Resolução do Pedido ' . $order['order_ref'] . ' - RachidD.com');
+    }
+
+    /**
+     * Localiza um pedido pertencente ao cliente autenticado (em domain_drop_orders ou commerce_orders).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findOwnedOrderForCustomer(string $orderRef, int $customerId, string $customerEmail): ?array
+    {
+        $ref = trim($orderRef);
+        if ($ref === '') {
+            return null;
+        }
+
+        $dropOrder = $this->orderRepo->findByOrderRef($ref);
+        if ($dropOrder !== null && strtolower(trim((string)($dropOrder['customer_email'] ?? ''))) === $customerEmail) {
+            $dropOrder['source'] = 'dropship';
+            return $dropOrder;
+        }
+
+        if ($this->commerceOrdersFinder !== null) {
+            try {
+                $commerceOrders = ($this->commerceOrdersFinder)($customerId, $customerEmail);
+                if (is_array($commerceOrders)) {
+                    foreach ($commerceOrders as $co) {
+                        if (!is_array($co)) {
+                            continue;
+                        }
+                        if (strcasecmp(trim((string)($co['order_ref'] ?? '')), $ref) !== 0) {
+                            continue;
+                        }
+                        $meta = [];
+                        if (!empty($co['metadata_json']) && is_string($co['metadata_json'])) {
+                            $decoded = json_decode($co['metadata_json'], true);
+                            if (is_array($decoded)) {
+                                $meta = $decoded;
+                            }
+                        }
+                        $cItems = is_array($co['items'] ?? null) ? $co['items'] : [];
+                        $title = (string)($meta['item_title'] ?? $meta['product_title'] ?? 'Pedido na Loja');
+                        if ($cItems !== [] && count($cItems) > 1) {
+                            $title = sprintf('%s (+%d item(ns))', (string)($cItems[0]['title'] ?? $title), count($cItems) - 1);
+                        } elseif ($cItems !== [] && !empty($cItems[0]['title'])) {
+                            $title = (string)$cItems[0]['title'];
+                        }
+                        return [
+                            'order_ref'      => (string)$co['order_ref'],
+                            'product_title'  => $title,
+                            'total_paid_brl' => round((float)($co['total'] ?? 0.0), 2),
+                            'status'         => strtolower(trim((string)($co['status'] ?? 'pending'))),
+                            'gateway'        => (string)($co['gateway'] ?? ''),
+                            'payment_method' => (string)($co['payment_method'] ?? ''),
+                            'created_at'     => (string)($co['created_at'] ?? ''),
+                            'tracking_code'  => '',
+                            'seller_origin'  => (string)($meta['origin'] ?? 'CN'),
+                            'seller_name'    => (string)($meta['seller_name'] ?? ''),
+                            'items'          => $cItems,
+                            'source'         => 'commerce',
+                        ];
+                    }
+                }
+            } catch (Throwable $ignored) {
+            }
+        }
+
+        return null;
+    }
+
     public function updateAddress(Request $request): ResponseInterface
     {
         $baseUrl = $this->baseUrl();
@@ -483,6 +583,9 @@ class CustomerAccountController
         $manualOrderRef = trim((string)$request->input('manual_order_ref', ''));
         $catalogProductId = (int)$request->input('catalog_product_id', 0);
         $reason = trim((string)$request->input('reason', 'produto_danificado'));
+        $desiredResolution = trim((string)$request->input('desired_resolution', 'full_refund'));
+        $affectedItem = trim((string)$request->input('affected_item', ''));
+        $returnTo = trim((string)$request->input('return_to', 'account'));
         $description = trim((string)$request->input('description', ''));
 
         $allowedReasons = [
@@ -498,20 +601,28 @@ class CustomerAccountController
         if (!in_array($reason, $allowedReasons, true)) {
             $reason = 'outro';
         }
+        $allowedResolutions = ['full_refund', 'partial_refund', 'replacement', 'support'];
+        if (!in_array($desiredResolution, $allowedResolutions, true)) {
+            $desiredResolution = 'full_refund';
+        }
+
+        $redirectBackUrl = ($returnTo === 'dispute' && $orderRef !== '' && strtoupper($orderRef) !== 'GERAL')
+            ? ($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($orderRef))
+            : ($baseUrl . '/minha-conta?pedido=' . rawurlencode($orderRef ?: 'GERAL'));
 
         if (mb_strlen($description) < 10) {
             $this->session->setFlash('error', 'Descreva sua dúvida, observação ou reclamação com pelo menos 10 caracteres.');
-            return Response::redirect($baseUrl . '/minha-conta?pedido=' . rawurlencode($orderRef ?: 'GERAL'));
+            return Response::redirect($redirectBackUrl);
         }
 
         $isGeneralInquiry = ($orderRef === '' || strtoupper($orderRef) === 'GERAL');
         $order = null;
 
         if (!$isGeneralInquiry) {
-            $order = $this->orderRepo->findByOrderRef($orderRef);
-            if ($order === null || strtolower(trim((string)($order['customer_email'] ?? ''))) !== $customerEmail) {
-                $this->session->setFlash('error', 'Você ainda não possui o pedido selecionado vinculado à sua conta. Você pode deixar como "Sem pedido na lista" ou informar o código/produto opcionalmente.');
-                return Response::redirect($baseUrl . '/minha-conta');
+            $order = $this->findOwnedOrderForCustomer($orderRef, $customerId, $customerEmail);
+            if ($order === null) {
+                $this->session->setFlash('error', 'Você ainda não possui o pedido selecionado vinculado à sua conta.');
+                return Response::redirect($baseUrl . '/meus-pedidos');
             }
         } elseif ($manualOrderRef !== '') {
             $cleanManualRef = preg_replace('/[^A-Za-z0-9\-_#\/]/', '', $manualOrderRef) ?: '';
@@ -546,6 +657,8 @@ class CustomerAccountController
             if ($orderRef === 'GERAL') {
                 $orderRef = 'PROD-' . $linkedProduct->id;
             }
+        } elseif ($affectedItem !== '') {
+            $contextPrefixParts[] = 'Item Afetado: ' . mb_substr($affectedItem, 0, 140);
         } elseif (!empty($order['product_title'])) {
             $contextPrefixParts[] = 'Produto do Pedido: ' . (string)$order['product_title'];
         }
@@ -586,20 +699,23 @@ class CustomerAccountController
         }
 
         $this->disputeRepo->create([
-            'order_ref'        => $orderRef,
-            'customer_id'      => $customerId > 0 ? $customerId : null,
-            'customer_email'   => $customerEmail,
-            'reason'           => $reason,
-            'description'      => $description,
-            'attachments_json' => $uploadResult['attachments'],
-            'seller_origin'    => $sellerOrigin,
-            'seller_name'      => $sellerName,
-            'seller_email'     => $sellerEmail,
-            'mediation_status' => 'open',
+            'order_ref'           => $orderRef,
+            'customer_id'         => $customerId > 0 ? $customerId : null,
+            'customer_email'      => $customerEmail,
+            'reason'              => $reason,
+            'desired_resolution'  => $desiredResolution,
+            'description'         => $description,
+            'attachments_json'    => $uploadResult['attachments'],
+            'seller_origin'       => $sellerOrigin,
+            'seller_name'         => $sellerName,
+            'seller_email'        => $sellerEmail,
+            'mediation_status'    => 'open',
+            'customer_leg_status' => 'pending',
+            'supplier_leg_status' => 'pending',
         ]);
 
-        $this->session->setFlash('success', 'Sua solicitação foi registrada com sucesso! Nossa equipe analisará e responderá em breve.');
-        return Response::redirect($baseUrl . '/minha-conta');
+        $this->session->setFlash('success', 'Disputa registrada com sucesso! Nossa equipe analisará o seu caso (Perna 1 — Loja/Cliente) e intermediará com o fornecedor (Perna 2) quando aplicável.');
+        return Response::redirect($returnTo === 'dispute' ? ($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($orderRef)) : ($baseUrl . '/minha-conta'));
     }
 
     public function serveAttachment(Request $request, string $id, string $file): ResponseInterface

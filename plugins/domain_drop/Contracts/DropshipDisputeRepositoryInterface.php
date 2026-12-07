@@ -35,4 +35,12 @@ interface DropshipDisputeRepositoryInterface
         string $translatedMessage,
         string $channel = 'email'
     ): bool;
+
+    /**
+     * Atualiza as 2 pernas financeiras/operacionais da disputa:
+     * Perna 1 (Cliente <-> Loja) e Perna 2 (Loja <-> Fornecedor).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function updateResolutionLegs(int $disputeId, array $data): bool;
 }

@@ -100,6 +100,23 @@ final class DomainDropSchemaEnsurer
                         $pdo->exec("ALTER TABLE domain_drop_orders ADD COLUMN fulfillment_dossier TEXT NULL");
                     }
                 }
+                $dispInfo = $pdo->query("PRAGMA table_info(domain_drop_disputes)");
+                $dispCols = $dispInfo ? array_column($dispInfo->fetchAll(PDO::FETCH_ASSOC), 'name') : [];
+                if ($dispCols !== []) {
+                    $dispAdds = [
+                        'desired_resolution'    => "ALTER TABLE domain_drop_disputes ADD COLUMN desired_resolution TEXT NULL DEFAULT 'full_refund'",
+                        'customer_leg_status'   => "ALTER TABLE domain_drop_disputes ADD COLUMN customer_leg_status TEXT NOT NULL DEFAULT 'pending'",
+                        'customer_refund_brl'   => "ALTER TABLE domain_drop_disputes ADD COLUMN customer_refund_brl REAL NULL",
+                        'supplier_leg_status'   => "ALTER TABLE domain_drop_disputes ADD COLUMN supplier_leg_status TEXT NOT NULL DEFAULT 'pending'",
+                        'supplier_recovery_brl' => "ALTER TABLE domain_drop_disputes ADD COLUMN supplier_recovery_brl REAL NULL",
+                        'resolution_notes'      => "ALTER TABLE domain_drop_disputes ADD COLUMN resolution_notes TEXT NULL",
+                    ];
+                    foreach ($dispAdds as $col => $sql) {
+                        if (!in_array($col, $dispCols, true)) {
+                            $pdo->exec($sql);
+                        }
+                    }
+                }
             } elseif ($driver === 'mysql') {
                 $checkDemand = $pdo->query("SHOW TABLES LIKE 'domain_drop_product_demand'");
                 if ($checkDemand && $checkDemand->fetchColumn() !== false) {
@@ -152,6 +169,24 @@ final class DomainDropSchemaEnsurer
                     }
                     if (!in_array('fulfillment_dossier', $colNames, true)) {
                         $pdo->exec("ALTER TABLE domain_drop_orders ADD COLUMN `fulfillment_dossier` MEDIUMTEXT NULL");
+                    }
+                }
+                $checkDisp = $pdo->query("SHOW TABLES LIKE 'domain_drop_disputes'");
+                if ($checkDisp && $checkDisp->fetchColumn() !== false) {
+                    $dCols = $pdo->query("SHOW COLUMNS FROM domain_drop_disputes");
+                    $dColNames = $dCols ? array_column($dCols->fetchAll(PDO::FETCH_ASSOC), 'Field') : [];
+                    $dispAddsMysql = [
+                        'desired_resolution'    => "ALTER TABLE domain_drop_disputes ADD COLUMN `desired_resolution` VARCHAR(40) NULL DEFAULT 'full_refund'",
+                        'customer_leg_status'   => "ALTER TABLE domain_drop_disputes ADD COLUMN `customer_leg_status` VARCHAR(32) NOT NULL DEFAULT 'pending'",
+                        'customer_refund_brl'   => "ALTER TABLE domain_drop_disputes ADD COLUMN `customer_refund_brl` DECIMAL(10,2) NULL",
+                        'supplier_leg_status'   => "ALTER TABLE domain_drop_disputes ADD COLUMN `supplier_leg_status` VARCHAR(32) NOT NULL DEFAULT 'pending'",
+                        'supplier_recovery_brl' => "ALTER TABLE domain_drop_disputes ADD COLUMN `supplier_recovery_brl` DECIMAL(10,2) NULL",
+                        'resolution_notes'      => "ALTER TABLE domain_drop_disputes ADD COLUMN `resolution_notes` TEXT NULL",
+                    ];
+                    foreach ($dispAddsMysql as $col => $sql) {
+                        if (!in_array($col, $dColNames, true)) {
+                            $pdo->exec($sql);
+                        }
                     }
                 }
             }

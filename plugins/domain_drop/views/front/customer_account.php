@@ -335,240 +335,265 @@ $reasonLabels = [
         <?php endif; ?>
     </div>
 
-    <!-- Grid Principal: Meus Pedidos + Atendimento (Reclamações, Observações e Dúvidas) -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: start;">
-        <!-- Coluna 1: Meus Pedidos (Pendentes, Pagos/Comprados e Cancelados) -->
-        <?php
-        $counts = is_array($orderCounts ?? null) ? $orderCounts : ['all' => count($orders ?? []), 'pending' => 0, 'paid' => count($orders ?? []), 'cancelled' => 0];
-        $curTab = (string)($activeOrderTab ?? 'all');
-        ?>
-        <div id="meus-pedidos" style="background: rgba(15, 23, 36, 0.9); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 24px;">
-            <h2 style="margin: 0 0 14px 0; font-size: 18px; font-weight: 800; color: #fff;">📦 Meus Pedidos (<?= (int)$counts['all'] ?>)</h2>
-
+    <!-- BLOCO PRINCIPAL EM LARGURA TOTAL: TABELA PROFISSIONAL DE MEUS PEDIDOS -->
+    <?php
+    $counts = is_array($orderCounts ?? null) ? $orderCounts : ['all' => count($orders ?? []), 'pending' => 0, 'paid' => count($orders ?? []), 'cancelled' => 0];
+    $curTab = (string)($activeOrderTab ?? 'all');
+    ?>
+    <style>
+        .ds-orders-table-wrap { width: 100%; overflow-x: auto; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.28); }
+        .ds-orders-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 13px; }
+        .ds-orders-table thead th { text-align: left; padding: 13px 14px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; background: rgba(255,255,255,0.04); border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .ds-orders-table tbody td { padding: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); vertical-align: middle; color: #e2e8f0; }
+        .ds-orders-table tbody tr:last-child td { border-bottom: none; }
+        .ds-orders-table tbody tr:hover { background: rgba(255,255,255,0.025); }
+    </style>
+    <div id="meus-pedidos" style="background: rgba(15, 23, 36, 0.94); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 24px; margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+            <div>
+                <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: #fff;">📦 Meus Pedidos (<?= (int)$counts['all'] ?>)</h2>
+                <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #94a3b8;">
+                    Acompanhe seus pagamentos, rastreios e abra disputas ou solicitações individuais por pedido/produto.
+                </p>
+            </div>
             <!-- Abas de Status dos Pedidos -->
-            <div class="ds-order-tabs" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;">
-                <button type="button" class="ds-order-tab" data-tab="all" onclick="filterCustomerOrders('all')" style="padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(240,208,96,0.45); background: <?= $curTab === 'all' ? 'rgba(240,208,96,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'all' ? '#F0D060' : '#cbd5e1' ?>;">
+            <div class="ds-order-tabs" style="display: flex; flex-wrap: wrap; gap: 8px;">
+                <button type="button" class="ds-order-tab" data-tab="all" onclick="filterCustomerOrders('all')" style="padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(240,208,96,0.45); background: <?= $curTab === 'all' ? 'rgba(240,208,96,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'all' ? '#F0D060' : '#cbd5e1' ?>;">
                     Todos (<?= (int)$counts['all'] ?>)
                 </button>
-                <button type="button" class="ds-order-tab" data-tab="pending" onclick="filterCustomerOrders('pending')" style="padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(245,158,11,0.45); background: <?= $curTab === 'pending' ? 'rgba(245,158,11,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'pending' ? '#fbbf24' : '#cbd5e1' ?>;">
+                <button type="button" class="ds-order-tab" data-tab="pending" onclick="filterCustomerOrders('pending')" style="padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(245,158,11,0.45); background: <?= $curTab === 'pending' ? 'rgba(245,158,11,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'pending' ? '#fbbf24' : '#cbd5e1' ?>;">
                     ⏳ Pendentes (<?= (int)$counts['pending'] ?>)
                 </button>
-                <button type="button" class="ds-order-tab" data-tab="paid" onclick="filterCustomerOrders('paid')" style="padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(16,185,129,0.45); background: <?= $curTab === 'paid' ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'paid' ? '#34d399' : '#cbd5e1' ?>;">
+                <button type="button" class="ds-order-tab" data-tab="paid" onclick="filterCustomerOrders('paid')" style="padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(16,185,129,0.45); background: <?= $curTab === 'paid' ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'paid' ? '#34d399' : '#cbd5e1' ?>;">
                     ✅ Comprados (<?= (int)$counts['paid'] ?>)
                 </button>
-                <button type="button" class="ds-order-tab" data-tab="cancelled" onclick="filterCustomerOrders('cancelled')" style="padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(239,68,68,0.45); background: <?= $curTab === 'cancelled' ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'cancelled' ? '#fca5a5' : '#cbd5e1' ?>;">
+                <button type="button" class="ds-order-tab" data-tab="cancelled" onclick="filterCustomerOrders('cancelled')" style="padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(239,68,68,0.45); background: <?= $curTab === 'cancelled' ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.04)' ?>; color: <?= $curTab === 'cancelled' ? '#fca5a5' : '#cbd5e1' ?>;">
                     ❌ Cancelados (<?= (int)$counts['cancelled'] ?>)
                 </button>
             </div>
-
-            <?php if (empty($orders)): ?>
-                <div style="padding: 28px 18px; text-align: center; background: rgba(0,0,0,0.28); border-radius: 10px; border: 1px dashed rgba(255,255,255,0.12);">
-                    <p style="margin: 0 0 12px 0; color: #94a3b8; font-size: 13.5px;">Nenhum pedido vinculado a <?= $e($customerEmail) ?> até o momento.</p>
-                    <a href="<?= $e($baseUrl) ?>/loja" style="display: inline-block; padding: 9px 16px; border-radius: 8px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-weight: 800; text-decoration: none; font-size: 13px;">Explorar Ofertas</a>
-                </div>
-            <?php else: ?>
-                <div id="customer-orders-list" style="display: flex; flex-direction: column; gap: 14px;">
-                    <?php foreach ($orders as $ord): ?>
-                        <?php
-                        $sla = is_array($ord['sla'] ?? null) ? $ord['sla'] : [];
-                        $bucket = (string)($ord['status_bucket'] ?? 'paid');
-                        $barColor = match ($sla['tone'] ?? 'info') {
-                            'success' => '#10b981',
-                            'danger'  => '#ef4444',
-                            'warning' => '#f59e0b',
-                            'amber'   => '#f59e0b',
-                            default   => '#3b82f6',
-                        };
-                        $badgeBg = $bucket === 'pending'
-                            ? 'rgba(245,158,11,0.16)'
-                            : ($bucket === 'cancelled' ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.16)');
-                        $badgeColor = $bucket === 'pending'
-                            ? '#fbbf24'
-                            : ($bucket === 'cancelled' ? '#fca5a5' : '#34d399');
-                        $badgeText = $bucket === 'pending'
-                            ? '⏳ Pendente'
-                            : ($bucket === 'cancelled' ? '❌ Cancelado / Estornado' : '✅ Comprado / Pago');
-                        $oRef = (string)($ord['order_ref'] ?? '');
-                        $isVisible = ($curTab === 'all' || $curTab === $bucket);
-                        ?>
-                        <div class="ds-order-card" data-bucket="<?= $e($bucket) ?>" style="display: <?= $isVisible ? 'block' : 'none' ?>; padding: 16px; background: rgba(0,0,0,0.35); border: 1px solid <?= $bucket === 'pending' ? 'rgba(245,158,11,0.35)' : 'rgba(255,255,255,0.08)' ?>; border-radius: 10px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                    <strong style="color: #F0D060; font-family: monospace; font-size: 14px;"><?= $e($oRef) ?></strong>
-                                    <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: <?= $badgeBg ?>; color: <?= $badgeColor ?>;"><?= $badgeText ?></span>
-                                </div>
-                                <span style="font-size: 13px; font-weight: 800; color: #5cd67d;">R$ <?= number_format((float)($ord['total_paid_brl'] ?? 0), 2, ',', '.') ?></span>
-                            </div>
-
-                            <?php if (!empty($ord['product_title'])): ?>
-                                <div style="font-size: 13px; color: #e2e8f0; margin-top: 6px;"><?= $e($ord['product_title']) ?></div>
-                            <?php endif; ?>
-
-                            <?php if (!empty($ord['items']) && is_array($ord['items']) && count($ord['items']) > 1): ?>
-                                <ul style="margin: 6px 0 0 16px; padding: 0; font-size: 12px; color: #94a3b8;">
-                                    <?php foreach ($ord['items'] as $subIt): ?>
-                                        <li><?= (int)($subIt['quantity'] ?? 1) ?>x <?= $e($subIt['title'] ?? 'Item') ?> — R$ <?= number_format((float)($subIt['subtotal'] ?? 0), 2, ',', '.') ?></li>
-                                    <?php endforeach; ?>
-                                </ul>
-                            <?php endif; ?>
-
-                            <?php if ($bucket === 'paid'): ?>
-                                <div style="margin-top: 10px;">
-                                    <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #cbd5e1; margin-bottom: 5px;">
-                                        <span><?= $e($sla['label'] ?? 'Em processamento') ?></span>
-                                        <span><?= (int)($sla['expected_days'] ?? 7) ?> dias SLA</span>
-                                    </div>
-                                    <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden;">
-                                        <div style="width: <?= (int)($sla['bar_percent'] ?? 0) ?>%; height: 100%; background: <?= $barColor ?>; transition: width 0.3s ease;"></div>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
-
-                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
-                                <span style="font-size: 11.5px; color: #94a3b8;">
-                                    <?php if ($bucket === 'pending'): ?>
-                                        Meio: <?= $e(strtoupper((string)($ord['payment_method'] ?: ($ord['gateway'] ?: 'PIX')))) ?>
-                                    <?php elseif ($bucket === 'cancelled'): ?>
-                                        Status: <?= $e($ord['status'] ?? 'cancelado') ?>
-                                    <?php else: ?>
-                                        Rastreio: <?= !empty($ord['tracking_code']) ? $e($ord['tracking_code']) : 'Em preparação' ?>
-                                    <?php endif; ?>
-                                </span>
-                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                                    <?php if ($bucket === 'pending'): ?>
-                                        <a href="<?= $e($baseUrl) ?>/checkout/sucesso/<?= $e(rawurlencode($oRef)) ?>" style="font-size: 12px; font-weight: 800; color: #0b0f17; text-decoration: none; padding: 6px 12px; border-radius: 6px; background: linear-gradient(135deg, #F0D060, #D4AF37);">
-                                            💳 Pagar Agora / Ver QR Code
-                                        </a>
-                                    <?php elseif ($bucket === 'paid'): ?>
-                                        <a href="<?= $e($baseUrl) ?>/minha-conta?rastrear=<?= $e(rawurlencode($oRef)) ?>#rastreio-cliente" style="font-size: 12px; font-weight: 700; color: #45f3ff; text-decoration: none; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(69,243,255,0.35); background: rgba(69,243,255,0.1);">
-                                            🛰️ Rastrear
-                                        </a>
-                                    <?php endif; ?>
-                                    <a href="<?= $e($baseUrl) ?>/minha-conta?pedido=<?= $e(rawurlencode($oRef)) ?>#form-reclamacao" style="font-size: 12px; font-weight: 700; color: #fca5a5; text-decoration: none; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(239,68,68,0.35); background: rgba(239,68,68,0.1);">
-                                        💬 Dúvida / Reclamar
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-                <div id="customer-orders-empty-tab" style="display: none; padding: 20px; text-align: center; background: rgba(0,0,0,0.28); border-radius: 10px; border: 1px dashed rgba(255,255,255,0.12); color: #94a3b8; font-size: 13px;">
-                    Nenhum pedido encontrado nesta categoria.
-                </div>
-                <script>
-                function filterCustomerOrders(tab) {
-                    var cards = document.querySelectorAll('#customer-orders-list .ds-order-card');
-                    var visible = 0;
-                    cards.forEach(function (c) {
-                        var b = c.getAttribute('data-bucket') || 'paid';
-                        var show = (tab === 'all' || tab === b);
-                        c.style.display = show ? 'block' : 'none';
-                        if (show) visible++;
-                    });
-                    var emptyBox = document.getElementById('customer-orders-empty-tab');
-                    if (emptyBox) emptyBox.style.display = visible === 0 ? 'block' : 'none';
-                    document.querySelectorAll('.ds-order-tab').forEach(function (btn) {
-                        var active = btn.getAttribute('data-tab') === tab;
-                        btn.style.background = active ? 'rgba(240,208,96,0.2)' : 'rgba(255,255,255,0.04)';
-                        btn.style.color = active ? '#F0D060' : '#cbd5e1';
-                    });
-                }
-                </script>
-            <?php endif; ?>
         </div>
 
-        <!-- Coluna 2: Formulário de Reclamação, Observações ou Dúvidas -->
-        <div id="form-reclamacao" style="background: rgba(15, 23, 36, 0.9); border: 1px solid rgba(212, 175, 55, 0.25); border-radius: 14px; padding: 24px;">
-            <h2 style="margin: 0 0 8px 0; font-size: 18px; font-weight: 800; color: #fff;">💬 Reclamações, Observações &amp; Dúvidas</h2>
-            <p style="margin: 0 0 18px 0; font-size: 13px; color: #94a3b8; line-height: 1.5;">
-                Envie dúvidas sobre entrega, observações sobre seu pedido ou abra uma reclamação/devolução anexando fotos ou PDF (até 4 arquivos de 5 MB cada).
-            </p>
+        <?php if (empty($orders)): ?>
+            <div style="padding: 32px 18px; text-align: center; background: rgba(0,0,0,0.28); border-radius: 10px; border: 1px dashed rgba(255,255,255,0.12);">
+                <p style="margin: 0 0 12px 0; color: #94a3b8; font-size: 13.5px;">Nenhum pedido vinculado a <?= $e($customerEmail) ?> até o momento.</p>
+                <a href="<?= $e($baseUrl) ?>/loja" style="display: inline-block; padding: 10px 18px; border-radius: 8px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-weight: 800; text-decoration: none; font-size: 13px;">Explorar Ofertas</a>
+            </div>
+        <?php else: ?>
+            <div class="ds-orders-table-wrap">
+                <table class="ds-orders-table" id="customer-orders-table">
+                    <thead>
+                        <tr>
+                            <th>Pedido &amp; Data</th>
+                            <th>Produto(s)</th>
+                            <th>Valor &amp; Pagamento</th>
+                            <th>Status / Entrega</th>
+                            <th>Disputa</th>
+                            <th style="text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customer-orders-list">
+                        <?php foreach ($orders as $ord): ?>
+                            <?php
+                            $sla = is_array($ord['sla'] ?? null) ? $ord['sla'] : [];
+                            $bucket = (string)($ord['status_bucket'] ?? 'paid');
+                            $barColor = match ($sla['tone'] ?? 'info') {
+                                'success' => '#10b981',
+                                'danger'  => '#ef4444',
+                                'warning', 'amber' => '#f59e0b',
+                                default   => '#3b82f6',
+                            };
+                            $badgeBg = $bucket === 'pending'
+                                ? 'rgba(245,158,11,0.16)'
+                                : ($bucket === 'cancelled' ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.16)');
+                            $badgeColor = $bucket === 'pending'
+                                ? '#fbbf24'
+                                : ($bucket === 'cancelled' ? '#fca5a5' : '#34d399');
+                            $badgeText = $bucket === 'pending'
+                                ? '⏳ Pendente'
+                                : ($bucket === 'cancelled' ? '❌ Cancelado' : '✅ Pago');
+                            $oRef = (string)($ord['order_ref'] ?? '');
+                            $isVisible = ($curTab === 'all' || $curTab === $bucket);
+                            $ordDisputes = is_array($ord['disputes'] ?? null) ? $ord['disputes'] : [];
+                            $dispCount = count($ordDisputes);
+                            $createdRaw = (string)($ord['created_at'] ?? '');
+                            $createdFmt = $createdRaw !== '' ? date('d/m/Y H:i', strtotime($createdRaw)) : '—';
+                            $methodLabel = strtoupper((string)($ord['payment_method'] ?: ($ord['gateway'] ?: 'PIX')));
+                            $disputeUrl = $baseUrl . '/meus-pedidos/disputa/' . rawurlencode($oRef);
+                            ?>
+                            <tr class="ds-order-row" data-bucket="<?= $e($bucket) ?>" style="display: <?= $isVisible ? 'table-row' : 'none' ?>;">
+                                <td style="white-space: nowrap;">
+                                    <div style="font-family: monospace; font-weight: 800; color: #F0D060; font-size: 13px;"><?= $e($oRef) ?></div>
+                                    <div style="font-size: 11.5px; color: #94a3b8; margin-top: 3px;"><?= $e($createdFmt) ?></div>
+                                </td>
+                                <td style="min-width: 220px;">
+                                    <div style="font-weight: 700; color: #fff; line-height: 1.35;">
+                                        <?= $e($ord['product_title'] ?? 'Pedido na Loja') ?>
+                                    </div>
+                                    <?php if (!empty($ord['items']) && is_array($ord['items']) && count($ord['items']) > 1): ?>
+                                        <ul style="margin: 5px 0 0 15px; padding: 0; font-size: 11.5px; color: #94a3b8;">
+                                            <?php foreach ($ord['items'] as $subIt): ?>
+                                                <li><?= (int)($subIt['quantity'] ?? 1) ?>x <?= $e($subIt['title'] ?? 'Item') ?> — R$ <?= number_format((float)($subIt['subtotal'] ?? 0), 2, ',', '.') ?></li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php elseif (!empty($ord['quantity']) && (int)$ord['quantity'] > 1): ?>
+                                        <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">Qtd: <?= (int)$ord['quantity'] ?> un.</div>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <div style="font-size: 14px; font-weight: 800; color: #5cd67d;">R$ <?= number_format((float)($ord['total_paid_brl'] ?? 0), 2, ',', '.') ?></div>
+                                    <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;"><?= $e($methodLabel) ?></div>
+                                </td>
+                                <td style="min-width: 185px;">
+                                    <span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: <?= $badgeBg ?>; color: <?= $badgeColor ?>; margin-bottom: 6px;">
+                                        <?= $badgeText ?>
+                                    </span>
+                                    <?php if ($bucket === 'paid'): ?>
+                                        <div style="font-size: 11px; color: #cbd5e1; margin-bottom: 4px;"><?= $e($sla['label'] ?? 'Em processamento') ?></div>
+                                        <div style="width: 100%; max-width: 170px; height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden;">
+                                            <div style="width: <?= (int)($sla['bar_percent'] ?? 0) ?>%; height: 100%; background: <?= $barColor ?>;"></div>
+                                        </div>
+                                        <?php if (!empty($ord['tracking_code'])): ?>
+                                            <div style="font-size: 11px; color: #45f3ff; font-family: monospace; margin-top: 4px;"><?= $e($ord['tracking_code']) ?></div>
+                                        <?php endif; ?>
+                                    <?php elseif ($bucket === 'pending'): ?>
+                                        <div style="font-size: 11px; color: #fbbf24;">Aguardando pagamento</div>
+                                    <?php else: ?>
+                                        <div style="font-size: 11px; color: #94a3b8;"><?= $e($ord['status'] ?? 'cancelado') ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <?php if ($dispCount > 0): ?>
+                                        <?php
+                                        $lastDisp = $ordDisputes[0];
+                                        $leg1 = (string)($lastDisp['customer_leg_status'] ?? 'pending');
+                                        $dispBadge = match ($leg1) {
+                                            'refunded', 'partial_refunded' => ['label' => '💰 Reembolsado', 'bg' => 'rgba(16,185,129,0.16)', 'color' => '#6ee7b7'],
+                                            'replaced' => ['label' => '🔄 Reenviado', 'bg' => 'rgba(56,189,248,0.16)', 'color' => '#38bdf8'],
+                                            default => (($lastDisp['mediation_status'] ?? 'open') === 'sent'
+                                                ? ['label' => '🤝 Em Mediação', 'bg' => 'rgba(59,130,246,0.16)', 'color' => '#93c5fd']
+                                                : ['label' => '⚠️ Aberta (' . $dispCount . ')', 'bg' => 'rgba(245,158,11,0.18)', 'color' => '#fcd34d']),
+                                        };
+                                        ?>
+                                        <a href="<?= $e($disputeUrl) ?>" style="display: inline-block; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 99px; background: <?= $dispBadge['bg'] ?>; color: <?= $dispBadge['color'] ?>; text-decoration: none;">
+                                            <?= $e($dispBadge['label']) ?>
+                                        </a>
+                                    <?php else: ?>
+                                        <span style="font-size: 11.5px; color: #64748b;">Sem disputa</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    <div style="display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
+                                        <?php if ($bucket === 'pending'): ?>
+                                            <a href="<?= $e($baseUrl) ?>/checkout/sucesso/<?= $e(rawurlencode($oRef)) ?>" style="font-size: 12px; font-weight: 800; color: #0b0f17; text-decoration: none; padding: 6px 11px; border-radius: 7px; background: linear-gradient(135deg, #F0D060, #D4AF37);">
+                                                💳 Pagar / PIX
+                                            </a>
+                                        <?php elseif ($bucket === 'paid'): ?>
+                                            <a href="<?= $e($baseUrl) ?>/minha-conta?rastrear=<?= $e(rawurlencode($oRef)) ?>#rastreio-cliente" style="font-size: 11.5px; font-weight: 700; color: #45f3ff; text-decoration: none; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(69,243,255,0.35); background: rgba(69,243,255,0.1);">
+                                                🛰️ Rastrear
+                                            </a>
+                                        <?php endif; ?>
+                                        <a href="<?= $e($disputeUrl) ?>" style="font-size: 11.5px; font-weight: 700; color: #fca5a5; text-decoration: none; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(239,68,68,0.4); background: rgba(239,68,68,0.12);">
+                                            ⚖️ <?= $dispCount > 0 ? 'Ver Disputa' : 'Abrir Disputa' ?>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div id="customer-orders-empty-tab" style="display: none; margin-top: 12px; padding: 20px; text-align: center; background: rgba(0,0,0,0.28); border-radius: 10px; border: 1px dashed rgba(255,255,255,0.12); color: #94a3b8; font-size: 13px;">
+                Nenhum pedido encontrado nesta categoria.
+            </div>
+            <script>
+            function filterCustomerOrders(tab) {
+                var rows = document.querySelectorAll('#customer-orders-list .ds-order-row');
+                var visible = 0;
+                rows.forEach(function (r) {
+                    var b = r.getAttribute('data-bucket') || 'paid';
+                    var show = (tab === 'all' || tab === b);
+                    r.style.display = show ? 'table-row' : 'none';
+                    if (show) visible++;
+                });
+                var emptyBox = document.getElementById('customer-orders-empty-tab');
+                if (emptyBox) emptyBox.style.display = visible === 0 ? 'block' : 'none';
+                document.querySelectorAll('.ds-order-tab').forEach(function (btn) {
+                    var active = btn.getAttribute('data-tab') === tab;
+                    btn.style.background = active ? 'rgba(240,208,96,0.2)' : 'rgba(255,255,255,0.04)';
+                    btn.style.color = active ? '#F0D060' : '#cbd5e1';
+                });
+            }
+            </script>
+        <?php endif; ?>
+    </div>
 
-            <form method="POST" action="<?= $e($baseUrl) ?>/minha-conta/reclamar" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 14px;">
-                <input type="hidden" name="csrf_token" value="<?= $e($csrfToken ?? '') ?>">
+    <!-- Central Compacta de Dúvidas Gerais (fora de pedidos específicos) -->
+    <details id="form-reclamacao" style="background: rgba(15, 23, 36, 0.86); border: 1px solid rgba(212, 175, 55, 0.25); border-radius: 14px; padding: 18px 22px; margin-bottom: 24px;" <?= !empty($selectedOrderRef) || !empty($selectedProductId) ? 'open' : '' ?>>
+        <summary style="cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <div>
+                <h2 style="margin: 0; font-size: 16.5px; font-weight: 800; color: #fff;">💬 Dúvida Geral ou Atendimento sobre Produto da Loja</h2>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: #94a3b8;">
+                    Para problemas com uma compra específica, use o botão <strong>⚖️ Abrir Disputa</strong> na tabela acima. Clique aqui apenas para dúvidas gerais.
+                </p>
+            </div>
+            <span style="font-size: 12px; font-weight: 700; color: #F0D060; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(240,208,96,0.4); background: rgba(240,208,96,0.1);">
+                Abrir Formulário Geral ▾
+            </span>
+        </summary>
 
+        <form method="POST" action="<?= $e($baseUrl) ?>/minha-conta/reclamar" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.08);">
+            <input type="hidden" name="csrf_token" value="<?= $e($csrfToken ?? '') ?>">
+            <input type="hidden" name="order_ref" value="<?= $e($selectedOrderRef ?: 'GERAL') ?>">
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
                 <div>
-                    <label for="rec-order" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px;">1. Pedido da Sua Conta (Opcional)</label>
-                    <select id="rec-order" name="order_ref" style="width: 100%; box-sizing: border-box; padding: 11px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13.5px;">
-                        <option value="GERAL" <?= empty($orders) || ($selectedOrderRef ?? '') === '' || ($selectedOrderRef ?? '') === 'GERAL' ? 'selected' : '' ?>>
-                            💬 Sem pedido listado na conta (Informar código ou produto abaixo opcionalmente)
-                        </option>
-                        <?php foreach ($orders ?? [] as $ord): ?>
-                            <?php $ref = (string)($ord['order_ref'] ?? ''); ?>
-                            <option value="<?= $e($ref) ?>" <?= ($selectedOrderRef ?? '') === $ref ? 'selected' : '' ?>>
-                                📦 <?= $e($ref) ?> — R$ <?= number_format((float)($ord['total_paid_brl'] ?? 0), 2, ',', '.') ?> (<?= $e($ord['status'] ?? 'paid') ?>)
-                            </option>
+                    <label for="rec-manual-order" style="display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px;">
+                        Código do Pedido ou Rastreio (Opcional)
+                    </label>
+                    <input id="rec-manual-order" type="text" name="manual_order_ref" maxlength="60"
+                           placeholder="Ex: ORD_2026... ou NM123456789BR"
+                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13px;">
+                </div>
+                <div>
+                    <label for="rec-product" style="display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px;">
+                        Produto da Loja Relacionado (Opcional)
+                    </label>
+                    <select id="rec-product" name="catalog_product_id" style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13px;">
+                        <option value="0">-- Nenhum produto específico --</option>
+                        <?php foreach ($catalogProducts ?? [] as $prodDto): ?>
+                            <?php $pId = (int)($prodDto->id ?? 0); ?>
+                            <?php if ($pId > 0): ?>
+                                <option value="<?= $pId ?>" <?= ((int)($selectedProductId ?? 0)) === $pId ? 'selected' : '' ?>>
+                                    #<?= $pId ?> — <?= $e(mb_strimwidth($prodDto->title, 0, 58, '...')) ?> (R$ <?= number_format($prodDto->salePriceBrl, 2, ',', '.') ?>)
+                                </option>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                     </select>
                 </div>
-
-                <!-- Vinculação Opcional de Código de Pedido/Rastreio Manual e Produto da Loja -->
-                <div style="padding: 12px; border-radius: 10px; background: rgba(0,0,0,0.28); border: 1px solid rgba(69,243,255,0.2); display: flex; flex-direction: column; gap: 12px;">
-                    <div style="font-size: 11.5px; color: #45f3ff; font-weight: 700;">
-                        🔗 Vincular Compra ou Produto Manualmente (Opcional — ajuda a identificar o item ou ordem)
-                    </div>
-
-                    <div>
-                        <label for="rec-manual-order" style="display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px;">
-                            Código da Ordem / Pedido ou Rastreio (Opcional)
-                        </label>
-                        <input id="rec-manual-order" type="text" name="manual_order_ref" maxlength="60"
-                               placeholder="Ex: ORD-2026... ou rastreio NM123456789BR (deixe em branco se não tiver)"
-                               style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13px;">
-                    </div>
-
-                    <div>
-                        <label for="rec-product" style="display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px;">
-                            Produto da Loja Relacionado (Opcional)
-                        </label>
-                        <select id="rec-product" name="catalog_product_id" style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13px;">
-                            <option value="0">-- Nenhum produto específico / Não sei informar --</option>
-                            <?php foreach ($catalogProducts ?? [] as $prodDto): ?>
-                                <?php $pId = (int)($prodDto->id ?? 0); ?>
-                                <?php if ($pId > 0): ?>
-                                    <option value="<?= $pId ?>" <?= ((int)($selectedProductId ?? 0)) === $pId ? 'selected' : '' ?>>
-                                        #<?= $pId ?> — <?= $e(mb_strimwidth($prodDto->title, 0, 58, '...')) ?> (R$ <?= number_format($prodDto->salePriceBrl, 2, ',', '.') ?>)
-                                    </option>
-                                <?php endif; ?>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                </div>
-
                 <div>
-                    <label for="rec-reason" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px;">Tipo de Atendimento / Motivo *</label>
-                    <select id="rec-reason" name="reason" required style="width: 100%; box-sizing: border-box; padding: 11px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13.5px;">
-                        <optgroup label="Dúvidas &amp; Observações">
-                            <option value="duvida_entrega">Dúvida sobre Prazo, Rastreio ou Entrega</option>
-                            <option value="observacao_pedido">Observação ou Instrução sobre o Pedido</option>
-                            <option value="duvida_produto">Dúvida sobre Funcionamento / Garantia do Produto</option>
-                        </optgroup>
-                        <optgroup label="Reclamações &amp; Devoluções">
-                            <option value="produto_danificado" <?= !empty($orders) ? 'selected' : '' ?>>Produto chegou com dano / avaria</option>
-                            <option value="entrega_atrasada">Entrega atrasada / pacote perdido</option>
-                            <option value="item_errado">Item errado ou com peças faltando</option>
-                            <option value="arrependimento">Devolução grátis / Garantia 7 a 15 dias</option>
-                            <option value="outro">Outro assunto / Solicitação</option>
-                        </optgroup>
+                    <label for="rec-reason" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Assunto *</label>
+                    <select id="rec-reason" name="reason" required style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13px;">
+                        <option value="duvida_entrega">Dúvida sobre Prazo, Rastreio ou Entrega</option>
+                        <option value="duvida_produto">Dúvida sobre Funcionamento / Garantia</option>
+                        <option value="observacao_pedido">Observação / Instrução Geral</option>
+                        <option value="outro">Outro Assunto</option>
                     </select>
                 </div>
+            </div>
 
-                <div>
-                    <label for="rec-desc" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px;">Mensagem, Observação ou Relato *</label>
-                    <textarea id="rec-desc" name="description" rows="4" required minlength="10" placeholder="Escreva sua dúvida, observação ou explique detalhadamente o problema encontrado..." style="width: 100%; box-sizing: border-box; padding: 11px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13.5px; resize: vertical;"></textarea>
-                </div>
+            <div>
+                <label for="rec-desc" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px;">Mensagem *</label>
+                <textarea id="rec-desc" name="description" rows="3" required minlength="10" placeholder="Escreva sua dúvida ou observação..." style="width: 100%; box-sizing: border-box; padding: 11px 12px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13.5px; resize: vertical;"></textarea>
+            </div>
 
-                <div>
-                    <label for="rec-files" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px;">Anexar Fotos ou Comprovante PDF (opcional, máx. 4 arquivos)</label>
-                    <input id="rec-files" type="file" name="evidences[]" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="width: 100%; box-sizing: border-box; padding: 10px; background: rgba(0,0,0,0.4); border: 1px dashed rgba(212,175,55,0.45); border-radius: 8px; color: #cbd5e1; font-size: 12.5px;">
-                </div>
-
-                <button type="submit" style="padding: 13px 18px; border: none; border-radius: 9px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-weight: 800; font-size: 14px; cursor: pointer;">
-                    Enviar Solicitação ao Atendimento ➔
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <input id="rec-files" type="file" name="evidences[]" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="flex: 1; min-width: 240px; padding: 9px; background: rgba(0,0,0,0.4); border: 1px dashed rgba(212,175,55,0.45); border-radius: 8px; color: #cbd5e1; font-size: 12px;">
+                <button type="submit" style="padding: 11px 20px; border: none; border-radius: 9px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-weight: 800; font-size: 13.5px; cursor: pointer;">
+                    Enviar Mensagem ➔
                 </button>
-            </form>
-        </div>
-    </div>
+            </div>
+        </form>
+    </details>
 
     <!-- Histórico de Reclamações, Observações e Dúvidas -->
     <?php if (!empty($disputes)): ?>

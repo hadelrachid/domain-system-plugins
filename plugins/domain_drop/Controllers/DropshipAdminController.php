@@ -443,6 +443,11 @@ class DropshipAdminController
         return $this->getOrderController()->mediateDispute($request, $id);
     }
 
+    public function updateDisputeLegs(Request $request, string $id): ResponseInterface
+    {
+        return $this->getOrderController()->updateDisputeLegs($request, $id);
+    }
+
     public function syncImages(Request $request, string $id): ResponseInterface
     {
         return $this->getMediaController()->syncImages($request, $id);
