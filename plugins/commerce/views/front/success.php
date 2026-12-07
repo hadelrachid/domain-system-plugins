@@ -161,15 +161,18 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
                         if (badge) badge.textContent = '⏱️ Expira em ' + m + ':' + s;
                     }
 
+                    function pollStatusNow() {
+                        fetch(base + '/checkout/status/' + encodeURIComponent(ref), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                            .then(function(r){ return r.json(); })
+                            .then(function(d){ if (d && d.paid) { if (pollTimer) clearInterval(pollTimer); if (cdTimer) clearInterval(cdTimer); window.location.reload(); } })
+                            .catch(function(){});
+                    }
+
                     tickCountdown();
+                    pollStatusNow();
                     if (expiresMs > Date.now()) {
                         cdTimer = setInterval(tickCountdown, 1000);
-                        pollTimer = setInterval(function(){
-                            fetch(base + '/checkout/status/' + encodeURIComponent(ref), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                                .then(function(r){ return r.json(); })
-                                .then(function(d){ if (d && d.paid) { clearInterval(pollTimer); clearInterval(cdTimer); window.location.reload(); } })
-                                .catch(function(){});
-                        }, 4000);
+                        pollTimer = setInterval(pollStatusNow, 4000);
                     }
 
                     window.regenerateExpiredPix = function () {

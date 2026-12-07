@@ -144,8 +144,13 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                     ],
                 ];
 
-                $webhookUrl = $baseUrl . '/webhook/payment/mercadopago';
-                if (filter_var($webhookUrl, FILTER_VALIDATE_URL) && !str_contains($webhookUrl, 'localhost') && !str_contains($webhookUrl, '127.0.0.1')) {
+                $absBase = $this->resolveAbsoluteBaseUrl($baseUrl);
+                $webhookUrl = $absBase !== '' ? ($absBase . '/webhook/payment/mercadopago') : '';
+                if (
+                    $webhookUrl !== ''
+                    && filter_var($webhookUrl, FILTER_VALIDATE_URL) !== false
+                    && !preg_match('#^https?://(localhost|127\.0\.0\.1)\b#i', $webhookUrl)
+                ) {
                     $payload['notification_url'] = $webhookUrl;
                 }
 
@@ -538,18 +543,10 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         $itemType = (string)($orderData['item_type'] ?? 'course');
         $isProduct = in_array($itemType, ['dropship_product', 'physical_product', 'dropship', 'product'], true);
 
-        $absBase = $baseUrl;
-        if (!str_starts_with($absBase, 'http://') && !str_starts_with($absBase, 'https://')) {
-            if (defined('APP_URL') && (str_starts_with((string)APP_URL, 'http://') || str_starts_with((string)APP_URL, 'https://'))) {
-                $absBase = rtrim((string)APP_URL, '/') . $baseUrl;
-            } else {
-                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-                $rawHost = (string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? 'localhost'));
-                $host = preg_match('/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/', $rawHost) ? $rawHost : 'localhost';
-                $absBase = $scheme . '://' . $host . $baseUrl;
-            }
+        $absBase = $this->resolveAbsoluteBaseUrl($baseUrl);
+        if ($absBase === '') {
+            $absBase = 'http://localhost' . $baseUrl;
         }
-        $absBase = rtrim($absBase, '/');
 
         $isCart = !empty($orderData['is_cart']);
         $backUrl = $isProduct
@@ -781,5 +778,50 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         }
 
         return strtoupper(str_pad(dechex($crc), 4, '0', STR_PAD_LEFT));
+    }
+
+    /**
+     * Resolve a URL absoluta pública do site (essencial para `notification_url` do Mercado Pago
+     * quando `BASE_URL` é relativo ou vazio na raiz de domínio em produção, ex.: Hostinger).
+     */
+    public function resolveAbsoluteBaseUrl(string $baseUrl = ''): string
+    {
+        $cleanBase = rtrim(trim($baseUrl), '/');
+        if (str_starts_with($cleanBase, 'http://') || str_starts_with($cleanBase, 'https://')) {
+            return $cleanBase;
+        }
+
+        $appUrl = '';
+        if (defined('APP_URL')) {
+            $appUrl = trim((string)APP_URL);
+        }
+        if ($appUrl === '') {
+            $envAppUrl = getenv('APP_URL');
+            if (is_string($envAppUrl) && trim($envAppUrl) !== '') {
+                $appUrl = trim($envAppUrl);
+            }
+        }
+        if ($appUrl !== '' && (str_starts_with($appUrl, 'http://') || str_starts_with($appUrl, 'https://'))) {
+            $appUrl = rtrim($appUrl, '/');
+            if ($cleanBase !== '' && !str_ends_with($appUrl, $cleanBase)) {
+                $appPath = (string)(parse_url($appUrl, PHP_URL_PATH) ?? '');
+                if ($appPath === '' || $appPath === '/') {
+                    return $appUrl . $cleanBase;
+                }
+            }
+            return $appUrl;
+        }
+
+        $rawHost = trim((string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '')));
+        if ($rawHost !== '' && preg_match('/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/', $rawHost)) {
+            $forwardedProto = strtolower(trim((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+            $isHttps = ($forwardedProto === 'https')
+                || (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                || ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443);
+            $scheme = $isHttps ? 'https' : 'http';
+            return rtrim($scheme . '://' . $rawHost . $cleanBase, '/');
+        }
+
+        return '';
     }
 }

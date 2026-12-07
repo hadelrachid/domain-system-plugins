@@ -100,8 +100,8 @@ class MerchantEmailAlertService
                 . htmlspecialchars($failureReason, ENT_QUOTES, 'UTF-8') . '</td></tr>';
         }
 
-        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
-        $adminUrl = $baseUrl !== '' ? ($baseUrl . '/admin/commerce') : '';
+        $absBase = $this->resolveAbsoluteBaseUrl();
+        $adminUrl = $absBase !== '' ? ($absBase . '/admin/commerce') : '';
 
         $html = $this->buildAlertHtml(
             storeName: $storeName,
@@ -226,9 +226,9 @@ class MerchantEmailAlertService
             }
         }
 
-        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
-        $ctaUrl = $baseUrl !== ''
-            ? ($isDropship ? ($baseUrl . '/admin/dropship/orders') : ($baseUrl . '/admin/commerce'))
+        $absBase = $this->resolveAbsoluteBaseUrl();
+        $ctaUrl = $absBase !== ''
+            ? ($isDropship ? ($absBase . '/admin/dropship/orders') : ($absBase . '/admin/commerce'))
             : '';
         $ctaLabel = $isDropship ? '🚀 Abrir Pedidos & Despacho' : 'Abrir Painel de Vendas';
 
@@ -696,5 +696,36 @@ HTML;
 </body>
 </html>
 HTML;
+    }
+
+    private function resolveAbsoluteBaseUrl(): string
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        if (str_starts_with($baseUrl, 'http://') || str_starts_with($baseUrl, 'https://')) {
+            return $baseUrl;
+        }
+
+        $appUrl = defined('APP_URL') ? trim((string)APP_URL) : '';
+        if ($appUrl === '') {
+            $envAppUrl = getenv('APP_URL');
+            if (is_string($envAppUrl) && trim($envAppUrl) !== '') {
+                $appUrl = trim($envAppUrl);
+            }
+        }
+        if ($appUrl !== '' && (str_starts_with($appUrl, 'http://') || str_starts_with($appUrl, 'https://'))) {
+            return rtrim($appUrl, '/');
+        }
+
+        $rawHost = trim((string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '')));
+        if ($rawHost !== '' && preg_match('/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/', $rawHost)) {
+            $forwardedProto = strtolower(trim((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+            $isHttps = ($forwardedProto === 'https')
+                || (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                || ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443);
+            $scheme = $isHttps ? 'https' : 'http';
+            return rtrim($scheme . '://' . $rawHost . $baseUrl, '/');
+        }
+
+        return $baseUrl;
     }
 }
