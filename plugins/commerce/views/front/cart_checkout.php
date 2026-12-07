@@ -1,10 +1,14 @@
 <?php
 /** @var array<string, mixed> $cart */
 /** @var array<string, mixed> $validation */
+/** @var array<int, array<string, mixed>> $sellerGroups */
+/** @var array<string, string> $prefillCustomer */
 /** @var array<int, mixed> $gateways */
 /** @var string $csrfToken */
 /** @var string $baseUrl */
 $items = is_array($validation['items'] ?? null) ? $validation['items'] : [];
+$groups = is_array($sellerGroups ?? null) ? $sellerGroups : [];
+$prefill = is_array($prefillCustomer ?? null) ? $prefillCustomer : [];
 $subtotal = (float)($validation['subtotal'] ?? 0.0);
 $shippingTotal = (float)($validation['shipping_total'] ?? 0.0);
 $grandTotal = (float)($validation['total'] ?? ($subtotal + $shippingTotal));
@@ -14,12 +18,16 @@ $grandTotal = (float)($validation['total'] ?? ($subtotal + $shippingTotal));
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Finalizar Compra — Carrinho</title>
+    <title>Concluir Compra — Carrinho</title>
     <style>
         body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0f17; color: #f8fafc; }
-        .wrap { max-width: 900px; margin: 36px auto; padding: 0 20px; }
-        h1 { color: #F0D060; }
+        .wrap { max-width: 900px; margin: 28px auto 48px; padding: 0 20px; }
+        .back-link { display: inline-block; margin-bottom: 14px; color: #94a3b8; text-decoration: none; font-size: 13px; font-weight: 600; }
+        .back-link:hover { color: #F0D060; }
+        h1 { color: #F0D060; margin: 0 0 18px; }
         .card { background: #121826; border: 1px solid rgba(212,175,55,0.25); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+        .seller-box { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .seller-box:last-of-type { border-bottom: none; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
         label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
         input, select { width: 100%; box-sizing: border-box; background: #0b0f17; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 10px 12px; }
@@ -32,22 +40,31 @@ $grandTotal = (float)($validation['total'] ?? ($subtotal + $shippingTotal));
 </head>
 <body>
 <div class="wrap">
-    <h1>Finalizar Compra</h1>
+    <a class="back-link" href="<?= htmlspecialchars($baseUrl . '/carrinho') ?>">← Voltar ao Carrinho</a>
+    <h1>Concluir Compra</h1>
 
     <div class="card">
-        <h3 style="margin-top:0;">Resumo do Pedido (<?= count($items) ?> item(ns))</h3>
-        <?php foreach ($items as $it): ?>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.07);">
-                <span><?= (int)$it['quantity'] ?>x <?= htmlspecialchars((string)$it['title']) ?><?= !empty($it['sku']) ? ' (' . htmlspecialchars((string)$it['sku']) . ')' : '' ?></span>
-                <strong>R$ <?= number_format((float)$it['subtotal'], 2, ',', '.') ?></strong>
+        <h3 style="margin-top:0;">Resumo por Vendedor (<?= count($items) ?> item(ns) • <?= count($groups) ?> vendedor(es))</h3>
+        <?php foreach ($groups as $grp): ?>
+            <div class="seller-box">
+                <div style="font-size:13px; font-weight:700; color:#F0D060; margin-bottom:6px;">
+                    🏪 <?= htmlspecialchars((string)$grp['seller_name']) ?>
+                    <span style="color:#94a3b8; font-weight:400;">— Subtotal: R$ <?= number_format((float)$grp['seller_total'], 2, ',', '.') ?></span>
+                </div>
+                <?php foreach ($grp['items'] as $it): ?>
+                    <div style="display:flex; justify-content:space-between; padding:4px 0; font-size:13px;">
+                        <span><?= (int)$it['quantity'] ?>x <?= htmlspecialchars((string)$it['title']) ?><?= !empty($it['sku']) ? ' (' . htmlspecialchars((string)$it['sku']) . ')' : '' ?></span>
+                        <strong>R$ <?= number_format((float)$it['subtotal'], 2, ',', '.') ?></strong>
+                    </div>
+                <?php endforeach; ?>
             </div>
         <?php endforeach; ?>
         <div style="display:flex; justify-content:space-between; padding-top:8px; font-size:14px; color:#94a3b8;">
-            <span>Frete</span>
+            <span>Frete Total</span>
             <strong><?= $shippingTotal > 0 ? ('R$ ' . number_format($shippingTotal, 2, ',', '.')) : 'Grátis' ?></strong>
         </div>
         <div style="display:flex; justify-content:space-between; padding-top:10px; font-size:20px; color:#F0D060;">
-            <strong>Total</strong>
+            <strong>Total a Pagar</strong>
             <strong>R$ <?= number_format($grandTotal, 2, ',', '.') ?></strong>
         </div>
     </div>
@@ -56,16 +73,16 @@ $grandTotal = (float)($validation['total'] ?? ($subtotal + $shippingTotal));
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
         <h3 style="margin-top:0;">Dados do Comprador &amp; Entrega</h3>
         <div class="grid">
-            <div><label>Nome completo</label><input name="customer_name" required></div>
-            <div><label>E-mail</label><input type="email" name="customer_email" required></div>
-            <div><label>CPF</label><input name="customer_cpf" required></div>
-            <div><label>Telefone</label><input name="customer_phone"></div>
-            <div><label>CEP</label><input name="shipping_zip" required></div>
-            <div><label>Endereço</label><input name="shipping_street" required></div>
-            <div><label>Número</label><input name="shipping_number" required></div>
-            <div><label>Bairro</label><input name="shipping_neighborhood"></div>
-            <div><label>Cidade</label><input name="shipping_city" required></div>
-            <div><label>UF</label><input name="shipping_state" maxlength="2" required></div>
+            <div><label>Nome completo</label><input name="customer_name" value="<?= htmlspecialchars($prefill['name'] ?? '') ?>" required></div>
+            <div><label>E-mail</label><input type="email" name="customer_email" value="<?= htmlspecialchars($prefill['email'] ?? '') ?>" required></div>
+            <div><label>CPF</label><input name="customer_cpf" value="<?= htmlspecialchars($prefill['cpf'] ?? '') ?>" required></div>
+            <div><label>Telefone</label><input name="customer_phone" value="<?= htmlspecialchars($prefill['phone'] ?? '') ?>"></div>
+            <div><label>CEP</label><input name="shipping_zip" value="<?= htmlspecialchars($prefill['zip'] ?? '') ?>" required></div>
+            <div><label>Endereço</label><input name="shipping_street" value="<?= htmlspecialchars($prefill['street'] ?? '') ?>" required></div>
+            <div><label>Número</label><input name="shipping_number" value="<?= htmlspecialchars($prefill['number'] ?? '') ?>" required></div>
+            <div><label>Bairro</label><input name="shipping_neighborhood" value="<?= htmlspecialchars($prefill['neighborhood'] ?? '') ?>"></div>
+            <div><label>Cidade</label><input name="shipping_city" value="<?= htmlspecialchars($prefill['city'] ?? '') ?>" required></div>
+            <div><label>UF</label><input name="shipping_state" maxlength="2" value="<?= htmlspecialchars($prefill['state'] ?? '') ?>" required></div>
         </div>
 
         <h3 style="margin-top:20px;">Pagamento</h3>
@@ -144,6 +161,11 @@ document.getElementById('cart-checkout-form').addEventListener('submit', async f
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         });
         const data = await res.json();
+
+        if (res.status === 401 && data.login_url) {
+            window.location.href = data.login_url;
+            return;
+        }
 
         if (data.success && (data.pix_qr_code || data.pix_copia_e_cola)) {
             this.style.display = 'none';

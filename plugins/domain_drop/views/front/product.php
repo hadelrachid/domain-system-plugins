@@ -1758,6 +1758,9 @@ async function handleAddToCartClick(btn) {
         if (fb) {
             fb.style.display = 'block';
             if (data.success) {
+                if (typeof window.refreshHeaderCartBadge === 'function') {
+                    window.refreshHeaderCartBadge();
+                }
                 var count = (data.cart && data.cart.total_quantity) ? data.cart.total_quantity : qty;
                 fb.style.background = 'rgba(16, 185, 129, 0.14)';
                 fb.style.border = '1px solid rgba(16, 185, 129, 0.45)';

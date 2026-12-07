@@ -328,7 +328,28 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
-        $runtime->singleton(CartController::class, function () use ($runtime) {
+        $runtime->singleton(CartController::class, function ($c = null) use ($runtime) {
+            $dropshipCustomerFinder = null;
+            if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
+                && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
+            ) {
+                $dropshipCustomerFinder = static function (int $id, string $email = '') use ($c, $runtime): ?array {
+                    try {
+                        $repo = (is_object($c) && method_exists($c, 'make'))
+                            ? $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
+                            : $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class);
+                        if ($id > 0) {
+                            return $repo->findById($id);
+                        }
+                        if ($email !== '') {
+                            return $repo->findByEmail($email);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                    return null;
+                };
+            }
+
             return new CartController(
                 session: $runtime->getLink('core.session'),
                 cartService: $runtime->make(ShoppingCartServiceInterface::class),
@@ -338,7 +359,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
                 approvalCoordinator: $runtime->make(PaymentApprovalCoordinator::class),
                 alertService: $runtime->make(MerchantEmailAlertService::class),
-                settings: $runtime->make(CommerceSettingsInterface::class)
+                settings: $runtime->make(CommerceSettingsInterface::class),
+                dropshipCustomerFinder: $dropshipCustomerFinder
             );
         });
 

@@ -275,4 +275,91 @@ final class CartControllerTest extends TestCase
         $this->assertStringContainsString('PRETO', $sentBodies[0]);
         $this->assertStringContainsString('PRATA', $sentBodies[0]);
     }
+
+    public function testCartCheckoutRequiresLoginAndCartApiGroupsItemsBySeller(): void
+    {
+        $pdo = $this->makePdo();
+        $orderRepo = new PdoOrderRepository($pdo, true);
+        $cartRepo = new PdoCartRepository($pdo, true);
+        $cartService = new ShoppingCartService($cartRepo);
+
+        // Sessão anônima (não logada)
+        $store = [];
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('csrf_guest_1');
+        $session->method('get')->willReturnCallback(static function (string $k, mixed $d = null) use (&$store): mixed {
+            return $store[$k] ?? $d;
+        });
+        $session->method('set')->willReturnCallback(static function (string $k, mixed $v) use (&$store): void {
+            $store[$k] = $v;
+        });
+
+        $itemA = $this->createMockForIntersectionOfInterfaces([
+            PurchasableItemInterface::class,
+            \DomainSystem\Plugins\commerce\Contracts\SellerAwarePurchasableInterface::class,
+        ]);
+        $itemA->method('getId')->willReturn(10);
+        $itemA->method('getItemType')->willReturn('dropship_product');
+        $itemA->method('getTitle')->willReturn('Item Loja Alpha');
+        $itemA->method('getPrice')->willReturn(100.00);
+        $itemA->method('isAvailable')->willReturn(true);
+        $itemA->method('getThumbnailUrl')->willReturn('');
+        $itemA->method('getSellerInfo')->willReturn(['store_name' => 'Loja Alpha', 'ship_from' => 'BR']);
+
+        $itemB = $this->createMockForIntersectionOfInterfaces([
+            PurchasableItemInterface::class,
+            \DomainSystem\Plugins\commerce\Contracts\SellerAwarePurchasableInterface::class,
+        ]);
+        $itemB->method('getId')->willReturn(20);
+        $itemB->method('getItemType')->willReturn('dropship_product');
+        $itemB->method('getTitle')->willReturn('Item Loja Beta');
+        $itemB->method('getPrice')->willReturn(75.00);
+        $itemB->method('isAvailable')->willReturn(true);
+        $itemB->method('getThumbnailUrl')->willReturn('');
+        $itemB->method('getSellerInfo')->willReturn(['store_name' => 'Loja Beta', 'ship_from' => 'CN']);
+
+        $resolver = $this->createMock(PurchasableItemResolverInterface::class);
+        $resolver->method('resolve')->willReturnCallback(static fn (string $t, int $id) => match ($id) {
+            10 => $itemA,
+            20 => $itemB,
+            default => null,
+        });
+
+        $registry = $this->createMock(PaymentGatewayRegistryInterface::class);
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+
+        $controller = new CartController(
+            session: $session,
+            cartService: $cartService,
+            validator: new CartCheckoutValidator($resolver),
+            itemResolver: $resolver,
+            orderRepo: $orderRepo,
+            gatewayRegistry: $registry,
+            approvalCoordinator: new PaymentApprovalCoordinator($orderRepo, $dispatcher)
+        );
+
+        $controller->addItem(new Request([], ['csrf_token' => 'csrf_guest_1', 'item_type' => 'dropship_product', 'item_id' => 10, 'quantity' => 2]));
+        $controller->addItem(new Request([], ['csrf_token' => 'csrf_guest_1', 'item_type' => 'dropship_product', 'item_id' => 20, 'quantity' => 1]));
+
+        // 1. API do carrinho retorna soma agrupada por vendedor
+        $apiRes = $controller->getCartJson(new Request([], []));
+        $apiData = json_decode((string)$apiRes->getContent(), true);
+        $this->assertFalse($apiData['logged_in']);
+        $this->assertCount(2, $apiData['seller_groups']);
+        $this->assertSame('Loja Alpha', $apiData['seller_groups'][0]['seller_name']);
+        $this->assertSame(200.0, (float)$apiData['seller_groups'][0]['seller_total']);
+        $this->assertSame('Loja Beta', $apiData['seller_groups'][1]['seller_name']);
+        $this->assertSame(75.0, (float)$apiData['seller_groups'][1]['seller_total']);
+
+        // 2. GET /checkout/carrinho sem login redireciona para /entrar?redirect=...
+        $showRes = $controller->showCartCheckout(new Request([], []));
+        $this->assertSame(302, $showRes->getStatusCode());
+        $this->assertStringContainsString('/entrar?redirect=', (string)$showRes->getHeader('Location'));
+
+        // 3. POST /checkout/carrinho/process sem login retorna 401 requires_login
+        $procRes = $controller->processCartCheckout(new Request([], ['csrf_token' => 'csrf_guest_1']));
+        $this->assertSame(401, $procRes->getStatusCode());
+        $procData = json_decode((string)$procRes->getContent(), true);
+        $this->assertTrue($procData['requires_login']);
+    }
 }

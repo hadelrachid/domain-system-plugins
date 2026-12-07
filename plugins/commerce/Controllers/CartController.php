@@ -16,6 +16,7 @@ use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
+use DomainSystem\Plugins\commerce\Contracts\SellerAwarePurchasableInterface;
 use DomainSystem\Plugins\commerce\Contracts\ShoppingCartServiceInterface;
 use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
@@ -30,6 +31,9 @@ final class CartController
     /** @var list<string> Gateways apenas de webhook externo (não aceitam cobrança direta no checkout) */
     private const WEBHOOK_ONLY_GATEWAYS = ['hotmart', 'eduzz', 'monetizze', 'clickbank'];
 
+    /** @var callable|null */
+    private $dropshipCustomerFinder;
+
     public function __construct(
         private readonly SessionManagerInterface $session,
         private readonly ShoppingCartServiceInterface $cartService,
@@ -39,8 +43,10 @@ final class CartController
         private readonly PaymentGatewayRegistryInterface $gatewayRegistry,
         private readonly PaymentApprovalCoordinator $approvalCoordinator,
         private readonly ?MerchantEmailAlertService $alertService = null,
-        private readonly ?CommerceSettingsInterface $settings = null
+        private readonly ?CommerceSettingsInterface $settings = null,
+        ?callable $dropshipCustomerFinder = null
     ) {
+        $this->dropshipCustomerFinder = $dropshipCustomerFinder;
     }
 
     /**
@@ -50,11 +56,15 @@ final class CartController
     {
         $cart = $this->resolveCurrentCart();
         $validation = !empty($cart['items']) ? $this->validator->validate($cart) : [
-            'valid'       => false,
-            'items'       => [],
-            'divergences' => [],
-            'subtotal'    => 0.0,
+            'valid'          => false,
+            'items'          => [],
+            'divergences'    => [],
+            'subtotal'       => 0.0,
+            'shipping_total' => 0.0,
+            'total'          => 0.0,
         ];
+        $sellerGroups = $this->groupItemsBySeller(!empty($validation['items']) ? $validation['items'] : ($cart['items'] ?? []));
+        $isLoggedIn = $this->resolveAuthenticatedUserId() > 0;
         $csrfToken = (string)$this->session->getCsrfToken();
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
@@ -71,10 +81,13 @@ final class CartController
     public function getCartJson(Request $request): ResponseInterface
     {
         $cart = $this->resolveCurrentCart();
+        $sellerGroups = $this->groupItemsBySeller($cart['items'] ?? []);
         return new JsonResponse([
-            'success'    => true,
-            'cart'       => $cart,
-            'csrf_token' => (string)$this->session->getCsrfToken(),
+            'success'       => true,
+            'cart'          => $cart,
+            'seller_groups' => $sellerGroups,
+            'logged_in'     => $this->resolveAuthenticatedUserId() > 0,
+            'csrf_token'    => (string)$this->session->getCsrfToken(),
         ]);
     }
 
@@ -122,13 +135,29 @@ final class CartController
         $cart = $this->resolveCurrentCart();
         $cartId = (string)$cart['id'];
 
+        $sellerName = 'Loja Oficial';
+        $origin = 'UNKNOWN';
+        if ($resolved instanceof SellerAwarePurchasableInterface) {
+            $sellerInfo = $resolved->getSellerInfo();
+            $storeName = trim((string)($sellerInfo['store_name'] ?? ''));
+            if ($storeName !== '') {
+                $sellerName = $storeName;
+            }
+            $shipFrom = strtoupper(trim((string)($sellerInfo['ship_from'] ?? 'UNKNOWN')));
+            if ($shipFrom !== '') {
+                $origin = $shipFrom;
+            }
+        }
+
         $snapshot = [
             'title'       => $resolved->getTitle(),
             'unit_price'  => round($resolved->getPrice(), 2),
             'currency'    => 'BRL',
             'store_scope' => $resolvedType,
             'metadata'    => [
-                'thumbnail' => $resolved->getThumbnailUrl(),
+                'thumbnail'       => $resolved->getThumbnailUrl(),
+                'seller_name'     => $sellerName,
+                'origin_snapshot' => $origin,
             ],
         ];
 
@@ -238,12 +267,24 @@ final class CartController
     public function showCartCheckout(Request $request): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        // Verificação obrigatória de login antes de concluir compra (igual ao CheckoutController)
+        $authUserId = $this->resolveAuthenticatedUserId();
+        if ($authUserId <= 0) {
+            $checkoutUri = $baseUrl . '/checkout/carrinho';
+            $this->session->setFlash('info', '🛍️ Para concluir a compra do seu carrinho, entre na sua conta ou cadastre-se ao lado. Você voltará automaticamente para finalizar o pedido!');
+            return Response::redirect($baseUrl . '/entrar?redirect=' . urlencode($checkoutUri));
+        }
+
         $cart = $this->resolveCurrentCart();
         $validation = $this->validator->validate($cart);
 
         if (!$validation['valid']) {
             return Response::redirect($baseUrl . '/carrinho');
         }
+
+        $sellerGroups = $this->groupItemsBySeller($validation['items']);
+        $prefillCustomer = $this->resolvePrefillCustomer($authUserId);
 
         $gateways = [];
         foreach ($this->gatewayRegistry->getAll() as $gw) {
@@ -270,6 +311,17 @@ final class CartController
     {
         if (!$this->verifyCsrf($request)) {
             return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $authUserId = $this->resolveAuthenticatedUserId();
+        if ($authUserId <= 0) {
+            return new JsonResponse([
+                'success'        => false,
+                'requires_login' => true,
+                'login_url'      => $baseUrl . '/entrar?redirect=' . urlencode($baseUrl . '/checkout/carrinho'),
+                'message'        => 'Faça login ou cadastre-se para concluir sua compra.',
+            ], 401);
         }
 
         $cart = $this->resolveCurrentCart();
@@ -319,7 +371,7 @@ final class CartController
         $validatedItems = $validation['items'];
         $firstItem = $validatedItems[0];
         $total = round((float)($validation['total'] ?? $validation['subtotal']), 2);
-        $userId = (int)($this->session->get('user_id', 0) ?: $this->session->get('customer_id', 0));
+        $userId = $authUserId;
         $orderRef = 'ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3));
         $summaryTitle = count($validatedItems) > 1
             ? sprintf('%s (+%d item(ns))', (string)($firstItem['title'] ?? 'Produto'), count($validatedItems) - 1)
@@ -468,7 +520,7 @@ final class CartController
      */
     private function resolveCurrentCart(string $defaultScope = 'default'): array
     {
-        $userId = (int)($this->session->get('user_id', 0) ?: $this->session->get('customer_id', 0));
+        $userId = $this->resolveAuthenticatedUserId();
         $sessionKey = (string)$this->session->get(self::SESSION_CART_KEY, '');
         if ($sessionKey === '') {
             $sessionKey = 'csess_' . bin2hex(random_bytes(10));
@@ -494,6 +546,96 @@ final class CartController
             $sessionKey,
             $defaultScope
         );
+    }
+
+    private function resolveAuthenticatedUserId(): int
+    {
+        $customerId = (int)$this->session->get('customer_id', 0);
+        if ($customerId > 0) {
+            return $customerId;
+        }
+        $userId = (int)$this->session->get('user_id', 0);
+        if ($userId > 0) {
+            return $userId;
+        }
+        $isStudentLoggedOut = (bool)$this->session->get('academy_logged_out', false);
+        return $isStudentLoggedOut ? 0 : (int)$this->session->get('academy_student_id', 0);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function resolvePrefillCustomer(int $authUserId): array
+    {
+        $email = (string)($this->session->get('customer_email', '') ?: $this->session->get('user_email', ''));
+        $name = (string)($this->session->get('customer_name', '') ?: $this->session->get('user_name', ''));
+        $found = null;
+
+        if ($this->dropshipCustomerFinder !== null) {
+            try {
+                $found = ($this->dropshipCustomerFinder)($authUserId, $email);
+            } catch (Throwable $ignored) {
+                $found = null;
+            }
+        }
+
+        return [
+            'name'         => (string)($found['name'] ?? $name),
+            'email'        => (string)($found['email'] ?? $email),
+            'cpf'          => (string)($found['cpf'] ?? ''),
+            'phone'        => (string)($found['phone'] ?? ''),
+            'zip'          => (string)($found['shipping_zip'] ?? ''),
+            'street'       => (string)($found['shipping_address'] ?? ''),
+            'number'       => (string)($found['shipping_number'] ?? ''),
+            'complement'   => (string)($found['shipping_complement'] ?? ''),
+            'neighborhood' => (string)($found['shipping_neighborhood'] ?? ''),
+            'city'         => (string)($found['shipping_city'] ?? ''),
+            'state'        => (string)($found['shipping_state'] ?? ''),
+        ];
+    }
+
+    /**
+     * Agrupa os itens do carrinho por vendedor/fornecedor com subtotais e frete somados por loja.
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @return array<int, array<string, mixed>>
+     */
+    private function groupItemsBySeller(array $items): array
+    {
+        $groups = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $meta = is_array($item['metadata'] ?? null) ? $item['metadata'] : [];
+            $seller = trim((string)($meta['seller_name'] ?? 'Loja Oficial'));
+            if ($seller === '') {
+                $seller = 'Loja Oficial';
+            }
+            $key = mb_strtolower($seller, 'UTF-8');
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'seller_name'    => $seller,
+                    'origin'         => (string)($meta['origin_snapshot'] ?? 'UNKNOWN'),
+                    'items'          => [],
+                    'total_quantity' => 0,
+                    'items_subtotal' => 0.0,
+                    'shipping_total' => 0.0,
+                    'seller_total'   => 0.0,
+                ];
+            }
+            $qty = max(1, (int)($item['quantity'] ?? 1));
+            $sub = round((float)($item['subtotal'] ?? ((float)($item['unit_price'] ?? 0.0) * $qty)), 2);
+            $ship = round((float)($item['shipping_price'] ?? 0.0), 2);
+
+            $groups[$key]['items'][] = $item;
+            $groups[$key]['total_quantity'] += $qty;
+            $groups[$key]['items_subtotal'] = round($groups[$key]['items_subtotal'] + $sub, 2);
+            $groups[$key]['shipping_total'] = round($groups[$key]['shipping_total'] + $ship, 2);
+            $groups[$key]['seller_total'] = round($groups[$key]['items_subtotal'] + $groups[$key]['shipping_total'], 2);
+        }
+
+        return array_values($groups);
     }
 
     private function verifyCsrf(Request $request): bool
