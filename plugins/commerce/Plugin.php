@@ -10,14 +10,19 @@ use DomainSystem\Core\Contracts\OsExtensionInterface;
 use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
+use DomainSystem\Plugins\commerce\Contracts\CartCheckoutValidatorInterface;
+use DomainSystem\Plugins\commerce\Contracts\CartRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
+use DomainSystem\Plugins\commerce\Contracts\ShoppingCartServiceInterface;
 use DomainSystem\Plugins\commerce\Controllers\CheckoutController;
 use DomainSystem\Plugins\commerce\Controllers\OrdersAdminController;
 use DomainSystem\Plugins\commerce\Controllers\WebhookController;
+use DomainSystem\Plugins\commerce\Repositories\PdoCartRepository;
 use DomainSystem\Plugins\commerce\Repositories\PdoOrderRepository;
+use DomainSystem\Plugins\commerce\Services\CartCheckoutValidator;
 use DomainSystem\Plugins\commerce\Services\Gateways\ClickBankGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\EduzzGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\HotmartGateway;
@@ -31,6 +36,7 @@ use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
 use DomainSystem\Plugins\commerce\Services\PaymentGatewayRegistry;
 use DomainSystem\Plugins\commerce\Services\PurchasableItemResolver;
+use DomainSystem\Plugins\commerce\Services\ShoppingCartService;
 
 class Plugin extends AbstractPlugin implements OsExtensionInterface
 {
@@ -63,6 +69,38 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         // 2. Repositório de Pedidos Financeiros (DIP)
         $runtime->singleton(OrderRepositoryInterface::class, function () use ($runtime) {
             return new PdoOrderRepository($runtime->getLink('core.db'));
+        });
+
+        // 2.1 Carrinho de Compras Síncrono + Validador Pré-Checkout (DIP / Agnóstico de Fornecedor)
+        $runtime->singleton(CartRepositoryInterface::class, function () use ($runtime) {
+            return new PdoCartRepository($runtime->getLink('core.db'));
+        });
+
+        $runtime->singleton(ShoppingCartServiceInterface::class, function () use ($runtime) {
+            return new ShoppingCartService($runtime->make(CartRepositoryInterface::class));
+        });
+
+        $runtime->singleton(CartCheckoutValidatorInterface::class, function () use ($runtime) {
+            $stockGuards = [];
+            try {
+                $dispatcher = $runtime->getLink('core.events');
+                if ($dispatcher instanceof EventDispatcherInterface) {
+                    $guardBucket = new \ArrayObject();
+                    $dispatcher->dispatch('commerce.register_stock_guards', $guardBucket);
+                    foreach ($guardBucket as $guard) {
+                        if ($guard instanceof \DomainSystem\Plugins\commerce\Contracts\StockAvailabilityGuardInterface) {
+                            $stockGuards[] = $guard;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Isolamento gracioso
+            }
+
+            return new CartCheckoutValidator(
+                itemResolver: $runtime->make(PurchasableItemResolverInterface::class),
+                stockGuards: $stockGuards
+            );
         });
 
         // 2.2 Coordenador de Aprovação Financeira + Reconciliador de Fulfillment (SRP / DIP — N2: falha ruidosa sem core.events)

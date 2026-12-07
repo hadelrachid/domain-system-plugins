@@ -156,6 +156,51 @@ class PdoOrderRepository implements OrderRepositoryInterface
             } catch (Throwable $e) {
                 // Índice já existe ou banco sem suporte
             }
+            // Tabela de linhas de pedido multi-item (commerce_order_items)
+            if ($driver === 'mysql') {
+                $this->pdo->exec("
+                    CREATE TABLE IF NOT EXISTS commerce_order_items (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        order_id INT NOT NULL,
+                        line_no INT NOT NULL DEFAULT 1,
+                        item_type VARCHAR(32) NOT NULL DEFAULT 'course',
+                        item_id INT NOT NULL,
+                        sku VARCHAR(100) NULL,
+                        title VARCHAR(255) NOT NULL DEFAULT '',
+                        quantity INT NOT NULL DEFAULT 1,
+                        unit_price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                        subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                        currency VARCHAR(8) NOT NULL DEFAULT 'BRL',
+                        metadata_json LONGTEXT NULL,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uq_commerce_order_line (order_id, line_no),
+                        INDEX idx_commerce_oi_order (order_id),
+                        INDEX idx_commerce_oi_item (item_type, item_id)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+            } else {
+                $this->pdo->exec("
+                    CREATE TABLE IF NOT EXISTS commerce_order_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        order_id INTEGER NOT NULL,
+                        line_no INTEGER NOT NULL DEFAULT 1,
+                        item_type VARCHAR(32) NOT NULL DEFAULT 'course',
+                        item_id INTEGER NOT NULL,
+                        sku VARCHAR(100) NULL,
+                        title VARCHAR(255) NOT NULL DEFAULT '',
+                        quantity INTEGER NOT NULL DEFAULT 1,
+                        unit_price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                        subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                        currency VARCHAR(8) NOT NULL DEFAULT 'BRL',
+                        metadata_json TEXT NULL,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                    )
+                ");
+                $this->pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_commerce_order_line ON commerce_order_items (order_id, line_no)');
+                $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_commerce_oi_order ON commerce_order_items (order_id)');
+                $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_commerce_oi_item ON commerce_order_items (item_type, item_id)');
+            }
+
             self::$ensuredConnections[$this->pdo] = true;
         } catch (Throwable $e) {
             error_log('[PdoOrderRepository] Falha ao garantir tabela commerce_orders: ' . $e->getMessage());
@@ -196,7 +241,91 @@ class PdoOrderRepository implements OrderRepositoryInterface
             $now,
         ]);
 
-        return (int)$this->pdo->lastInsertId();
+        $orderId = (int)$this->pdo->lastInsertId();
+
+        if ($orderId > 0 && !empty($data['items']) && is_array($data['items'])) {
+            $this->saveOrderItems($orderId, $data['items']);
+        }
+
+        return $orderId;
+    }
+
+    public function saveOrderItems(int $orderId, array $items): void
+    {
+        if ($orderId <= 0 || $items === []) {
+            return;
+        }
+        $this->ensureTable();
+        $now = date('Y-m-d H:i:s');
+
+        $stmt = $this->pdo->prepare("
+            INSERT INTO commerce_order_items (
+                order_id, line_no, item_type, item_id, sku, title, quantity, unit_price, subtotal, currency, metadata_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        $lineNo = 1;
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $qty = max(1, (int)($item['quantity'] ?? 1));
+            $unitPrice = round((float)($item['unit_price'] ?? 0.0), 2);
+            $subtotal = isset($item['subtotal'])
+                ? round((float)$item['subtotal'], 2)
+                : round($unitPrice * $qty, 2);
+
+            $metaJson = null;
+            if (isset($item['metadata']) && is_array($item['metadata'])) {
+                $metaJson = json_encode($item['metadata'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            } elseif (isset($item['metadata_json']) && is_string($item['metadata_json'])) {
+                $metaJson = $item['metadata_json'];
+            }
+
+            $stmt->execute([
+                $orderId,
+                isset($item['line_no']) ? max(1, (int)$item['line_no']) : $lineNo,
+                (string)($item['item_type'] ?? 'course'),
+                (int)($item['item_id'] ?? 0),
+                isset($item['sku']) && $item['sku'] !== '' ? (string)$item['sku'] : null,
+                (string)($item['title'] ?? ''),
+                $qty,
+                $unitPrice,
+                $subtotal,
+                (string)($item['currency'] ?? 'BRL'),
+                $metaJson,
+                $now,
+            ]);
+            $lineNo++;
+        }
+    }
+
+    public function findOrderItems(int $orderId): array
+    {
+        if ($orderId <= 0) {
+            return [];
+        }
+        $this->ensureTable();
+        $stmt = $this->pdo->prepare('SELECT * FROM commerce_order_items WHERE order_id = ? ORDER BY line_no ASC');
+        $stmt->execute([$orderId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        foreach ($rows as &$row) {
+            $row['id'] = (int)($row['id'] ?? 0);
+            $row['order_id'] = (int)($row['order_id'] ?? $orderId);
+            $row['line_no'] = (int)($row['line_no'] ?? 1);
+            $row['item_id'] = (int)($row['item_id'] ?? 0);
+            $row['quantity'] = max(1, (int)($row['quantity'] ?? 1));
+            $row['unit_price'] = round((float)($row['unit_price'] ?? 0.0), 2);
+            $row['subtotal'] = round((float)($row['subtotal'] ?? 0.0), 2);
+            $decoded = !empty($row['metadata_json']) && is_string($row['metadata_json'])
+                ? json_decode($row['metadata_json'], true)
+                : null;
+            $row['metadata'] = is_array($decoded) ? $decoded : [];
+        }
+        unset($row);
+
+        return $rows;
     }
 
     public function findById(int $orderId): ?array

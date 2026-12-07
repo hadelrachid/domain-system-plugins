@@ -68,6 +68,12 @@ final class PaymentApprovalCoordinator
 
         // 3) Fato operacional: entrega ao fulfillment (DomainDrop / Academy / Alertas).
         try {
+            if (!isset($extraPayload['items']) && !isset($order['items'])) {
+                $orderItems = $this->orderRepo->findOrderItems($orderId);
+                if ($orderItems !== []) {
+                    $extraPayload['items'] = $orderItems;
+                }
+            }
             $payload = OrderApprovalPayloadBuilder::fromOrder($order, $extraPayload);
             $this->dispatcher->dispatch('payment.approved', $payload);
             $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);

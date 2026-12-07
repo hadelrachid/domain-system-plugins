@@ -67,7 +67,9 @@ final class FulfillmentReconciler
 
             $processed++;
             try {
-                $payload = OrderApprovalPayloadBuilder::fromOrder($order);
+                $orderItems = $this->orderRepo->findOrderItems($orderId);
+                $overrides = $orderItems !== [] ? ['items' => $orderItems] : [];
+                $payload = OrderApprovalPayloadBuilder::fromOrder($order, $overrides);
                 $this->dispatcher->dispatch('payment.approved', $payload);
                 $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);
                 $fixed++;

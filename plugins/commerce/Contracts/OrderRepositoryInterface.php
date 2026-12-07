@@ -16,10 +16,25 @@ interface OrderRepositoryInterface
 
     /**
      * Cria um novo pedido no banco de dados e retorna o ID inserido.
+     * Se `$data['items']` for fornecido, persiste também as linhas em `commerce_order_items`.
      *
      * @param array<string, mixed> $data
      */
     public function createOrder(array $data): int;
+
+    /**
+     * Persiste as linhas (snapshot imutável) de um pedido multi-item em `commerce_order_items`.
+     *
+     * @param array<int, array<string, mixed>> $items
+     */
+    public function saveOrderItems(int $orderId, array $items): void;
+
+    /**
+     * Retorna as linhas de um pedido ordenadas por `line_no ASC` (vazio para pedidos legados de item único).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function findOrderItems(int $orderId): array;
 
     /**
      * Busca um pedido pelo ID numérico.
