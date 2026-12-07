@@ -75,6 +75,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('domain_drop.resolve_api_client');
         $os->provideHook('domain_drop.register_tracking_providers');
         $os->provideHook('domain_drop.tracking.updated');
+        $os->listenHook('domain_drop.tracking.updated');
         $os->listenHook('payment.approved');
         $os->listenHook('payment.refunded');
         $os->listenHook('dropship.order_created');
