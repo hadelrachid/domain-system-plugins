@@ -382,9 +382,9 @@ foreach ($orders as $ordItem) {
                                             <input type="hidden" name="dispute_id" value="<?= (int)($latestDispute['id'] ?? 0) ?>">
                                             <input type="hidden" name="seller_origin" value="<?= $e($dispSellerOrigin) ?>">
 
-                                            <button type="submit" style="width: 100%; padding: 8px 12px; border: none; border-radius: 6px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
-                                                <span>🤝 <?= $isSent ? 'Reenviar Intermediação ao Fornecedor' : 'Enviar Intermediação ao Fornecedor' ?></span>
-                                                (<?= $isChineseSeller ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::cn(14, 10) . ' Traduzir p/ Chinês zh-CN') : (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(14, 10) . ' Manter em Português') ?>)
+                                            <button type="submit" style="width: 100%; padding: 9px 12px; border: none; border-radius: 6px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17 !important; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; text-align: center; line-height: 1.35;">
+                                                <span style="color: #0b0f17 !important; font-weight: 800;">🤝 <?= $isSent ? 'Reenviar Intermediação ao Fornecedor' : 'Enviar Intermediação ao Fornecedor' ?></span>
+                                                <span style="color: #0b0f17 !important; font-weight: 700;">(<?= $isChineseSeller ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::cn(14, 10) . ' Traduzir p/ Chinês zh-CN') : (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(14, 10) . ' Manter em Português') ?>)</span>
                                             </button>
                                         </form>
 
