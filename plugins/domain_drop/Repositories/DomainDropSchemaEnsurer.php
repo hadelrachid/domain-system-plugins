@@ -40,6 +40,7 @@ final class DomainDropSchemaEnsurer
                 '2026_11_16_000002_create_domain_drop_demand_activity_logs_table.php',
                 '2026_11_18_000001_add_shipping_address_to_customers.php',
                 '2026_11_27_000001_add_order_dossier_columns_and_indexes.php',
+                '2026_12_07_000002_add_two_leg_dispute_columns.php',
             ] as $file) {
                 $path = $migrationsDir . '/' . $file;
                 if (is_file($path)) {
@@ -216,13 +217,17 @@ final class DomainDropSchemaEnsurer
                 $c4 = $pdo->query("SHOW TABLES LIKE 'domain_drop_demand_activity_logs'");
                 $cols = $pdo->query("SHOW COLUMNS FROM domain_drop_orders LIKE 'fulfillment_dossier'");
                 $cAddr = $pdo->query("SHOW COLUMNS FROM domain_drop_customers LIKE 'shipping_zip'");
+                $cDisp = $pdo->query("SHOW COLUMNS FROM domain_drop_disputes LIKE 'desired_resolution'");
+                $cDisp2 = $pdo->query("SHOW COLUMNS FROM domain_drop_disputes LIKE 'supplier_recovery_brl'");
                 return $c0 !== false && $c0->fetchColumn() !== false
                     && $c1 !== false && $c1->fetchColumn() !== false
                     && $c2 !== false && $c2->fetchColumn() !== false
                     && $c3 !== false && $c3->fetchColumn() !== false
                     && $c4 !== false && $c4->fetchColumn() !== false
                     && $cols !== false && $cols->fetchColumn() !== false
-                    && $cAddr !== false && $cAddr->fetchColumn() !== false;
+                    && $cAddr !== false && $cAddr->fetchColumn() !== false
+                    && $cDisp !== false && $cDisp->fetchColumn() !== false
+                    && $cDisp2 !== false && $cDisp2->fetchColumn() !== false;
             }
 
             $c0 = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='domain_drop_catalog'");
@@ -236,6 +241,9 @@ final class DomainDropSchemaEnsurer
             $custCols = $pdo->query("PRAGMA table_info(domain_drop_customers)");
             $custColNames = $custCols ? array_column($custCols->fetchAll(PDO::FETCH_ASSOC), 'name') : [];
 
+            $dispCols = $pdo->query("PRAGMA table_info(domain_drop_disputes)");
+            $dispColNames = $dispCols ? array_column($dispCols->fetchAll(PDO::FETCH_ASSOC), 'name') : [];
+
             return $c0 !== false && $c0->fetchColumn() !== false
                 && $c1 !== false && $c1->fetchColumn() !== false
                 && $c2 !== false && $c2->fetchColumn() !== false
@@ -243,7 +251,9 @@ final class DomainDropSchemaEnsurer
                 && $c4 !== false && $c4->fetchColumn() !== false
                 && in_array('fulfillment_dossier', $colNames, true)
                 && in_array('selected_sku', $colNames, true)
-                && in_array('shipping_zip', $custColNames, true);
+                && in_array('shipping_zip', $custColNames, true)
+                && in_array('desired_resolution', $dispColNames, true)
+                && in_array('supplier_recovery_brl', $dispColNames, true);
         } catch (Throwable $e) {
             return false;
         }

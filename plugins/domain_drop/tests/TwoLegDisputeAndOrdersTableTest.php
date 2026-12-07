@@ -188,4 +188,42 @@ final class TwoLegDisputeAndOrdersTableTest extends TestCase
         $this->assertEqualsWithDelta(20.00, (float)$updated['supplier_recovery_brl'], 0.001);
         $this->assertStringContainsString('Estorno integral', (string)$updated['resolution_notes']);
     }
+
+    public function testSchemaEnsurerUpgradesLegacyDisputesTableMissingTwoLegColumns(): void
+    {
+        DomainDropSchemaEnsurer::resetCache();
+        $legacyPdo = new PDO('sqlite::memory:');
+        $legacyPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+        // Simula banco pré-v2.11.3: todas as tabelas antigas existem, mas domain_drop_disputes NÃO tem desired_resolution nem colunas 2 pernas
+        $migrationsDir = dirname(__DIR__) . '/migrations';
+        foreach ([
+            '2026_11_10_000001_create_domain_drop_tables.php',
+            '2026_11_12_000001_create_customer_disputes_and_mediation.php',
+            '2026_11_16_000001_create_domain_drop_demand_table.php',
+            '2026_11_16_000002_create_domain_drop_demand_activity_logs_table.php',
+            '2026_11_18_000001_add_shipping_address_to_customers.php',
+            '2026_11_27_000001_add_order_dossier_columns_and_indexes.php',
+        ] as $mFile) {
+            $m = require $migrationsDir . '/' . $mFile;
+            ($m['up'])($legacyPdo);
+        }
+
+        // Instanciar PdoDropshipDisputeRepository deve disparar DomainDropSchemaEnsurer e adicionar desired_resolution automaticamente
+        $repo = new PdoDropshipDisputeRepository($legacyPdo);
+        $newId = $repo->create([
+            'order_ref'          => 'ORD_LEGACY_UPGRADE_01',
+            'customer_email'     => 'legacy@rachidd.com',
+            'reason'             => 'produto_danificado',
+            'desired_resolution' => 'full_refund',
+            'description'        => 'Teste de upgrade automático em banco legado.',
+        ]);
+
+        $this->assertGreaterThan(0, $newId);
+        $saved = $repo->findById($newId);
+        $this->assertNotNull($saved);
+        $this->assertSame('full_refund', $saved['desired_resolution']);
+        $this->assertSame('pending', $saved['customer_leg_status']);
+        $this->assertSame('pending', $saved['supplier_leg_status']);
+    }
 }
