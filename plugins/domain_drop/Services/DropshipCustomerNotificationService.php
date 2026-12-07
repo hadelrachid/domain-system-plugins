@@ -195,6 +195,78 @@ HTML;
         }
     }
 
+    /**
+     * Envia notificação ao cliente quando a API de rastreio confirma a entrega (`delivered`).
+     */
+    public function notifyOrderDelivered(array $order, string $trackingCode = ''): bool
+    {
+        $to = trim((string)($order['customer_email'] ?? ''));
+        if (!$this->canSend($to)) {
+            return false;
+        }
+
+        $orderRef = (string)($order['order_ref'] ?? 'N/A');
+        $customerName = htmlspecialchars((string)($order['customer_name'] ?? 'Cliente'), ENT_QUOTES, 'UTF-8');
+        $productTitle = htmlspecialchars((string)($order['product_title'] ?? 'Item do Catálogo Dropshipping'), ENT_QUOTES, 'UTF-8');
+        $cleanCode = strtoupper(trim($trackingCode));
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $accountUrl = $baseUrl . '/meus-pedidos#meus-pedidos';
+
+        $subject = "✅ Seu Pedido #{$orderRef} foi Entregue! — {$this->storeName}";
+        $trackingRow = $cleanCode !== ''
+            ? "<br><strong>Código de Rastreio:</strong> <span style=\"font-family:monospace; color:#45f3ff;\">{$cleanCode}</span>"
+            : '';
+
+        $message = <<<HTML
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>{$subject}</title>
+</head>
+<body style="margin: 0; padding: 24px 0; background: #0a0e17; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f1f5f9;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background: #111827; border-radius: 12px; border: 1px solid rgba(0,210,132,0.35); overflow: hidden;">
+        <tr>
+            <td style="padding: 28px 32px; background: linear-gradient(135deg, #064e3b, #0f172a); border-bottom: 2px solid #00d284; text-align: center;">
+                <h1 style="margin: 0; font-size: 24px; color: #ffffff;">🎉 Pedido Entregue!</h1>
+                <p style="margin: 6px 0 0; font-size: 13px; color: #6ee7b7; font-weight: 700;">{$this->storeName} • ENTREGA CONFIRMADA</p>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding: 32px;">
+                <p style="font-size: 16px; margin: 0 0 16px; color: #f8fafc;">Olá, <strong>{$customerName}</strong>!</p>
+                <p style="font-size: 14px; line-height: 1.6; color: #cbd5e1; margin: 0 0 22px;">
+                    A transportadora confirmou a <strong>entrega do seu pedido</strong>! Esperamos que você aproveite muito a sua compra.
+                </p>
+                <div style="background: rgba(0,210,132,0.08); border: 1px solid rgba(0,210,132,0.3); border-radius: 8px; padding: 16px 18px; margin-bottom: 24px; font-size: 13px; color: #cbd5e1;">
+                    <strong>Pedido:</strong> #{$orderRef}<br>
+                    <strong>Produto:</strong> {$productTitle}{$trackingRow}
+                </div>
+                <div style="text-align: center; margin-bottom: 24px;">
+                    <a href="{$accountUrl}" style="background: linear-gradient(135deg, #F0D060, #D4AF37); color: #0a0e17; text-decoration: none; padding: 12px 26px; border-radius: 8px; font-weight: 800; font-size: 13.5px; display: inline-block;">
+                        Ver Meus Pedidos &rarr;
+                    </a>
+                </div>
+                <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;">
+                <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 0;">
+                    Atendimento exclusivo: <a href="mailto:{$this->supportEmail}" style="color: #00d284; text-decoration: none;">{$this->supportEmail}</a>
+                </p>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+HTML;
+
+        try {
+            $this->mailer->send($to, $subject, $message);
+            return true;
+        } catch (Throwable $e) {
+            error_log("Falha ao enviar e-mail de entrega para {$to}: " . $e->getMessage());
+            return false;
+        }
+    }
+
     private function canSend(string $email): bool
     {
         return $this->mailer !== null && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;

@@ -72,6 +72,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('commerce.register_item_resolvers');
         $os->listenHook('commerce.register_stock_guards');
+        $os->provideHook('domain_drop.resolve_api_client');
         $os->provideHook('domain_drop.register_tracking_providers');
         $os->provideHook('domain_drop.tracking.updated');
         $os->listenHook('payment.approved');
@@ -113,7 +114,20 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
-        $runtime->singleton(AliExpressApiClientInterface::class, function () use ($configFile) {
+        $runtime->singleton(AliExpressApiClientInterface::class, function () use ($configFile, $runtime) {
+            // Porteira DI: permite que um plugin paralelo de simulação (ex.: dropship_sandbox) substitua
+            // temporariamente a API real do AliExpress quando o Disjuntor de Teste estiver ON.
+            try {
+                $dispatcher = $runtime->getLink('core.events');
+                if ($dispatcher instanceof \DomainSystem\Core\Contracts\EventDispatcherInterface) {
+                    $override = $dispatcher->applyFilters('domain_drop.resolve_api_client', null);
+                    if ($override instanceof AliExpressApiClientInterface) {
+                        return $override;
+                    }
+                }
+            } catch (Throwable $ignored) {
+            }
+
             $appKey = '558628';
             $appSecret = '';
             $accessToken = null;
@@ -664,6 +678,47 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
                     apiClient: $runtime->make(AliExpressApiClientInterface::class)
                 );
+            }
+        });
+
+        // 5.5 Listener reativo da Esteira de Rastreios (atualiza dropship_orders + envia e-mails de despacho e entrega)
+        $runtime->onHook('domain_drop.tracking.updated', function ($payload) use ($runtime) {
+            if (!is_array($payload)) {
+                return;
+            }
+            $orderRef = trim((string)($payload['order_ref'] ?? ''));
+            $trackingCode = trim((string)($payload['tracking_code'] ?? ''));
+            $status = strtolower(trim((string)($payload['status'] ?? '')));
+            $prevStatus = strtolower(trim((string)($payload['previous_status'] ?? '')));
+            if ($orderRef === '') {
+                return;
+            }
+
+            try {
+                /** @var DropshipOrderRepositoryInterface $orderRepo */
+                $orderRepo = $runtime->make(DropshipOrderRepositoryInterface::class);
+                $order = $orderRepo->findByOrderRef($orderRef);
+                if (is_array($order)) {
+                    $mappedStatus = match ($status) {
+                        'delivered'                                         => 'delivered',
+                        'in_transit', 'customs', 'out_for_delivery', 'label_created' => 'shipped',
+                        default                                             => (string)($order['status'] ?? 'paid'),
+                    };
+                    if ($trackingCode !== '' || $mappedStatus !== (string)($order['status'] ?? '')) {
+                        $orderRepo->updateTracking($orderRef, $trackingCode !== '' ? $trackingCode : (string)($order['tracking_code'] ?? ''), $mappedStatus);
+                    }
+
+                    /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifier */
+                    $notifier = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);
+                    if ($trackingCode !== '' && ($prevStatus === 'awaiting_code' || $prevStatus === '')) {
+                        $notifier->notifyOrderShipped($order, $trackingCode);
+                    }
+                    if ($status === 'delivered' && $prevStatus !== 'delivered') {
+                        $notifier->notifyOrderDelivered($order, $trackingCode);
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('[DomainDrop] Falha no listener domain_drop.tracking.updated: ' . $e->getMessage());
             }
         });
 

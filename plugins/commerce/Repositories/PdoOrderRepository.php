@@ -220,34 +220,50 @@ class PdoOrderRepository implements OrderRepositoryInterface
             $metadataJson = $data['metadata_json'];
         }
 
-        $stmt = $this->pdo->prepare("
-            INSERT INTO commerce_orders (
-                user_id, item_type, item_id, total, status, gateway, payment_method, order_ref, transaction_id, metadata_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-
-        $stmt->execute([
-            (int)($data['user_id'] ?? 0),
-            (string)($data['item_type'] ?? 'course'),
-            (int)($data['item_id'] ?? 0),
-            (float)($data['total'] ?? 0.0),
-            (string)($data['status'] ?? 'pending'),
-            (string)($data['gateway'] ?? 'mercadopago'),
-            (string)($data['payment_method'] ?? 'pix'),
-            $orderRef,
-            isset($data['transaction_id']) ? (string)$data['transaction_id'] : null,
-            $metadataJson,
-            $now,
-            $now,
-        ]);
-
-        $orderId = (int)$this->pdo->lastInsertId();
-
-        if ($orderId > 0 && !empty($data['items']) && is_array($data['items'])) {
-            $this->saveOrderItems($orderId, $data['items']);
+        $ownsTransaction = !$this->pdo->inTransaction();
+        if ($ownsTransaction) {
+            $this->pdo->beginTransaction();
         }
 
-        return $orderId;
+        try {
+            $stmt = $this->pdo->prepare("
+                INSERT INTO commerce_orders (
+                    user_id, item_type, item_id, total, status, gateway, payment_method, order_ref, transaction_id, metadata_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+
+            $stmt->execute([
+                (int)($data['user_id'] ?? 0),
+                (string)($data['item_type'] ?? 'course'),
+                (int)($data['item_id'] ?? 0),
+                (float)($data['total'] ?? 0.0),
+                (string)($data['status'] ?? 'pending'),
+                (string)($data['gateway'] ?? 'mercadopago'),
+                (string)($data['payment_method'] ?? 'pix'),
+                $orderRef,
+                isset($data['transaction_id']) ? (string)$data['transaction_id'] : null,
+                $metadataJson,
+                $now,
+                $now,
+            ]);
+
+            $orderId = (int)$this->pdo->lastInsertId();
+
+            if ($orderId > 0 && !empty($data['items']) && is_array($data['items'])) {
+                $this->saveOrderItems($orderId, $data['items']);
+            }
+
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
+
+            return $orderId;
+        } catch (Throwable $e) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function saveOrderItems(int $orderId, array $items): void

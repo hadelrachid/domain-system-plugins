@@ -249,4 +249,33 @@ final class SupermarketConveyorE2ETest extends TestCase
         $this->assertContains(AbstractCartContainer::EVENT_CART_MERGED, $eventTypes);
         $this->assertContains(AbstractCartContainer::EVENT_CART_CONVERTED, $eventTypes);
     }
+
+    public function testCreateOrderRollsBackAtomicallyWhenSavingOrderItemFails(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $orderRepo = new PdoOrderRepository($pdo, true);
+
+        // Duplicidade de line_no (1 e 1) viola uq_commerce_order_line e força falha na 2ª linha
+        try {
+            $orderRepo->createOrder([
+                'user_id'        => 10,
+                'item_type'      => 'dropship_product',
+                'item_id'        => 501,
+                'total'          => 200.00,
+                'status'         => 'pending',
+                'gateway'        => 'mercadopago',
+                'payment_method' => 'pix',
+                'order_ref'      => 'ORD_ROLLBACK_TEST_1',
+                'items'          => [
+                    ['line_no' => 1, 'item_type' => 'dropship_product', 'item_id' => 501, 'title' => 'Item 1', 'quantity' => 1, 'unit_price' => 100.00],
+                    ['line_no' => 1, 'item_type' => 'dropship_product', 'item_id' => 502, 'title' => 'Item 2', 'quantity' => 1, 'unit_price' => 100.00],
+                ],
+            ]);
+            $this->fail('Esperava exceção de integridade ao gravar line_no duplicado.');
+        } catch (\Throwable $e) {
+            // Rollback deve ter removido também o cabeçalho de commerce_orders (zero pedido órfão)
+            $this->assertNull($orderRepo->findByOrderRef('ORD_ROLLBACK_TEST_1'));
+        }
+    }
 }
