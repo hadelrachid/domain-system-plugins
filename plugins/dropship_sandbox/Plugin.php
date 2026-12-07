@@ -24,6 +24,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
     public function osRegister(OsConnectorInterface $os): void
     {
+        $os->requireLink('core.db');
         $os->requireLink('core.session');
         $os->listenHook('domain_drop.resolve_api_client');
         $os->listenHook('router.register');
@@ -42,35 +43,56 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new SandboxAliExpressApiClient($runtime->make(SandboxGateStorage::class));
         });
 
-        $runtime->singleton(SandboxAdminController::class, static function () use ($runtime): SandboxAdminController {
-            $trackingContainer = null;
-            $shipmentRepo = null;
-            $catalogRepo = null;
-            try {
-                if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
-                    && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
-                ) {
-                    $trackingContainer = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class);
+        $runtime->singleton(SandboxAdminController::class, static function ($c = null) use ($runtime): SandboxAdminController {
+            $resolve = static function (string $iface) use ($c, $runtime): mixed {
+                try {
+                    if (is_object($c) && method_exists($c, 'has') && $c->has($iface)) {
+                        return $c->make($iface);
+                    }
+                    if ($runtime->has($iface)) {
+                        return $runtime->make($iface);
+                    }
+                } catch (Throwable $ignored) {
                 }
-                if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class)
-                    && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class)
-                ) {
-                    $shipmentRepo = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class);
+                return null;
+            };
+
+            $trackingContainer = interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                ? $resolve(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                : null;
+            $shipmentRepo = interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class)
+                ? $resolve(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class)
+                : null;
+            $catalogRepo = interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface::class)
+                ? $resolve(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface::class)
+                : null;
+
+            // Fallback seguro via core.db caso o ScopedRuntime isole singletons cross-plugin
+            if ($catalogRepo === null && class_exists(\DomainSystem\Plugins\domain_drop\Repositories\PdoDropshipCatalogRepository::class)) {
+                try {
+                    $db = $runtime->getLink('core.db');
+                    if ($db !== null) {
+                        $catalogRepo = new \DomainSystem\Plugins\domain_drop\Repositories\PdoDropshipCatalogRepository($db);
+                    }
+                } catch (Throwable $ignored) {
                 }
-                if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface::class)
-                    && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface::class)
-                ) {
-                    $catalogRepo = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface::class);
+            }
+            if ($shipmentRepo === null && class_exists(\DomainSystem\Plugins\domain_drop\Repositories\PdoShipmentRepository::class)) {
+                try {
+                    $db = $runtime->getLink('core.db');
+                    if ($db !== null) {
+                        $shipmentRepo = new \DomainSystem\Plugins\domain_drop\Repositories\PdoShipmentRepository($db);
+                    }
+                } catch (Throwable $ignored) {
                 }
-            } catch (Throwable $ignored) {
             }
 
             return new SandboxAdminController(
                 session: $runtime->getLink('core.session'),
                 storage: $runtime->make(SandboxGateStorage::class),
-                trackingContainer: $trackingContainer,
-                shipmentRepo: $shipmentRepo,
-                catalogRepo: $catalogRepo
+                trackingContainer: $trackingContainer instanceof \DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface ? $trackingContainer : null,
+                shipmentRepo: $shipmentRepo instanceof \DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface ? $shipmentRepo : null,
+                catalogRepo: $catalogRepo instanceof \DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface ? $catalogRepo : null
             );
         });
 
