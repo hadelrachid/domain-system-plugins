@@ -821,12 +821,17 @@ class CheckoutController
             }
             $successUrl = $baseUrl . '/checkout/sucesso/' . urlencode($orderRef);
             if ($paymentResult->pixQrCode || $paymentResult->pixCopiaECola || $paymentResult->boletoUrl) {
+                $expiresAt = trim((string)($paymentResult->rawPayload['expires_at'] ?? ''));
+                if ($expiresAt === '' && ($paymentResult->pixQrCode || $paymentResult->pixCopiaECola)) {
+                    $expiresAt = (new \DateTimeImmutable('+10 minutes', new \DateTimeZone('America/Sao_Paulo')))->format('Y-m-d\TH:i:s.000P');
+                }
                 $pendingData = [
                     'pix_qr_code'      => $paymentResult->pixQrCode,
                     'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
                     'boleto_url'       => $paymentResult->boletoUrl,
                     'payment_method'   => (string)($paymentResult->paymentMethod ?: $paymentMethod),
                     'gateway'          => $gatewayId,
+                    'expires_at'       => $expiresAt,
                     'saved_at'         => date('Y-m-d H:i:s'),
                 ];
                 $this->session->set('commerce_pending_payment_' . $orderRef, $pendingData);
@@ -1272,9 +1277,103 @@ class CheckoutController
             'orderItems'     => $orderItems,
             'dropshipOrder'  => $dropshipOrder,
             'pendingPayment' => $pendingPayment,
+            'csrfToken'      => (string)$this->session->getCsrfToken(),
         ]);
 
         return new ViewResponse($html);
+    }
+
+    /**
+     * Gera um novo QR Code PIX (validade 10 minutos) para um pedido ainda pendente:
+     * POST /checkout/pix/regenerate/{orderRef}
+     */
+    public function regeneratePix(Request $request, string $orderRef): ResponseInterface
+    {
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expectedToken = (string)$this->session->getCsrfToken();
+        if ($token === '' || !hash_equals($expectedToken, $token)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $order = $this->orderRepo->findByOrderRef($orderRef);
+        if (!$order || !$this->canAccessOrder($order)) {
+            return new JsonResponse(['success' => false, 'message' => 'Pedido não localizado ou acesso negado.'], 404);
+        }
+
+        if (strtolower((string)($order['status'] ?? '')) !== 'pending') {
+            return new JsonResponse(['success' => false, 'message' => 'Este pedido não está mais pendente de pagamento.'], 409);
+        }
+
+        $gatewayId = strtolower(trim((string)($order['gateway'] ?? 'mercadopago'))) ?: 'mercadopago';
+        $gateway = $this->gatewayRegistry->get($gatewayId);
+        if (!$gateway || !$gateway->isConfigured()) {
+            return new JsonResponse(['success' => false, 'message' => 'Gateway PIX indisponível no momento.'], 422);
+        }
+
+        $meta = [];
+        if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
+            $decoded = json_decode($order['metadata_json'], true);
+            if (is_array($decoded)) {
+                $meta = $decoded;
+            }
+        }
+
+        $customerName = trim((string)($meta['customer_name'] ?? $this->session->get('customer_name', 'Cliente')));
+        $customerEmail = trim((string)($meta['customer_email'] ?? $this->session->get('customer_email', '')));
+        $customerCpf = preg_replace('/\D/', '', (string)($meta['customer_document'] ?? $this->session->get('customer_cpf', ''))) ?? '';
+        $title = trim((string)($meta['item_title'] ?? $meta['product_title'] ?? "Pedido {$orderRef}"));
+
+        $paymentResult = $gateway->processPayment([
+            'order_ref'     => $orderRef,
+            'item_id'       => (int)($order['item_id'] ?? 0),
+            'item_type'     => (string)($order['item_type'] ?? 'dropship_product'),
+            'total'         => round((float)($order['total'] ?? 0.0), 2),
+            'description'   => "Pedido #{$orderRef}: {$title}",
+            'student_name'  => $customerName,
+            'student_email' => $customerEmail,
+            'payer_name'    => $customerName,
+            'payer_email'   => $customerEmail,
+            'payer_cpf'     => $customerCpf,
+        ], [
+            'method'    => 'pix',
+            'payer_cpf' => $customerCpf,
+        ]);
+
+        if (!$paymentResult->success || (!$paymentResult->pixQrCode && !$paymentResult->pixCopiaECola)) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => $paymentResult->message ?: 'Não foi possível gerar um novo QR Code PIX.',
+            ], 422);
+        }
+
+        if (!empty($paymentResult->transactionId)) {
+            $this->orderRepo->updateStatus((int)$order['id'], 'pending', (string)$paymentResult->transactionId);
+        }
+
+        $expiresAt = trim((string)($paymentResult->rawPayload['expires_at'] ?? ''));
+        if ($expiresAt === '') {
+            $expiresAt = (new \DateTimeImmutable('+10 minutes', new \DateTimeZone('America/Sao_Paulo')))->format('Y-m-d\TH:i:s.000P');
+        }
+        $pendingData = [
+            'pix_qr_code'      => $paymentResult->pixQrCode,
+            'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
+            'boleto_url'       => null,
+            'payment_method'   => 'pix',
+            'gateway'          => $gatewayId,
+            'expires_at'       => $expiresAt,
+            'saved_at'         => date('Y-m-d H:i:s'),
+        ];
+        $this->session->set('commerce_pending_payment_' . $orderRef, $pendingData);
+        try {
+            $this->orderRepo->updateMetadata((int)$order['id'], ['pending_payment' => $pendingData]);
+        } catch (\Throwable $ignored) {
+        }
+
+        return new JsonResponse([
+            'success'    => true,
+            'expires_at' => $expiresAt,
+            'message'    => 'Novo QR Code PIX gerado com validade de 10 minutos!',
+        ]);
     }
 
     private function renderView(string $viewName, array $data = []): string

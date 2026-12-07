@@ -104,8 +104,10 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                 }
 
                 $payerEmail = (string)$validatedEmail;
-                $payerFirstName = $studentName ?: 'Aluno';
-                $payerLastName = 'Academy';
+                $fullNameClean = preg_replace('/\s+/', ' ', trim($studentName)) ?: 'Cliente';
+                $nameParts = explode(' ', $fullNameClean, 2);
+                $payerFirstName = $nameParts[0];
+                $payerLastName = isset($nameParts[1]) && trim($nameParts[1]) !== '' ? trim($nameParts[1]) : $payerFirstName;
 
                 if ($this->isSandbox()) {
                     if (strlen($payerCpf) !== 11) {
@@ -116,9 +118,14 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                     }
                 }
 
+                $baseDesc = trim((string)($orderData['description'] ?? "Pedido {$orderRef}"));
+                $descriptionWithPayer = str_contains(mb_strtolower($baseDesc, 'UTF-8'), mb_strtolower($fullNameClean, 'UTF-8'))
+                    ? $baseDesc
+                    : ($baseDesc . ' — ' . $fullNameClean);
+
                 $payload = [
                     'transaction_amount' => $total,
-                    'description'        => (string)($orderData['description'] ?? "Curso Academy - Pedido {$orderRef}"),
+                    'description'        => mb_substr($descriptionWithPayer, 0, 250, 'UTF-8'),
                     'external_reference' => $orderRef,
                     'payer'              => [
                         'email'          => $payerEmail,
@@ -129,6 +136,12 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                             'number' => $payerCpf,
                         ],
                     ],
+                    'additional_info'    => [
+                        'payer' => [
+                            'first_name' => $payerFirstName,
+                            'last_name'  => $payerLastName,
+                        ],
+                    ],
                 ];
 
                 $webhookUrl = $baseUrl . '/webhook/payment/mercadopago';
@@ -136,8 +149,17 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                     $payload['notification_url'] = $webhookUrl;
                 }
 
+                $pixExpiresAtIso = null;
                 if ($method === 'pix') {
                     $payload['payment_method_id'] = 'pix';
+                    $pixTtlMinutes = max(5, min(30, (int)($this->settings?->get('mercadopago_pix_expiration_minutes', 10) ?? 10)));
+                    try {
+                        $tz = new \DateTimeZone('America/Sao_Paulo');
+                        $expDt = (new \DateTimeImmutable('now', $tz))->modify('+' . $pixTtlMinutes . ' minutes');
+                        $pixExpiresAtIso = $expDt->format('Y-m-d\TH:i:s.000P');
+                        $payload['date_of_expiration'] = $pixExpiresAtIso;
+                    } catch (\Throwable $ignored) {
+                    }
                 } elseif ($method === 'boleto') {
                     $payload['payment_method_id'] = 'bolbradesco';
                 } elseif ($method === 'credit_card') {
@@ -160,7 +182,9 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                     $qrCodeBase64 = isset($pixData['qr_code_base64']) ? 'data:image/png;base64,' . $pixData['qr_code_base64'] : null;
 
                     if ($qrCodeText !== '') {
-                        return PaymentResult::pendingPix($orderRef, $qrCodeText, $qrCodeBase64, $txId);
+                        $pixResult = PaymentResult::pendingPix($orderRef, $qrCodeText, $qrCodeBase64, $txId);
+                        $pixResult->rawPayload['expires_at'] = (string)($response['date_of_expiration'] ?? $pixExpiresAtIso ?? '');
+                        return $pixResult;
                     }
 
                     $statusDetail = (string)($response['status_detail'] ?? ($response['message'] ?? 'A API do Mercado Pago não retornou o código Pix para pagamento.'));

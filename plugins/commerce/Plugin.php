@@ -457,6 +457,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/checkout/sucesso/{orderRef}', [CheckoutController::class, 'orderSuccess'], 'commerce');
             $router->addRoute('POST', '/checkout/process', [CheckoutController::class, 'process'], 'commerce');
             $router->addRoute('GET', '/checkout/status/{orderRef}', [CheckoutController::class, 'checkStatus'], 'commerce');
+            $router->addRoute('POST', '/checkout/pix/regenerate/{orderRef}', [CheckoutController::class, 'regeneratePix'], 'commerce');
             $router->addRoute('GET', '/checkout/stripe/success', [CheckoutController::class, 'stripeSuccess'], 'commerce');
             $router->addRoute('GET', '/checkout/paypal/success', [CheckoutController::class, 'paypalSuccess'], 'commerce');
             $router->addRoute('GET', '/checkout/infinitepay/success', [CheckoutController::class, 'infinitePaySuccess'], 'commerce');

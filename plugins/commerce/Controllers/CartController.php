@@ -643,12 +643,17 @@ final class CartController
 
         $successUrl = $baseUrl . '/checkout/sucesso/' . urlencode($orderRef);
         if ($paymentResult->pixQrCode || $paymentResult->pixCopiaECola || $paymentResult->boletoUrl) {
+            $expiresAt = trim((string)($paymentResult->rawPayload['expires_at'] ?? ''));
+            if ($expiresAt === '' && ($paymentResult->pixQrCode || $paymentResult->pixCopiaECola)) {
+                $expiresAt = (new \DateTimeImmutable('+10 minutes', new \DateTimeZone('America/Sao_Paulo')))->format('Y-m-d\TH:i:s.000P');
+            }
             $pendingData = [
                 'pix_qr_code'      => $paymentResult->pixQrCode,
                 'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
                 'boleto_url'       => $paymentResult->boletoUrl,
                 'payment_method'   => $paymentMethod,
                 'gateway'          => $gatewayId,
+                'expires_at'       => $expiresAt,
                 'saved_at'         => date('Y-m-d H:i:s'),
             ];
             $this->session->set('commerce_pending_payment_' . $orderRef, $pendingData);

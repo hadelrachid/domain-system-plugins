@@ -85,6 +85,8 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
             $ppPixQr = trim((string)($pp['pix_qr_code'] ?? ''));
             $ppPixCode = trim((string)($pp['pix_copia_e_cola'] ?? ''));
             $ppBoleto = trim((string)($pp['boleto_url'] ?? ''));
+            $ppExpiresAt = trim((string)($pp['expires_at'] ?? ''));
+            $csrfSuccess = (string)($csrfToken ?? '');
             if ($ppPixQr !== '' || $ppPixCode !== ''):
                 $qrImgSrc = '';
                 if ($ppPixQr !== '') {
@@ -96,28 +98,106 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
                 }
             ?>
                 <div class="info-card" style="text-align:center; border-color: rgba(212,175,55,0.45);">
-                    <h3 style="color: var(--accent-gold); margin: 0 0 8px;">📱 Pague com PIX (Pedido #<?= $orderRef ?>)</h3>
-                    <p style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">Escaneie o QR Code abaixo ou copie o código. Esta página atualiza automaticamente assim que o pagamento for confirmado.</p>
-                    <?php if ($qrImgSrc !== ''): ?>
-                        <img src="<?= htmlspecialchars($qrImgSrc, ENT_QUOTES, 'UTF-8') ?>" alt="QR Code PIX" style="max-width:220px; width:100%; background:#fff; padding:8px; border-radius:10px; margin:0 auto 12px; display:block;">
-                    <?php endif; ?>
-                    <?php if ($ppPixCode !== ''): ?>
-                        <textarea id="success-pix-code" rows="3" readonly style="width:100%; background:#06090e; color:#F0D060; border:1px solid rgba(212,175,55,0.35); border-radius:8px; padding:10px; font-family:monospace; font-size:12px;"><?= htmlspecialchars($ppPixCode, ENT_QUOTES, 'UTF-8') ?></textarea>
-                        <button type="button" onclick="(function(){var el=document.getElementById('success-pix-code');if(el){el.select();navigator.clipboard.writeText(el.value).catch(function(){document.execCommand('copy');});document.getElementById('success-pix-msg').textContent='✅ Código PIX copiado! Cole no app do seu banco.';}})()" class="btn-continue" style="margin-top:10px; border:none; cursor:pointer;">📋 Copiar Código PIX</button>
-                    <?php endif; ?>
-                    <div id="success-pix-msg" style="font-size:12px; color:#94a3b8; margin-top:10px;">⏳ Aguardando confirmação automática...</div>
+                    <h3 style="color: var(--accent-gold); margin: 0 0 6px;">📱 Pague com PIX (Pedido #<?= $orderRef ?>)</h3>
+                    <div id="pix-countdown-badge" style="display:inline-block; margin-bottom:10px; padding:4px 12px; border-radius:999px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fbbf24; font-size:12.5px; font-weight:700;">
+                        ⏱️ Validade: 10 minutos
+                    </div>
+                    <div id="pix-active-block">
+                        <p style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">Escaneie o QR Code abaixo ou copie o código. Esta página atualiza automaticamente assim que o pagamento for confirmado.</p>
+                        <?php if ($qrImgSrc !== ''): ?>
+                            <img src="<?= htmlspecialchars($qrImgSrc, ENT_QUOTES, 'UTF-8') ?>" alt="QR Code PIX" style="max-width:220px; width:100%; background:#fff; padding:8px; border-radius:10px; margin:0 auto 12px; display:block;">
+                        <?php endif; ?>
+                        <?php if ($ppPixCode !== ''): ?>
+                            <textarea id="success-pix-code" rows="3" readonly style="width:100%; background:#06090e; color:#F0D060; border:1px solid rgba(212,175,55,0.35); border-radius:8px; padding:10px; font-family:monospace; font-size:12px;"><?= htmlspecialchars($ppPixCode, ENT_QUOTES, 'UTF-8') ?></textarea>
+                            <button type="button" onclick="(function(){var el=document.getElementById('success-pix-code');if(el){el.select();navigator.clipboard.writeText(el.value).catch(function(){document.execCommand('copy');});document.getElementById('success-pix-msg').textContent='✅ Código PIX copiado! Cole no app do seu banco.';}})()" class="btn-continue" style="margin-top:10px; border:none; cursor:pointer;">📋 Copiar Código PIX</button>
+                        <?php endif; ?>
+                        <div id="success-pix-msg" style="font-size:12px; color:#94a3b8; margin-top:10px;">⏳ Aguardando confirmação automática...</div>
+                    </div>
+                    <div id="pix-expired-block" style="display:none; padding:14px 10px;">
+                        <p style="color:#fca5a5; font-size:14px; font-weight:700; margin:0 0 12px;">⏰ Este QR Code PIX expirou por segurança (limite de 10 minutos).</p>
+                        <button type="button" id="btn-regenerate-pix" onclick="regenerateExpiredPix()" class="btn-continue" style="margin-top:4px; border:none; cursor:pointer;">🔄 Criar Outro QR Code PIX</button>
+                        <div id="pix-regen-feedback" style="font-size:12px; color:#94a3b8; margin-top:8px;"></div>
+                    </div>
                 </div>
                 <script>
                 (function(){
                     var ref = <?= json_encode((string)($order['order_ref'] ?? '')) ?>;
                     var base = <?= json_encode($baseUrl) ?>;
+                    var csrf = <?= json_encode($csrfSuccess) ?>;
+                    var expiresIso = <?= json_encode($ppExpiresAt) ?>;
                     if (!ref) return;
-                    var timer = setInterval(function(){
-                        fetch(base + '/checkout/status/' + encodeURIComponent(ref), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                            .then(function(r){ return r.json(); })
-                            .then(function(d){ if (d && d.paid) { clearInterval(timer); window.location.reload(); } })
-                            .catch(function(){});
-                    }, 4000);
+
+                    var expiresMs = expiresIso ? Date.parse(expiresIso) : (Date.now() + 10 * 60 * 1000);
+                    if (isNaN(expiresMs)) expiresMs = Date.now() + 10 * 60 * 1000;
+
+                    var pollTimer = null;
+                    var cdTimer = null;
+
+                    function markExpired() {
+                        if (pollTimer) clearInterval(pollTimer);
+                        if (cdTimer) clearInterval(cdTimer);
+                        var activeEl = document.getElementById('pix-active-block');
+                        var expEl = document.getElementById('pix-expired-block');
+                        var badge = document.getElementById('pix-countdown-badge');
+                        if (activeEl) activeEl.style.display = 'none';
+                        if (expEl) expEl.style.display = 'block';
+                        if (badge) {
+                            badge.style.background = 'rgba(239,68,68,0.16)';
+                            badge.style.borderColor = 'rgba(239,68,68,0.5)';
+                            badge.style.color = '#fca5a5';
+                            badge.textContent = '⏰ PIX Expirado';
+                        }
+                    }
+
+                    function tickCountdown() {
+                        var rem = Math.floor((expiresMs - Date.now()) / 1000);
+                        if (rem <= 0) {
+                            markExpired();
+                            return;
+                        }
+                        var m = String(Math.floor(rem / 60)).padStart(2, '0');
+                        var s = String(rem % 60).padStart(2, '0');
+                        var badge = document.getElementById('pix-countdown-badge');
+                        if (badge) badge.textContent = '⏱️ Expira em ' + m + ':' + s;
+                    }
+
+                    tickCountdown();
+                    if (expiresMs > Date.now()) {
+                        cdTimer = setInterval(tickCountdown, 1000);
+                        pollTimer = setInterval(function(){
+                            fetch(base + '/checkout/status/' + encodeURIComponent(ref), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                                .then(function(r){ return r.json(); })
+                                .then(function(d){ if (d && d.paid) { clearInterval(pollTimer); clearInterval(cdTimer); window.location.reload(); } })
+                                .catch(function(){});
+                        }, 4000);
+                    }
+
+                    window.regenerateExpiredPix = function () {
+                        var btn = document.getElementById('btn-regenerate-pix');
+                        var fb = document.getElementById('pix-regen-feedback');
+                        if (btn) btn.disabled = true;
+                        if (fb) fb.textContent = '⏳ Gerando novo QR Code PIX...';
+                        var fd = new FormData();
+                        fd.append('csrf_token', csrf);
+                        fetch(base + '/checkout/pix/regenerate/' + encodeURIComponent(ref), {
+                            method: 'POST',
+                            body: fd,
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        })
+                        .then(function(r){ return r.json(); })
+                        .then(function(d){
+                            if (d && d.success) {
+                                window.location.reload();
+                            } else {
+                                if (btn) btn.disabled = false;
+                                if (fb) fb.textContent = (d && d.message) ? d.message : 'Não foi possível gerar outro QR Code.';
+                            }
+                        })
+                        .catch(function(){
+                            if (btn) btn.disabled = false;
+                            if (fb) fb.textContent = 'Erro de conexão ao gerar outro QR Code.';
+                        });
+                    };
                 })();
                 </script>
             <?php elseif ($ppBoleto !== ''): ?>
