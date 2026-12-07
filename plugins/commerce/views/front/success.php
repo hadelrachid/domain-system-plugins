@@ -80,6 +80,53 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
             <p class="order-subtitle">
                 Recebemos seu pedido, <strong><?= $customerName ?></strong>! Assim que a instituição financeira confirmar o pagamento, o envio será liberado automaticamente e você receberá um e-mail.
             </p>
+            <?php
+            $pp = is_array($pendingPayment ?? null) ? $pendingPayment : [];
+            $ppPixQr = trim((string)($pp['pix_qr_code'] ?? ''));
+            $ppPixCode = trim((string)($pp['pix_copia_e_cola'] ?? ''));
+            $ppBoleto = trim((string)($pp['boleto_url'] ?? ''));
+            if ($ppPixQr !== '' || $ppPixCode !== ''):
+                $qrImgSrc = '';
+                if ($ppPixQr !== '') {
+                    $qrImgSrc = (str_starts_with($ppPixQr, 'http://') || str_starts_with($ppPixQr, 'https://') || str_starts_with($ppPixQr, 'data:'))
+                        ? $ppPixQr
+                        : ('data:image/png;base64,' . $ppPixQr);
+                } elseif ($ppPixCode !== '') {
+                    $qrImgSrc = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' . rawurlencode($ppPixCode);
+                }
+            ?>
+                <div class="info-card" style="text-align:center; border-color: rgba(212,175,55,0.45);">
+                    <h3 style="color: var(--accent-gold); margin: 0 0 8px;">📱 Pague com PIX (Pedido #<?= $orderRef ?>)</h3>
+                    <p style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">Escaneie o QR Code abaixo ou copie o código. Esta página atualiza automaticamente assim que o pagamento for confirmado.</p>
+                    <?php if ($qrImgSrc !== ''): ?>
+                        <img src="<?= htmlspecialchars($qrImgSrc, ENT_QUOTES, 'UTF-8') ?>" alt="QR Code PIX" style="max-width:220px; width:100%; background:#fff; padding:8px; border-radius:10px; margin:0 auto 12px; display:block;">
+                    <?php endif; ?>
+                    <?php if ($ppPixCode !== ''): ?>
+                        <textarea id="success-pix-code" rows="3" readonly style="width:100%; background:#06090e; color:#F0D060; border:1px solid rgba(212,175,55,0.35); border-radius:8px; padding:10px; font-family:monospace; font-size:12px;"><?= htmlspecialchars($ppPixCode, ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <button type="button" onclick="(function(){var el=document.getElementById('success-pix-code');if(el){el.select();navigator.clipboard.writeText(el.value).catch(function(){document.execCommand('copy');});document.getElementById('success-pix-msg').textContent='✅ Código PIX copiado! Cole no app do seu banco.';}})()" class="btn-continue" style="margin-top:10px; border:none; cursor:pointer;">📋 Copiar Código PIX</button>
+                    <?php endif; ?>
+                    <div id="success-pix-msg" style="font-size:12px; color:#94a3b8; margin-top:10px;">⏳ Aguardando confirmação automática...</div>
+                </div>
+                <script>
+                (function(){
+                    var ref = <?= json_encode((string)($order['order_ref'] ?? '')) ?>;
+                    var base = <?= json_encode($baseUrl) ?>;
+                    if (!ref) return;
+                    var timer = setInterval(function(){
+                        fetch(base + '/checkout/status/' + encodeURIComponent(ref), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                            .then(function(r){ return r.json(); })
+                            .then(function(d){ if (d && d.paid) { clearInterval(timer); window.location.reload(); } })
+                            .catch(function(){});
+                    }, 4000);
+                })();
+                </script>
+            <?php elseif ($ppBoleto !== ''): ?>
+                <div class="info-card" style="text-align:center; border-color: rgba(212,175,55,0.45);">
+                    <h3 style="color: var(--accent-gold); margin: 0 0 8px;">📄 Boleto Bancário Gerado</h3>
+                    <p style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">Clique abaixo para visualizar ou imprimir o seu boleto. A compensação ocorre em até 2 dias úteis.</p>
+                    <a href="<?= htmlspecialchars($ppBoleto, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn-continue" style="margin-top:8px;">📄 Abrir / Imprimir Boleto ➔</a>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
 
         <!-- Detalhes do Pedido -->

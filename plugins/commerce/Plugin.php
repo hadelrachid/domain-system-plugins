@@ -11,6 +11,7 @@ use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
 use DomainSystem\Plugins\commerce\Contracts\CartCheckoutValidatorInterface;
+use DomainSystem\Plugins\commerce\Contracts\CartEventRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\CartRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
@@ -21,12 +22,14 @@ use DomainSystem\Plugins\commerce\Controllers\CartController;
 use DomainSystem\Plugins\commerce\Controllers\CheckoutController;
 use DomainSystem\Plugins\commerce\Controllers\OrdersAdminController;
 use DomainSystem\Plugins\commerce\Controllers\WebhookController;
+use DomainSystem\Plugins\commerce\Repositories\PdoCartEventRepository;
 use DomainSystem\Plugins\commerce\Repositories\PdoCartRepository;
 use DomainSystem\Plugins\commerce\Repositories\PdoOrderRepository;
 use DomainSystem\Plugins\commerce\Services\CartCheckoutValidator;
 use DomainSystem\Plugins\commerce\Services\Gateways\ClickBankGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\EduzzGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\HotmartGateway;
+use DomainSystem\Plugins\commerce\Services\Gateways\InfinitePayGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\MercadoPagoGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\MonetizzeGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\PayPalGateway;
@@ -52,6 +55,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('commerce.register_item_resolvers');
         $os->provideHook('commerce.register_gateways');
         $os->provideHook('commerce.register_stock_guards');
+        $os->provideHook('commerce.cart.activity');
         $os->provideHook('payment.approved');
         $os->provideHook('payment.refunded');
         $os->provideHook('dropship.order_created');
@@ -72,13 +76,30 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new PdoOrderRepository($runtime->getLink('core.db'));
         });
 
-        // 2.1 Carrinho de Compras Síncrono + Validador Pré-Checkout (DIP / Agnóstico de Fornecedor)
+        // 2.1 Carrinho de Compras Síncrono (Container Abstrato) + Trilha Comportamental + Validador Pré-Checkout
         $runtime->singleton(CartRepositoryInterface::class, function () use ($runtime) {
             return new PdoCartRepository($runtime->getLink('core.db'));
         });
 
+        $runtime->singleton(CartEventRepositoryInterface::class, function () use ($runtime) {
+            return new PdoCartEventRepository($runtime->getLink('core.db'));
+        });
+
         $runtime->singleton(ShoppingCartServiceInterface::class, function () use ($runtime) {
-            return new ShoppingCartService($runtime->make(CartRepositoryInterface::class));
+            $dispatcher = null;
+            try {
+                $link = $runtime->getLink('core.events');
+                if ($link instanceof EventDispatcherInterface) {
+                    $dispatcher = $link;
+                }
+            } catch (\Throwable $e) {
+                $dispatcher = null;
+            }
+            return new ShoppingCartService(
+                cartRepo: $runtime->make(CartRepositoryInterface::class),
+                eventRepo: $runtime->make(CartEventRepositoryInterface::class),
+                dispatcher: $dispatcher
+            );
         });
 
         $runtime->singleton(CartCheckoutValidatorInterface::class, function () use ($runtime) {
@@ -156,6 +177,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
             $registry = new PaymentGatewayRegistry();
             $registry->register(new MercadoPagoGateway(settings: $settings));
+            $registry->register(new InfinitePayGateway(settings: $settings));
             $registry->register(new PayPalGateway(settings: $settings));
             $registry->register(new StripeGateway(settings: $settings));
             $registry->register(new HotmartGateway(settings: $settings));
@@ -330,6 +352,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
         $runtime->singleton(CartController::class, function ($c = null) use ($runtime) {
             $dropshipCustomerFinder = null;
+            $dropshipCustomerAddressSaver = null;
             if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
                 && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
             ) {
@@ -348,6 +371,29 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     }
                     return null;
                 };
+
+                $dropshipCustomerAddressSaver = static function (int $id, string $email, array $addressData) use ($c, $runtime): bool {
+                    try {
+                        $repo = (is_object($c) && method_exists($c, 'make'))
+                            ? $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
+                            : $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class);
+                        if ($id > 0) {
+                            return $repo->updateAddress($id, $addressData);
+                        }
+                        if ($email !== '') {
+                            return $repo->saveAddressByEmail($email, $addressData);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                    return false;
+                };
+            }
+
+            $dispatcher = null;
+            try {
+                $dispatcher = $runtime->getLink('core.events');
+            } catch (\Throwable $e) {
+                $dispatcher = null;
             }
 
             return new CartController(
@@ -360,7 +406,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 approvalCoordinator: $runtime->make(PaymentApprovalCoordinator::class),
                 alertService: $runtime->make(MerchantEmailAlertService::class),
                 settings: $runtime->make(CommerceSettingsInterface::class),
-                dropshipCustomerFinder: $dropshipCustomerFinder
+                dropshipCustomerFinder: $dropshipCustomerFinder,
+                dropshipCustomerAddressSaver: $dropshipCustomerAddressSaver,
+                dispatcher: $dispatcher instanceof EventDispatcherInterface ? $dispatcher : null
             );
         });
 
@@ -396,6 +444,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/api/cart/add', [CartController::class, 'addItem'], 'commerce');
             $router->addRoute('POST', '/api/cart/update', [CartController::class, 'updateItem'], 'commerce');
             $router->addRoute('POST', '/api/cart/remove', [CartController::class, 'removeItem'], 'commerce');
+            $router->addRoute('POST', '/api/cart/cancel', [CartController::class, 'cancelItem'], 'commerce');
             $router->addRoute('POST', '/api/cart/clear', [CartController::class, 'clearCart'], 'commerce');
             $router->addRoute('POST', '/api/cart/validate', [CartController::class, 'validateCart'], 'commerce');
             $router->addRoute('GET', '/checkout/carrinho', [CartController::class, 'showCartCheckout'], 'commerce');
@@ -409,6 +458,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/checkout/status/{orderRef}', [CheckoutController::class, 'checkStatus'], 'commerce');
             $router->addRoute('GET', '/checkout/stripe/success', [CheckoutController::class, 'stripeSuccess'], 'commerce');
             $router->addRoute('GET', '/checkout/paypal/success', [CheckoutController::class, 'paypalSuccess'], 'commerce');
+            $router->addRoute('GET', '/checkout/infinitepay/success', [CheckoutController::class, 'infinitePaySuccess'], 'commerce');
             $router->addRoute('POST', '/webhook/payment/{gateway}', [WebhookController::class, 'handle'], 'commerce');
 
             // Admin / Painel de Vendas e Configuração de Gateways
@@ -419,6 +469,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/commerce/test-mercadopago', [OrdersAdminController::class, 'testMercadoPago'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/test-stripe', [OrdersAdminController::class, 'testStripe'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/test-paypal', [OrdersAdminController::class, 'testPayPal'], 'commerce', ['admin']);
+            $router->addRoute('POST', '/admin/commerce/test-infinitepay', [OrdersAdminController::class, 'testInfinitePay'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/test-alert-email', [OrdersAdminController::class, 'testAlertEmail'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/reconcile-fulfillment', [OrdersAdminController::class, 'reconcileFulfillment'], 'commerce', ['admin']);
             $router->addRoute('POST', '/admin/commerce/orders/{id}/status', [OrdersAdminController::class, 'updateOrderStatus'], 'commerce', ['admin']);
@@ -444,5 +495,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $db = $runtime->getLink('core.db');
         $orderRepo = new PdoOrderRepository($db);
         $orderRepo->ensureTable();
+        $cartRepo = new PdoCartRepository($db);
+        $cartRepo->ensureTables();
+        $cartEventRepo = new PdoCartEventRepository($db);
+        $cartEventRepo->ensureTable();
     }
 }

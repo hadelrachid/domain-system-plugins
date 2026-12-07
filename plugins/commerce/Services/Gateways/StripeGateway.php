@@ -99,11 +99,14 @@ class StripeGateway implements PaymentGatewayInterface
         if ($this->isConfigured()) {
             try {
                 $itemType = (string)($orderData['item_type'] ?? 'course');
+                $isCart = !empty($orderData['is_cart']);
                 $cancelPrefix = in_array($itemType, ['dropship_product', 'dropship', 'product'], true)
                     ? '/checkout/produto/'
                     : '/checkout/curso/';
                 $successUrl = $this->resolveAbsoluteUrl('/checkout/stripe/success?session_id={CHECKOUT_SESSION_ID}&order_ref=' . urlencode($orderRef));
-                $cancelUrl = $this->resolveAbsoluteUrl($cancelPrefix . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
+                $cancelUrl = $isCart
+                    ? $this->resolveAbsoluteUrl('/checkout/carrinho?cancelled=1')
+                    : $this->resolveAbsoluteUrl($cancelPrefix . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
 
                 $params = [
                     'mode'                 => 'payment',

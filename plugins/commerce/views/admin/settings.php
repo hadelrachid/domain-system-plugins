@@ -236,6 +236,61 @@
             </div>
         </div>
 
+        <!-- Bloco 2.5: ⚡ InfinitePay (PIX Taxa Zero & Cartão em até 12x) -->
+        <div style="background: #0f141c; border: 1px solid rgba(163, 230, 53, 0.45); border-radius: 12px; padding: 24px; box-shadow: 0 4px 20px rgba(163, 230, 53, 0.06);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                <h2 style="font-size: 1.25rem; font-weight: 800; color: #a3e635; margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <span>⚡</span> InfinitePay (PIX Taxa Zero &amp; Cartão até 12x)
+                </h2>
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 700; color: #a3e635;">
+                    <input type="checkbox" name="infinitepay_enabled" value="1" <?= !empty($settings['infinitepay_enabled']) ? 'checked' : '' ?>>
+                    Ativar InfinitePay
+                </label>
+            </div>
+            <p style="font-size: 0.9rem; color: #cbd5e1; margin-bottom: 18px; line-height: 1.5;">
+                Checkout Integrado Oficial da InfinitePay com recebimento rápido em <strong>PIX (taxa zero)</strong> e <strong>Cartão de Crédito em até 12x</strong>. Ative <em>"Checkout Integrado"</em> no App InfinitePay &rarr; Vendas &rarr; Checkout &rarr; Configurações.
+            </p>
+
+            <div class="ds-gw-grid">
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="infinitepay_handle_input">
+                        <span>InfiniteTag (Handle)</span>
+                        <small>sem o símbolo $</small>
+                    </label>
+                    <input type="text" id="infinitepay_handle_input" name="infinitepay_handle" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['infinitepay_handle'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="ex: sualoja">
+                </div>
+                <div class="ds-gw-field">
+                    <label class="ds-gw-label" for="infinitepay_api_key_input">
+                        <span>API Key (Opcional / Recomendada)</span>
+                        <small>inchk_...</small>
+                    </label>
+                    <div class="ds-gw-pass-wrap">
+                        <input type="password" id="infinitepay_api_key_input" name="infinitepay_api_key" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['infinitepay_api_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="inchk_...">
+                        <button type="button" class="ds-gw-eye" onclick="commTogglePass('infinitepay_api_key_input', this)" title="Revelar ou ocultar API Key" aria-label="Mostrar ou ocultar API Key">👁️</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="infinitepay_status_box" style="margin-top: 12px; font-size: 0.85rem; display: none; padding: 10px 14px; border-radius: 6px;"></div>
+
+            <div style="margin-top: 14px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                <button type="button" id="btn_test_infinitepay" onclick="testInfinitePayCredentials()" style="background: rgba(163, 230, 53, 0.12); color: #a3e635; border: 1px solid #a3e635; padding: 9px 18px; border-radius: 6px; font-weight: 700; font-size: 0.88rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+                    <span>⚡</span> Testar Conexão InfinitePay Agora
+                </button>
+            </div>
+
+            <div style="margin-top: 16px; background: rgba(0,0,0,0.3); padding: 14px 18px; border-radius: 8px; font-size: 0.85rem; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <strong>URL de Webhook InfinitePay:</strong><br>
+                    <code style="color: #a3e635;"><?= $baseUrl ?>/webhook/payment/infinitepay</code>
+                </div>
+                <div>
+                    <strong>URL de Retorno Automático:</strong><br>
+                    <code style="color: #45f3ff;"><?= $baseUrl ?>/checkout/infinitepay/success</code>
+                </div>
+            </div>
+        </div>
+
         <!-- Bloco 3: 🌎 PayPal (Gateway Global & Moeda Estrangeira) -->
         <div style="background: #0f141c; border: 1px solid rgba(69, 243, 255, 0.35); border-radius: 12px; padding: 24px; box-shadow: 0 4px 20px rgba(69, 243, 255, 0.05);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
@@ -859,6 +914,62 @@
                 btn.disabled = false;
                 btn.textContent = '📧 Testar Envio e Recebimento';
                 notify('Erro de conexão ao testar e-mail: ' + err, 'error');
+            });
+        }
+
+        function testInfinitePayCredentials() {
+            var handle = (document.getElementById('infinitepay_handle_input').value || '').trim();
+            var apiKey = (document.getElementById('infinitepay_api_key_input').value || '').trim();
+            var box = document.getElementById('infinitepay_status_box');
+            var btn = document.getElementById('btn_test_infinitepay');
+
+            if (!handle) {
+                box.style.display = 'block';
+                box.style.background = 'rgba(239, 68, 68, 0.12)';
+                box.style.color = '#ef4444';
+                box.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+                box.innerHTML = '🔴 Informe sua InfiniteTag (handle) antes de testar.';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Testando conexão InfinitePay...';
+            box.style.display = 'none';
+
+            fetch(<?= json_encode($baseUrl) ?> + '/admin/commerce/test-infinitepay', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({
+                    csrf_token: <?= json_encode($csrfToken) ?>,
+                    handle: handle,
+                    api_key: apiKey
+                })
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+                btn.disabled = false;
+                btn.innerHTML = '<span>⚡</span> Testar Conexão InfinitePay Agora';
+                box.style.display = 'block';
+                if (data && data.success && data.result && data.result.ok) {
+                    box.style.background = 'rgba(163, 230, 53, 0.12)';
+                    box.style.color = '#a3e635';
+                    box.style.border = '1px solid rgba(163, 230, 53, 0.4)';
+                    box.innerHTML = '🟢 <strong>OK:</strong> ' + commEscHtml(data.result.message);
+                } else {
+                    var msg = (data && data.result && data.result.message) ? data.result.message : ((data && data.message) ? data.message : 'Falha ao testar InfinitePay.');
+                    box.style.background = 'rgba(239, 68, 68, 0.12)';
+                    box.style.color = '#ef4444';
+                    box.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+                    box.innerHTML = '🔴 <strong>Erro:</strong> ' + commEscHtml(msg);
+                }
+            })
+            .catch(function(err) {
+                btn.disabled = false;
+                btn.innerHTML = '<span>⚡</span> Testar Conexão InfinitePay Agora';
+                box.style.display = 'block';
+                box.style.background = 'rgba(239, 68, 68, 0.12)';
+                box.style.color = '#ef4444';
+                box.textContent = 'Erro de conexão: ' + err;
             });
         }
 

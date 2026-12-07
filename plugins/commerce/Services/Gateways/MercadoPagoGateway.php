@@ -74,7 +74,7 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         if ($this->isConfigured()) {
             try {
                 // Caso 1: Checkout Pro (Preferências) ou Fallback para aplicação de Orders/Checkout Pro
-                if ($method === 'checkout_pro' || ($method === 'credit_card' && empty($paymentInput['card_token']))) {
+                if ($method === 'checkout_pro' || $method === 'debit_card' || ($method === 'credit_card' && empty($paymentInput['card_token']))) {
                     $prefResult = $this->createPreferenceRedirect($orderData, $orderRef, $total, $studentName, $studentEmail, $baseUrl);
                     if ($prefResult !== null) {
                         return $prefResult;
@@ -527,12 +527,15 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         }
         $absBase = rtrim($absBase, '/');
 
+        $isCart = !empty($orderData['is_cart']);
         $backUrl = $isProduct
             ? ($absBase . '/checkout/sucesso/' . rawurlencode($orderRef))
             : ($absBase . '/aluno/painel');
-        $failureBackUrl = $isProduct
-            ? ($absBase . '/checkout/produto/' . (int)($orderData['item_id'] ?? 0))
-            : ($absBase . '/aluno/painel');
+        $failureBackUrl = $isCart
+            ? ($absBase . '/checkout/carrinho?cancelled=1')
+            : ($isProduct
+                ? ($absBase . '/checkout/produto/' . (int)($orderData['item_id'] ?? 0))
+                : ($absBase . '/aluno/painel'));
 
         $prefPayload = [
             'items' => [

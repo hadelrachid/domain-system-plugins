@@ -819,6 +819,22 @@ class CheckoutController
                     // Mantém fluxo mesmo se falhar gravação do txId pendente
                 }
             }
+            $successUrl = $baseUrl . '/checkout/sucesso/' . urlencode($orderRef);
+            if ($paymentResult->pixQrCode || $paymentResult->pixCopiaECola || $paymentResult->boletoUrl) {
+                $pendingData = [
+                    'pix_qr_code'      => $paymentResult->pixQrCode,
+                    'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
+                    'boleto_url'       => $paymentResult->boletoUrl,
+                    'payment_method'   => (string)($paymentResult->paymentMethod ?: $paymentMethod),
+                    'gateway'          => $gatewayId,
+                    'saved_at'         => date('Y-m-d H:i:s'),
+                ];
+                $this->session->set('commerce_pending_payment_' . $orderRef, $pendingData);
+                try {
+                    $this->orderRepo->updateMetadata($orderId, ['pending_payment' => $pendingData]);
+                } catch (\Throwable $e) {
+                }
+            }
             $payload = [
                 'success'           => true,
                 'status'            => 'pending',
@@ -827,6 +843,7 @@ class CheckoutController
                 'pix_copia_e_cola'  => $paymentResult->pixCopiaECola,
                 'pix_qr_code'       => $paymentResult->pixQrCode,
                 'boleto_url'        => $paymentResult->boletoUrl,
+                'success_url'       => $successUrl,
                 'redirect_url'      => $paymentResult->redirectUrl,
                 'message'           => $paymentResult->message,
             ];
@@ -907,18 +924,20 @@ class CheckoutController
 
         // Confirmação ativa (fallback de webhook): consulta a API oficial do gateway e delega ao
         // PaymentApprovalCoordinator (transição atômica pending -> paid + lease + fulfillment recuperável).
-        if (!$isPaid && $status === 'pending' && !empty($order['transaction_id'])) {
+        if (!$isPaid && $status === 'pending' && (!empty($order['transaction_id']) || ($order['gateway'] ?? '') === 'infinitepay')) {
             $gwId = (string)($order['gateway'] ?? '');
             $gateway = $gwId !== '' ? $this->gatewayRegistry->get($gwId) : null;
             if ($gateway !== null && method_exists($gateway, 'checkPaymentStatus')) {
-                $remote = $gateway->checkPaymentStatus((string)$order['transaction_id']);
+                $lookupKey = ($gwId === 'infinitepay') ? $orderRef : (string)$order['transaction_id'];
+                $remote = $gateway->checkPaymentStatus($lookupKey);
                 if (is_array($remote) && ($remote['status'] ?? '') === 'approved') {
                     $paidAmt = round((float)($remote['total'] ?? 0.0), 2);
                     $expectedAmt = round((float)($order['total'] ?? 0.0), 2);
                     if ($expectedAmt <= 0.0 || $paidAmt + 0.01 >= $expectedAmt) {
+                        $txId = (string)($remote['transaction_id'] ?? $order['transaction_id'] ?? $orderRef);
                         $approvalRes = $this->approveViaCoordinator(
                             $order,
-                            (string)$order['transaction_id'],
+                            $txId,
                             ['order_ref' => $orderRef]
                         );
                         if (in_array($approvalRes['outcome'], ['approved', 'fulfillment_pending'], true)) {
@@ -1076,6 +1095,64 @@ class CheckoutController
         return Response::redirect($pendingRedirect);
     }
 
+    /**
+     * Retorno após pagamento na InfinitePay: GET /checkout/infinitepay/success
+     */
+    public function infinitePaySuccess(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $orderRef = trim((string)($request->input('order_ref') ?? $request->input('order_nsu') ?? ''));
+        $transactionNsu = trim((string)($request->input('transaction_nsu') ?? ''));
+        $slug = trim((string)($request->input('slug') ?? $request->input('invoice_slug') ?? ''));
+
+        $order = $orderRef !== '' ? $this->orderRepo->findByOrderRef($orderRef) : null;
+        if (!$order) {
+            return Response::redirect($baseUrl . '/minha-conta?payment_status=error&message=' . urlencode('Pedido não localizado.'));
+        }
+
+        $isPhysical = in_array((string)($order['item_type'] ?? ''), ['dropship_product', 'dropship', 'product'], true);
+        $fallbackBase = $isPhysical ? ($baseUrl . '/minha-conta') : ($baseUrl . '/aluno/painel');
+        $approvedRedirect = $isPhysical
+            ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef) . '?payment_status=approved&gateway=infinitepay')
+            : ($baseUrl . '/aluno/painel?payment_status=approved&gateway=infinitepay&order_ref=' . urlencode($orderRef));
+        $pendingRedirect = $isPhysical
+            ? ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef) . '?payment_status=pending&gateway=infinitepay')
+            : ($baseUrl . '/aluno/painel?payment_status=pending&gateway=infinitepay&order_ref=' . urlencode($orderRef));
+
+        if (($order['status'] ?? '') === 'paid') {
+            return Response::redirect($approvedRedirect);
+        }
+
+        $gateway = $this->gatewayRegistry->get('infinitepay');
+        if ($gateway instanceof \DomainSystem\Plugins\commerce\Services\Gateways\InfinitePayGateway && $gateway->isConfigured()) {
+            $verified = $gateway->checkPaymentStatus(
+                $orderRef,
+                $transactionNsu !== '' ? $transactionNsu : null,
+                $slug !== '' ? $slug : null
+            );
+            if (is_array($verified) && ($verified['status'] ?? '') === 'approved') {
+                $expectedTotal = round((float)($order['total'] ?? 0.0), 2);
+                $paidTotal = round((float)($verified['total'] ?? 0.0), 2);
+                if ($expectedTotal > 0.0 && $paidTotal > 0.0 && ($paidTotal + 0.01) < $expectedTotal) {
+                    error_log(sprintf(
+                        '[commerce] Valor divergente na InfinitePay order=%s pago=%.2f esperado=%.2f',
+                        $orderRef,
+                        $paidTotal,
+                        $expectedTotal
+                    ));
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
+                }
+
+                $txId = (string)($verified['transaction_id'] ?? ($transactionNsu !== '' ? $transactionNsu : $orderRef));
+                $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
+
+                return Response::redirect($approvedRedirect);
+            }
+        }
+
+        return Response::redirect($pendingRedirect);
+    }
+
     private function canAccessOrder(array $order): bool
     {
         $role = (string)$this->session->get('user_role', '');
@@ -1174,12 +1251,27 @@ class CheckoutController
             }
         }
 
+        $pendingPayment = null;
+        if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
+            $decodedOrderMeta = json_decode($order['metadata_json'], true);
+            if (is_array($decodedOrderMeta) && isset($decodedOrderMeta['pending_payment']) && is_array($decodedOrderMeta['pending_payment'])) {
+                $pendingPayment = $decodedOrderMeta['pending_payment'];
+            }
+        }
+        if ($pendingPayment === null) {
+            $sessionPending = $this->session->get('commerce_pending_payment_' . $orderRef, null);
+            if (is_array($sessionPending)) {
+                $pendingPayment = $sessionPending;
+            }
+        }
+
         $html = $this->renderView('front/success', [
-            'baseUrl'       => $baseUrl,
-            'order'         => $order,
-            'item'          => $itemData,
-            'orderItems'    => $orderItems,
-            'dropshipOrder' => $dropshipOrder,
+            'baseUrl'        => $baseUrl,
+            'order'          => $order,
+            'item'           => $itemData,
+            'orderItems'     => $orderItems,
+            'dropshipOrder'  => $dropshipOrder,
+            'pendingPayment' => $pendingPayment,
         ]);
 
         return new ViewResponse($html);

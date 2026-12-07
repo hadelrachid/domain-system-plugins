@@ -164,6 +164,9 @@ class OrdersAdminController
                 'stripe_secret_key'        => trim((string)$request->input('stripe_secret_key', '')),
                 'stripe_publishable_key'   => trim((string)$request->input('stripe_publishable_key', '')),
                 'stripe_webhook_secret'    => trim((string)$request->input('stripe_webhook_secret', '')),
+                'infinitepay_enabled'      => (bool)$request->input('infinitepay_enabled'),
+                'infinitepay_handle'       => ltrim(trim((string)$request->input('infinitepay_handle', '')), '$'),
+                'infinitepay_api_key'      => trim((string)$request->input('infinitepay_api_key', '')),
                 'hotmart_enabled'          => (bool)$request->input('hotmart_enabled'),
                 'hotmart_hottok'           => trim((string)$request->input('hotmart_hottok', '')),
                 'eduzz_enabled'            => (bool)$request->input('eduzz_enabled'),
@@ -272,6 +275,34 @@ class OrdersAdminController
         }
 
         $result = $ppGateway->testCredentials($clientId, $clientSecret, $sandboxOverride);
+
+        return new JsonResponse([
+            'success' => true,
+            'result'  => $result,
+        ]);
+    }
+
+    /**
+     * Testa credenciais da InfinitePay em tempo real: POST /admin/commerce/test-infinitepay
+     */
+    public function testInfinitePay(Request $request): ResponseInterface
+    {
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expectedToken = (string)$this->session->getCsrfToken();
+        if ($token === '' || !hash_equals($expectedToken, $token)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $handle = ltrim(trim((string)$request->input('handle', '')), '$');
+        $apiKey = trim((string)$request->input('api_key', ''));
+
+        $gateway = new \DomainSystem\Plugins\commerce\Services\Gateways\InfinitePayGateway(
+            handle: $handle !== '' ? $handle : null,
+            apiKey: $apiKey !== '' ? $apiKey : null,
+            settings: $this->settings
+        );
+
+        $result = $gateway->testCredentials();
 
         return new JsonResponse([
             'success' => true,

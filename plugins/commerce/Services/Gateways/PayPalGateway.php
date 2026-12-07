@@ -105,13 +105,16 @@ class PayPalGateway implements PaymentGatewayInterface
 
                 $itemType = (string)($orderData['item_type'] ?? 'course');
                 $isProduct = in_array($itemType, ['dropship_product', 'dropship', 'product'], true);
+                $isCart = !empty($orderData['is_cart']);
                 $cancelPrefix = $isProduct ? '/checkout/produto/' : '/checkout/curso/';
                 $brandName = (defined('SITE_NAME') && trim((string)SITE_NAME) !== '')
                     ? substr(trim((string)SITE_NAME), 0, 127)
                     : ($isProduct ? 'Loja Oficial' : 'Academy');
 
                 $returnUrl = $this->resolveAbsoluteUrl('/checkout/paypal/success?order_ref=' . urlencode($orderRef));
-                $cancelUrl = $this->resolveAbsoluteUrl($cancelPrefix . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
+                $cancelUrl = $isCart
+                    ? $this->resolveAbsoluteUrl('/checkout/carrinho?cancelled=1')
+                    : $this->resolveAbsoluteUrl($cancelPrefix . (int)($orderData['item_id'] ?? 0) . '?cancelled=1');
 
                 $orderPayload = [
                     'intent'         => 'CAPTURE',

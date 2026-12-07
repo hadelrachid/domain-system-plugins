@@ -72,6 +72,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('commerce.register_item_resolvers');
         $os->listenHook('commerce.register_stock_guards');
+        $os->provideHook('domain_drop.register_tracking_providers');
+        $os->provideHook('domain_drop.tracking.updated');
         $os->listenHook('payment.approved');
         $os->listenHook('payment.refunded');
         $os->listenHook('dropship.order_created');
@@ -272,11 +274,37 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
-        $runtime->singleton(CustomerAccountController::class, function () use ($runtime) {
+        $runtime->singleton(CustomerAccountController::class, function ($c = null) use ($runtime) {
             $themeManager = null;
             try {
                 $themeManager = $runtime->getLink('core.theme');
             } catch (Throwable $e) {
+            }
+
+            // Callback desacoplado (DIP) para listar pedidos financeiros (pendentes, pagos, cancelados) do commerce
+            $commerceOrdersFinder = null;
+            if (interface_exists(\DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface::class)
+                && $runtime->has(\DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface::class)
+            ) {
+                $commerceOrdersFinder = static function (int $customerId, string $customerEmail = '') use ($c, $runtime): array {
+                    try {
+                        $repo = (is_object($c) && method_exists($c, 'make'))
+                            ? $c->make(\DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface::class)
+                            : $runtime->make(\DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface::class);
+                        if ($customerId <= 0) {
+                            return [];
+                        }
+                        $rows = $repo->getUserOrders($customerId);
+                        foreach ($rows as &$row) {
+                            $oid = (int)($row['id'] ?? 0);
+                            $row['items'] = $oid > 0 ? $repo->findOrderItems($oid) : [];
+                        }
+                        unset($row);
+                        return $rows;
+                    } catch (Throwable $e) {
+                        return [];
+                    }
+                };
             }
 
             return new CustomerAccountController(
@@ -289,7 +317,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 themeManager: $themeManager,
                 apiClient: $runtime->make(AliExpressApiClientInterface::class),
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
-                demandTracker: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface::class)
+                demandTracker: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface::class),
+                commerceOrdersFinder: $commerceOrdersFinder
             );
         });
 
@@ -394,11 +423,43 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        // Container Abstrato da Esteira de Rastreios (SOLID / DIP — provedores injetáveis por fornecedor)
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class, function () use ($runtime) {
+            return new \DomainSystem\Plugins\domain_drop\Repositories\PdoShipmentRepository($runtime->getLink('core.db'));
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class, function () use ($runtime) {
+            $providers = [
+                new \DomainSystem\Plugins\domain_drop\Services\Tracking\AliExpressTrackingProvider(
+                    $runtime->make(AliExpressApiClientInterface::class)
+                ),
+            ];
+            $dispatcher = null;
+            try {
+                $link = $runtime->getLink('core.events');
+                if ($link instanceof \DomainSystem\Core\Contracts\EventDispatcherInterface) {
+                    $dispatcher = $link;
+                    $bucket = new \ArrayObject($providers);
+                    $dispatcher->dispatch('domain_drop.register_tracking_providers', $bucket);
+                    $providers = $bucket->getArrayCopy();
+                }
+            } catch (Throwable $e) {
+                $dispatcher = null;
+            }
+
+            return new \DomainSystem\Plugins\domain_drop\Services\DropshipTrackingService(
+                shipmentRepo: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ShipmentRepositoryInterface::class),
+                providers: $providers,
+                dispatcher: $dispatcher
+            );
+        });
+
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class, function () use ($runtime) {
             return new \DomainSystem\Plugins\domain_drop\Services\AliExpressOrderDispatchService(
                 apiClient: $runtime->make(AliExpressApiClientInterface::class),
                 orderRepo: $runtime->make(DropshipOrderRepositoryInterface::class),
-                catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class)
+                catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
+                trackingContainer: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
             );
         });
 
@@ -564,6 +625,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/sair', [CustomerAccountController::class, 'logout'], 'domain_drop');
             $router->addRoute('POST', '/sair', [CustomerAccountController::class, 'logout'], 'domain_drop');
             $router->addRoute('GET', '/minha-conta', [CustomerAccountController::class, 'account'], 'domain_drop');
+            $router->addRoute('GET', '/meus-pedidos', [CustomerAccountController::class, 'account'], 'domain_drop');
             $router->addRoute('POST', '/minha-conta/endereco', [CustomerAccountController::class, 'updateAddress'], 'domain_drop');
             $router->addRoute('POST', '/minha-conta/reclamar', [CustomerAccountController::class, 'submitComplaint'], 'domain_drop');
             $router->addRoute('GET', '/dropship/disputes/attachment/{id}/{file}', [CustomerAccountController::class, 'serveAttachment'], 'domain_drop');
@@ -904,7 +966,25 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
 
             // P1: Envia 1 único e-mail consolidado ao cliente (em vez de N e-mails para um carrinho com N itens)
+            // + Insere cada ordem aceita na Esteira (Container) de Rastreios
             if ($createdDropOrders !== []) {
+                try {
+                    /** @var \DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer */
+                    $trackingContainer = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class);
+                    foreach ($createdDropOrders as $cOrder) {
+                        $trackingContainer->enqueueShipment([
+                            'order_ref'         => (string)($cOrder['order_ref'] ?? ''),
+                            'customer_email'    => (string)($cOrder['customer_email'] ?? ''),
+                            'seller_name'       => (string)($cOrder['seller_name'] ?? 'Fornecedor Oficial'),
+                            'product_title'     => (string)($cOrder['product_title'] ?? ''),
+                            'provider'          => 'aliexpress_cainiao',
+                            'provider_order_id' => (string)($cOrder['aliexpress_order_id'] ?? ''),
+                            'tracking_code'     => (string)($cOrder['tracking_code'] ?? ''),
+                        ]);
+                    }
+                } catch (Throwable $e) {
+                    error_log('[DomainDrop] Falha ao registrar pedidos na esteira de rastreios: ' . $e->getMessage());
+                }
                 try {
                     /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifService */
                     $notifService = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);

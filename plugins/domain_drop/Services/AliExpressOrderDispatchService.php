@@ -9,6 +9,7 @@ use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderCreatorInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface;
 use Throwable;
 
 /**
@@ -57,7 +58,8 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
     public function __construct(
         private readonly AliExpressApiClientInterface $apiClient,
         private readonly DropshipOrderRepositoryInterface $orderRepo,
-        private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null
+        private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null,
+        private readonly ?TrackingContainerInterface $trackingContainer = null
     ) {
     }
 
@@ -174,6 +176,23 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             $primaryAeOrderId,
             !empty($order['tracking_code']) ? (string)$order['tracking_code'] : null
         );
+
+        // Registra automaticamente na Esteira (Container) de Rastreios com o ID do pedido retornado pelo vendedor/AliExpress
+        if ($this->trackingContainer !== null) {
+            try {
+                $this->trackingContainer->enqueueShipment([
+                    'order_ref'         => $orderRef,
+                    'customer_email'    => (string)($order['customer_email'] ?? ''),
+                    'seller_name'       => (string)($order['seller_name'] ?? 'Fornecedor AliExpress'),
+                    'product_title'     => (string)($order['product_title'] ?? ''),
+                    'provider'          => 'aliexpress_cainiao',
+                    'provider_order_id' => $primaryAeOrderId,
+                    'tracking_code'     => (string)($order['tracking_code'] ?? ''),
+                ]);
+            } catch (Throwable $e) {
+                error_log("[AliExpressOrderDispatchService] Falha ao enfileirar rastreio de {$orderRef}: " . $e->getMessage());
+            }
+        }
 
         return [
             'success'             => true,

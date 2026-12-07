@@ -56,6 +56,13 @@ interface OrderRepositoryInterface
     public function updateStatus(int $orderId, string $status, ?string $transactionId = null): bool;
 
     /**
+     * Mescla chaves adicionais no campo `metadata_json` do pedido (ex.: `pending_payment` com QR Code PIX/Boleto).
+     *
+     * @param array<string, mixed> $metadataPatch
+     */
+    public function updateMetadata(int $orderId, array $metadataPatch): bool;
+
+    /**
      * Transição atômica `pending -> paid` (impede corrida entre polling e webhook).
      */
     public function markPaidIfPending(int $orderId, ?string $transactionId = null): bool;

@@ -24,6 +24,9 @@ use Throwable;
  */
 class CustomerAccountController
 {
+    /** @var callable|null */
+    private $commerceOrdersFinder;
+
     public function __construct(
         private readonly DropshipCustomerRepositoryInterface $customerRepo,
         private readonly DropshipOrderRepositoryInterface $orderRepo,
@@ -34,8 +37,10 @@ class CustomerAccountController
         private readonly ?ThemeManagerInterface $themeManager = null,
         private readonly ?AliExpressApiClientInterface $apiClient = null,
         private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface $demandTracker = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface $demandTracker = null,
+        ?callable $commerceOrdersFinder = null
     ) {
+        $this->commerceOrdersFinder = $commerceOrdersFinder;
     }
 
     public function showRegister(Request $request): ResponseInterface
@@ -215,8 +220,15 @@ class CustomerAccountController
     {
         $baseUrl = $this->baseUrl();
         if (!$this->isLoggedIn()) {
-            $this->session->setFlash('error', 'Faça login ou crie sua conta para visualizar pedidos e abrir reclamações.');
-            return Response::redirect($baseUrl . '/entrar');
+            $rawReq = trim((string)($request->server['REQUEST_URI'] ?? ''));
+            $reqPath = ($rawReq !== '' && str_starts_with($rawReq, '/'))
+                ? $rawReq
+                : ($baseUrl . '/meus-pedidos');
+            if ($baseUrl !== '' && !str_starts_with($reqPath, $baseUrl . '/') && $reqPath !== $baseUrl) {
+                $reqPath = $baseUrl . $reqPath;
+            }
+            $this->session->setFlash('info', '📦 Faça login ou crie sua conta para visualizar seus pedidos (pendentes, pagos e cancelados) e rastreios.');
+            return Response::redirect($baseUrl . '/entrar?redirect=' . rawurlencode($reqPath));
         }
 
         $customerId = (int)$this->session->get('customer_id', 0);
@@ -232,13 +244,104 @@ class CustomerAccountController
         $orderRefs = array_values(array_filter(array_map(static fn (array $o): string => (string)($o['order_ref'] ?? ''), $orders)));
         $disputesByOrder = $this->disputeRepo->mapByOrderRefs($orderRefs);
 
+        $dropshipByBaseRef = [];
         foreach ($orders as &$order) {
             $ref = (string)($order['order_ref'] ?? '');
             $orderDisputes = $disputesByOrder[$ref] ?? [];
             $order['disputes'] = $orderDisputes;
             $order['sla'] = $this->slaService->calculate($order, $orderDisputes);
+            $st = strtolower(trim((string)($order['status'] ?? 'paid')));
+            $order['status_bucket'] = match ($st) {
+                'pending'                         => 'pending',
+                'cancelled', 'canceled', 'refunded', 'failed' => 'cancelled',
+                default                           => 'paid',
+            };
+            $baseRef = preg_replace('/-L\d+$/', '', $ref) ?? $ref;
+            $dropshipByBaseRef[$baseRef] = true;
         }
         unset($order);
+
+        // Mescla pedidos financeiros do commerce (pendentes PIX/Boleto, cancelados, estornados ou pagos ainda em fila)
+        if ($this->commerceOrdersFinder !== null) {
+            try {
+                $commerceOrders = ($this->commerceOrdersFinder)($customerId, $customerEmail);
+                if (is_array($commerceOrders)) {
+                    foreach ($commerceOrders as $co) {
+                        if (!is_array($co)) {
+                            continue;
+                        }
+                        $itemType = strtolower(trim((string)($co['item_type'] ?? '')));
+                        if (!in_array($itemType, ['dropship_product', 'dropship', 'product'], true)) {
+                            continue;
+                        }
+                        $cRef = trim((string)($co['order_ref'] ?? ''));
+                        if ($cRef === '' || isset($dropshipByBaseRef[$cRef])) {
+                            continue;
+                        }
+                        $meta = [];
+                        if (!empty($co['metadata_json']) && is_string($co['metadata_json'])) {
+                            $decoded = json_decode($co['metadata_json'], true);
+                            if (is_array($decoded)) {
+                                $meta = $decoded;
+                            }
+                        }
+                        $cStatus = strtolower(trim((string)($co['status'] ?? 'pending')));
+                        $bucket = match ($cStatus) {
+                            'pending'                                      => 'pending',
+                            'cancelled', 'canceled', 'refunded', 'failed'  => 'cancelled',
+                            default                                        => 'paid',
+                        };
+                        $cItems = is_array($co['items'] ?? null) ? $co['items'] : [];
+                        $title = (string)($meta['item_title'] ?? $meta['product_title'] ?? 'Pedido na Loja');
+                        if ($cItems !== [] && count($cItems) > 1) {
+                            $title = sprintf('%s (+%d item(ns))', (string)($cItems[0]['title'] ?? $title), count($cItems) - 1);
+                        } elseif ($cItems !== [] && !empty($cItems[0]['title'])) {
+                            $title = (string)$cItems[0]['title'];
+                        }
+                        $orders[] = [
+                            'order_ref'      => $cRef,
+                            'product_title'  => $title,
+                            'total_paid_brl' => round((float)($co['total'] ?? 0.0), 2),
+                            'status'         => $cStatus,
+                            'status_bucket'  => $bucket,
+                            'gateway'        => (string)($co['gateway'] ?? ''),
+                            'payment_method' => (string)($co['payment_method'] ?? ''),
+                            'created_at'     => (string)($co['created_at'] ?? ''),
+                            'tracking_code'  => '',
+                            'items'          => $cItems,
+                            'has_pending_pay'=> !empty($meta['pending_payment']),
+                            'source'         => 'commerce',
+                            'sla'            => [
+                                'label'         => $bucket === 'pending'
+                                    ? 'Aguardando Pagamento'
+                                    : ($bucket === 'cancelled' ? 'Pedido Cancelado / Estornado' : 'Pagamento Aprovado • Em Fila de Separação'),
+                                'tone'          => $bucket === 'pending' ? 'warning' : ($bucket === 'cancelled' ? 'danger' : 'info'),
+                                'bar_percent'   => $bucket === 'paid' ? 25 : 0,
+                                'expected_days' => 7,
+                            ],
+                        ];
+                    }
+                }
+            } catch (Throwable $ignored) {
+            }
+        }
+
+        // Ordena do mais recente para o mais antigo
+        usort($orders, static function (array $a, array $b): int {
+            return strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? ''));
+        });
+
+        $orderCounts = ['all' => count($orders), 'pending' => 0, 'paid' => 0, 'cancelled' => 0];
+        foreach ($orders as $oItem) {
+            $b = (string)($oItem['status_bucket'] ?? 'paid');
+            if (isset($orderCounts[$b])) {
+                $orderCounts[$b]++;
+            }
+        }
+        $activeOrderTab = strtolower(trim((string)$request->input('status', 'all')));
+        if (!in_array($activeOrderTab, ['all', 'pending', 'paid', 'cancelled'], true)) {
+            $activeOrderTab = 'all';
+        }
 
         $disputes = $this->disputeRepo->findByCustomerEmail($customerEmail);
         $csrfToken = (string)$this->session->getCsrfToken();

@@ -55,6 +55,27 @@ interface ShoppingCartServiceInterface
     public function removeItem(string $cartId, string $itemType, int $itemId, string $sku = ''): array;
 
     /**
+     * Cancela explicitamente um item do carrinho registrando o motivo no histórico comportamental.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancelItem(string $cartId, string $itemType, int $itemId, string $sku = '', string $reason = ''): array;
+
+    /**
+     * Retorna o histórico de eventos comportamentais do carrinho (adição, remoção, cancelamento, conversão).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getHistory(string $cartId, int $limit = 50): array;
+
+    /**
+     * Retorna o histórico comportamental de compras/intenções de um cliente autenticado.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getUserHistory(int $userId, int $limit = 100): array;
+
+    /**
      * Retorna o carrinho hidratado com itens e totais calculados.
      *
      * @return array<string, mixed>|null

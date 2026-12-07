@@ -232,6 +232,22 @@ final class CartControllerTest extends TestCase
 
         $savedOrder = $orderRepo->findByOrderRef((string)$body['order_ref']);
         $this->assertSame(77, (int)$savedOrder['user_id']);
+
+        // Verifica persistência do PIX no banco (metadata_json) para sobreviver a F5 / troca de dispositivo
+        $savedMeta = json_decode((string)($savedOrder['metadata_json'] ?? ''), true);
+        $this->assertIsArray($savedMeta);
+        $this->assertSame('BASE64_QR_IMG', $savedMeta['pending_payment']['pix_qr_code'] ?? null);
+        $this->assertSame('00020126580014br.gov.bcb.pix...', $savedMeta['pending_payment']['pix_copia_e_cola'] ?? null);
+
+        // Verifica que showCartCheckout retorna ViewResponse com botões visuais (sem combobox <select>)
+        $controller->addItem(new Request([], ['csrf_token' => 'csrf_pix_1', 'item_type' => 'dropship_product', 'item_id' => 33, 'quantity' => 1]));
+        $registry->method('getAll')->willReturn([$pixGateway]);
+        $checkoutPage = $controller->showCartCheckout(new Request([], []));
+        $this->assertInstanceOf(\DomainSystem\Core\Http\Responses\ViewResponse::class, $checkoutPage);
+        $html = (string)$checkoutPage->getContent();
+        $this->assertStringContainsString('ds-pay-btn', $html);
+        $this->assertStringContainsString('PIX Brasil', $html);
+        $this->assertStringNotContainsString('<select', $html);
     }
 
     public function testMerchantAlertEmailListsAllItemsOfMultiItemCart(): void
@@ -350,6 +366,11 @@ final class CartControllerTest extends TestCase
         $this->assertSame(200.0, (float)$apiData['seller_groups'][0]['seller_total']);
         $this->assertSame('Loja Beta', $apiData['seller_groups'][1]['seller_name']);
         $this->assertSame(75.0, (float)$apiData['seller_groups'][1]['seller_total']);
+
+        // 1.1 GET /carrinho renderiza HTML 200 sem erro de Response
+        $cartPage = $controller->showCart(new Request([], []));
+        $this->assertSame(200, $cartPage->getStatusCode());
+        $this->assertStringContainsString('Meu Carrinho', (string)$cartPage->getContent());
 
         // 2. GET /checkout/carrinho sem login redireciona para /entrar?redirect=...
         $showRes = $controller->showCartCheckout(new Request([], []));

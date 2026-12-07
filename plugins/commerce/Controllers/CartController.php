@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\commerce\Controllers;
 
 use DomainException;
+use DomainSystem\Core\Contracts\EventDispatcherInterface;
 use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
-use DomainSystem\Core\Http\Responses\HtmlResponse;
-use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Response;
+use DomainSystem\Core\Http\Responses\JsonResponse;
+use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\commerce\Contracts\CartCheckoutValidatorInterface;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
@@ -33,6 +34,8 @@ final class CartController
 
     /** @var callable|null */
     private $dropshipCustomerFinder;
+    /** @var callable|null */
+    private $dropshipCustomerAddressSaver;
 
     public function __construct(
         private readonly SessionManagerInterface $session,
@@ -44,9 +47,12 @@ final class CartController
         private readonly PaymentApprovalCoordinator $approvalCoordinator,
         private readonly ?MerchantEmailAlertService $alertService = null,
         private readonly ?CommerceSettingsInterface $settings = null,
-        ?callable $dropshipCustomerFinder = null
+        ?callable $dropshipCustomerFinder = null,
+        ?callable $dropshipCustomerAddressSaver = null,
+        private readonly ?EventDispatcherInterface $dispatcher = null
     ) {
         $this->dropshipCustomerFinder = $dropshipCustomerFinder;
+        $this->dropshipCustomerAddressSaver = $dropshipCustomerAddressSaver;
     }
 
     /**
@@ -64,7 +70,11 @@ final class CartController
             'total'          => 0.0,
         ];
         $sellerGroups = $this->groupItemsBySeller(!empty($validation['items']) ? $validation['items'] : ($cart['items'] ?? []));
-        $isLoggedIn = $this->resolveAuthenticatedUserId() > 0;
+        $authUserId = $this->resolveAuthenticatedUserId();
+        $isLoggedIn = $authUserId > 0;
+        $cartHistory = $isLoggedIn
+            ? $this->cartService->getUserHistory($authUserId, 20)
+            : $this->cartService->getHistory((string)($cart['id'] ?? ''), 20);
         $csrfToken = (string)$this->session->getCsrfToken();
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
@@ -72,7 +82,7 @@ final class CartController
         require dirname(__DIR__) . '/views/front/cart.php';
         $html = (string)ob_get_clean();
 
-        return new HtmlResponse($html);
+        return new ViewResponse($html);
     }
 
     /**
@@ -229,6 +239,29 @@ final class CartController
     }
 
     /**
+     * Cancela um item específico do carrinho registrando motivo no histórico comportamental: POST /api/cart/cancel
+     */
+    public function cancelItem(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $itemType = trim((string)$request->input('item_type', 'dropship_product'));
+        $itemId = (int)$request->input('item_id', 0);
+        $sku = trim((string)$request->input('sku', ''));
+        $reason = trim((string)$request->input('reason', 'cancelado_pelo_cliente'));
+
+        $cart = $this->resolveCurrentCart();
+        $updated = $this->cartService->cancelItem((string)$cart['id'], $itemType, $itemId, $sku, $reason);
+
+        return new JsonResponse([
+            'success' => true,
+            'cart'    => $updated,
+        ]);
+    }
+
+    /**
      * Limpa todos os itens do carrinho: POST /api/cart/clear
      */
     public function clearCart(Request $request): ResponseInterface
@@ -252,6 +285,10 @@ final class CartController
      */
     public function validateCart(Request $request): ResponseInterface
     {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
         $cart = $this->resolveCurrentCart();
         $validation = $this->validator->validate($cart);
 
@@ -288,20 +325,30 @@ final class CartController
 
         $gateways = [];
         foreach ($this->gatewayRegistry->getAll() as $gw) {
-            if (in_array(strtolower((string)$gw->getId()), self::WEBHOOK_ONLY_GATEWAYS, true)) {
+            $gwId = strtolower((string)$gw->getId());
+            if (in_array($gwId, self::WEBHOOK_ONLY_GATEWAYS, true)) {
                 continue;
             }
-            if ($gw->isConfigured()) {
-                $gateways[] = $gw;
+            if (!$gw->isConfigured()) {
+                continue;
             }
+            if ($this->settings !== null) {
+                $isEnabled = (bool)$this->settings->get($gwId . '_enabled', $gwId === 'mercadopago');
+                if (!$isEnabled) {
+                    continue;
+                }
+            }
+            $gateways[] = $gw;
         }
         $csrfToken = (string)$this->session->getCsrfToken();
+        $pixLogoUrl = $this->resolvePaymentLogoUrl('pix', $baseUrl);
+        $infinitePayLogoUrl = $this->resolvePaymentLogoUrl('infinitepay', $baseUrl);
 
         ob_start();
         require dirname(__DIR__) . '/views/front/cart_checkout.php';
         $html = (string)ob_get_clean();
 
-        return new HtmlResponse($html);
+        return new ViewResponse($html);
     }
 
     /**
@@ -344,14 +391,33 @@ final class CartController
         if ($gateway === null || !$gateway->isConfigured()) {
             return new JsonResponse(['success' => false, 'message' => 'Gateway de pagamento inválido ou não configurado.'], 422);
         }
+        if ($this->settings !== null) {
+            $allSettings = $this->settings->all();
+            $enabledKey = $gatewayId . '_enabled';
+            if (is_array($allSettings) && array_key_exists($enabledKey, $allSettings) && !$allSettings[$enabledKey]) {
+                return new JsonResponse(['success' => false, 'message' => 'Este meio de pagamento está desativado no momento.'], 409);
+            }
+        }
 
         $customerName = trim((string)$request->input('customer_name', (string)$this->session->get('user_name', 'Cliente')));
         $customerEmail = strtolower(trim((string)$request->input('customer_email', (string)$this->session->get('user_email', ''))));
-        $customerCpf = trim((string)$request->input('customer_cpf', ''));
+        $customerCpf = preg_replace('/\D/', '', trim((string)$request->input('customer_cpf', ''))) ?? '';
         $customerPhone = trim((string)$request->input('customer_phone', ''));
 
         if ($customerEmail === '' || !filter_var($customerEmail, FILTER_VALIDATE_EMAIL)) {
             return new JsonResponse(['success' => false, 'message' => 'Informe um e-mail válido para continuar.'], 422);
+        }
+
+        if (
+            in_array($paymentMethod, ['pix', 'boleto'], true)
+            && strlen($customerCpf) !== 11
+            && $gateway instanceof \DomainSystem\Plugins\commerce\Services\Gateways\MercadoPagoGateway
+            && !$gateway->isSandbox()
+        ) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => 'Por favor, informe seu CPF (11 dígitos) para emitir o ' . ($paymentMethod === 'pix' ? 'PIX' : 'Boleto Bancário') . '.',
+            ], 422);
         }
 
         $shippingTotal = round((float)($validation['shipping_total'] ?? 0.0), 2);
@@ -416,19 +482,68 @@ final class CartController
             $this->session->set('checkout_owned_order_refs', $ownedRefs);
         }
 
+        // Salva endereço e contato na conta do cliente autenticado para próximas compras
+        $isPhysicalCart = in_array((string)$firstItem['item_type'], ['dropship_product', 'dropship', 'product'], true);
+        $customerIdToSave = (int)$this->session->get('customer_id', 0);
+        if ($isPhysicalCart && $customerIdToSave > 0 && $this->dropshipCustomerAddressSaver !== null) {
+            if ($shippingAddress['zip'] !== '' && $shippingAddress['street'] !== '') {
+                try {
+                    ($this->dropshipCustomerAddressSaver)($customerIdToSave, $customerEmail, [
+                        'shipping_zip'          => $shippingAddress['zip'],
+                        'shipping_address'      => $shippingAddress['street'],
+                        'shipping_number'       => $shippingAddress['number'],
+                        'shipping_complement'   => $shippingAddress['complement'],
+                        'shipping_neighborhood' => $shippingAddress['neighborhood'],
+                        'shipping_city'         => $shippingAddress['city'],
+                        'shipping_state'        => $shippingAddress['state'],
+                        'phone'                 => $customerPhone,
+                        'cpf'                   => $customerCpf,
+                    ]);
+                } catch (Throwable $ignored) {
+                }
+            }
+        }
+
+        if ($isPhysicalCart && $this->dispatcher !== null) {
+            try {
+                $this->dispatcher->dispatch('dropship.order_created', [
+                    'order_id'          => $orderId,
+                    'order_ref'         => $orderRef,
+                    'user_id'           => $userId,
+                    'item_id'           => (int)$firstItem['item_id'],
+                    'item_type'         => (string)$firstItem['item_type'],
+                    'total'             => $total,
+                    'customer_name'     => $customerName,
+                    'customer_email'    => $customerEmail,
+                    'customer_phone'    => $customerPhone,
+                    'customer_document' => $customerCpf,
+                    'gateway'           => $gatewayId,
+                    'payment_method'    => $paymentMethod,
+                    'status'            => 'pending',
+                    'shipping_price'    => $shippingTotal,
+                    'items_count'       => count($validatedItems),
+                ]);
+            } catch (Throwable $ignored) {
+            }
+        }
+
         try {
             $paymentResult = $gateway->processPayment(
                 [
-                    'order_ref'     => $orderRef,
-                    'total'         => $total,
-                    'amount'        => $total,
-                    'description'   => sprintf('Pedido #%s (%d itens)', $orderRef, count($validatedItems)),
-                    'student_name'  => $customerName,
-                    'student_email' => $customerEmail,
-                    'payer_name'    => $customerName,
-                    'payer_email'   => $customerEmail,
-                    'payer_cpf'     => $customerCpf,
-                    'items'         => $validatedItems,
+                    'order_ref'      => $orderRef,
+                    'item_type'      => (string)$firstItem['item_type'],
+                    'item_id'        => (int)$firstItem['item_id'],
+                    'is_cart'        => true,
+                    'total'          => $total,
+                    'amount'         => $total,
+                    'description'    => sprintf('Pedido #%s (%d itens)', $orderRef, count($validatedItems)),
+                    'student_name'   => $customerName,
+                    'student_email'  => $customerEmail,
+                    'payer_name'     => $customerName,
+                    'payer_email'    => $customerEmail,
+                    'payer_cpf'      => $customerCpf,
+                    'customer_phone' => $customerPhone,
+                    'items'          => $validatedItems,
                 ],
                 [
                     'method'         => $paymentMethod,
@@ -504,6 +619,23 @@ final class CartController
             }
         }
 
+        $successUrl = $baseUrl . '/checkout/sucesso/' . urlencode($orderRef);
+        if ($paymentResult->pixQrCode || $paymentResult->pixCopiaECola || $paymentResult->boletoUrl) {
+            $pendingData = [
+                'pix_qr_code'      => $paymentResult->pixQrCode,
+                'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
+                'boleto_url'       => $paymentResult->boletoUrl,
+                'payment_method'   => $paymentMethod,
+                'gateway'          => $gatewayId,
+                'saved_at'         => date('Y-m-d H:i:s'),
+            ];
+            $this->session->set('commerce_pending_payment_' . $orderRef, $pendingData);
+            try {
+                $this->orderRepo->updateMetadata($orderId, ['pending_payment' => $pendingData]);
+            } catch (Throwable $ignored) {
+            }
+        }
+
         return new JsonResponse([
             'success'          => true,
             'status'           => $paymentResult->status,
@@ -511,7 +643,8 @@ final class CartController
             'pix_qr_code'      => $paymentResult->pixQrCode,
             'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
             'boleto_url'       => $paymentResult->boletoUrl,
-            'redirect_url'     => $paymentResult->redirectUrl ?: ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef)),
+            'success_url'      => $successUrl,
+            'redirect_url'     => $paymentResult->redirectUrl ?: $successUrl,
         ]);
     }
 
@@ -636,6 +769,26 @@ final class CartController
         }
 
         return array_values($groups);
+    }
+
+    /**
+     * Detecta automaticamente o logo do meio de pagamento em public/assets/img/payments/{slug}.{svg|png|webp}.
+     */
+    private function resolvePaymentLogoUrl(string $slug, string $baseUrl): string
+    {
+        $publicRoot = defined('BASE_PATH')
+            ? rtrim((string)BASE_PATH, '/\\') . DIRECTORY_SEPARATOR . 'public'
+            : dirname(__DIR__, 4) . DIRECTORY_SEPARATOR . 'public';
+
+        foreach (['svg', 'png', 'webp'] as $ext) {
+            $file = $publicRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'img'
+                . DIRECTORY_SEPARATOR . 'payments' . DIRECTORY_SEPARATOR . $slug . '.' . $ext;
+            if (is_file($file)) {
+                return $baseUrl . '/assets/img/payments/' . $slug . '.' . $ext;
+            }
+        }
+
+        return '';
     }
 
     private function verifyCsrf(Request $request): bool

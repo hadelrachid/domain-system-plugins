@@ -368,6 +368,35 @@ class PdoOrderRepository implements OrderRepositoryInterface
         return $stmt->execute([$status, $now, $orderId]);
     }
 
+    public function updateMetadata(int $orderId, array $metadataPatch): bool
+    {
+        if ($orderId <= 0 || $metadataPatch === []) {
+            return false;
+        }
+        $this->ensureTable();
+        $row = $this->findById($orderId);
+        if ($row === null) {
+            return false;
+        }
+
+        $current = [];
+        if (!empty($row['metadata_json']) && is_string($row['metadata_json'])) {
+            $decoded = json_decode($row['metadata_json'], true);
+            if (is_array($decoded)) {
+                $current = $decoded;
+            }
+        }
+
+        $merged = array_merge($current, $metadataPatch);
+        $json = json_encode($merged, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare('UPDATE commerce_orders SET metadata_json = ?, updated_at = ? WHERE id = ?');
+        return $stmt->execute([$json, date('Y-m-d H:i:s'), $orderId]);
+    }
+
     /**
      * Transição atômica `pending -> paid` (impede corrida entre polling PIX e webhook simultâneo).
      * Retorna true somente se exatamente 1 linha mudou de `pending` para `paid`.

@@ -2174,17 +2174,70 @@ function handleBuyNowClick(event, btn) {
         btn.style.opacity = '1';
         btn.innerHTML = origHtml;
         trackProductAction('buy_click');
-        window.location.href = targetHref;
+        proceedBuyNowWithCartCheck(targetHref);
     })
     .catch(function() {
         _buyCheckInProgress = false;
         btn.style.opacity = '1';
         btn.innerHTML = origHtml;
         trackProductAction('buy_click');
-        window.location.href = targetHref;
+        proceedBuyNowWithCartCheck(targetHref);
     });
 
     return false;
+}
+
+async function proceedBuyNowWithCartCheck(singleCheckoutHref) {
+    var base = <?= json_encode($baseUrl) ?>;
+    var prodId = <?= (int)($product->id ?? 0) ?>;
+    var qtyInput = document.getElementById('product-qty-input');
+    var qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || '1', 10) || 1) : 1;
+    var sku = typeof activeProductSku === 'string' ? activeProductSku : '';
+    try {
+        var metaRes = await fetch(base + '/api/cart', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        var meta = await metaRes.json();
+        if (meta && meta.csrf_token) {
+            var items = (meta.cart && Array.isArray(meta.cart.items)) ? meta.cart.items : [];
+            var alreadyInCart = items.some(function (it) {
+                return parseInt(it.item_id, 10) === prodId && String(it.sku || '') === sku;
+            });
+            if (!alreadyInCart) {
+                var fd = new FormData();
+                fd.append('csrf_token', meta.csrf_token);
+                fd.append('item_type', 'dropship_product');
+                fd.append('item_id', String(prodId));
+                fd.append('sku', sku);
+                fd.append('quantity', String(qty));
+                var addRes = await fetch(base + '/api/cart/add', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                var addData = await addRes.json();
+                if (!addData || !addData.success) {
+                    if (addData && addData.code === 'scope_conflict') {
+                        fd.append('clear_on_conflict', '1');
+                        addRes = await fetch(base + '/api/cart/add', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                        addData = await addRes.json();
+                    }
+                    if (!addData || !addData.success) {
+                        var errMsg = (addData && addData.message) ? addData.message : 'Não foi possível adicionar o produto ao carrinho.';
+                        if (typeof showDropToast === 'function') {
+                            showDropToast({ title: 'Atenção', message: errMsg, type: 'warning', duration: 5000 });
+                        }
+                        var fbEl = document.getElementById('cart-add-feedback');
+                        if (fbEl) {
+                            fbEl.style.display = 'block';
+                            fbEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                            fbEl.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+                            fbEl.style.color = '#fecaca';
+                            fbEl.textContent = errMsg;
+                        }
+                        return;
+                    }
+                }
+            }
+            window.location.href = base + '/checkout/carrinho';
+            return;
+        }
+    } catch (e) {}
+    window.location.href = singleCheckoutHref;
 }
 
 function openSizeGuideModal() {

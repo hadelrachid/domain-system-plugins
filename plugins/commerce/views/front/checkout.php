@@ -1073,32 +1073,52 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                         setTimeout(function() {
                             window.location.href = data.redirect_url || (isPhysical && data.order_ref ? (baseUrl + '/checkout/sucesso/' + encodeURIComponent(data.order_ref)) : (baseUrl + '/aluno/painel'));
                         }, 1200);
-                    } else if (data.payment_method === 'pix' && data.pix_copia_e_cola) {
+                    } else if (data.payment_method === 'pix' && (data.pix_copia_e_cola || data.pix_qr_code)) {
+                        if (isPhysical && data.success_url) {
+                            showNotify('PIX gerado! Abrindo tela persistente do seu pedido...', 'success');
+                            window.location.href = data.success_url;
+                            return;
+                        }
                         showNotify('Chave Pix gerada! Escaneie o QR Code ou copie o código abaixo.', 'success');
                         var box = document.getElementById('pix_result_box');
                         box.style.display = 'block';
-                        document.getElementById('pix_copia_cola_text').value = data.pix_copia_e_cola;
-                        
-                        var qrImgUrl = data.pix_qr_code || ('https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=' + encodeURIComponent(data.pix_copia_e_cola));
+                        document.getElementById('pix_copia_cola_text').value = data.pix_copia_e_cola || '';
+
+                        var rawQr = String(data.pix_qr_code || '').trim();
+                        var qrImgUrl = '';
+                        if (rawQr !== '') {
+                            qrImgUrl = (rawQr.indexOf('http://') === 0 || rawQr.indexOf('https://') === 0 || rawQr.indexOf('data:') === 0)
+                                ? rawQr
+                                : ('data:image/png;base64,' + rawQr);
+                        } else if (data.pix_copia_e_cola) {
+                            qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=' + encodeURIComponent(data.pix_copia_e_cola);
+                        }
                         var qrWrap = document.getElementById('pix_qr_image_wrap');
                         qrWrap.innerHTML = '';
-                        var qrImg = document.createElement('img');
-                        qrImg.src = qrImgUrl;
-                        qrImg.alt = 'QR Code Pix';
-                        qrImg.style.cssText = 'max-width:210px; border-radius:10px; border:2px solid rgba(69,243,255,0.4); padding:8px; background:#fff; box-shadow:0 6px 20px rgba(0,0,0,0.5); display:inline-block;';
-                        qrWrap.appendChild(qrImg);
-                        
+                        if (qrImgUrl) {
+                            var qrImg = document.createElement('img');
+                            qrImg.src = qrImgUrl;
+                            qrImg.alt = 'QR Code Pix';
+                            qrImg.style.cssText = 'max-width:210px; border-radius:10px; border:2px solid rgba(69,243,255,0.4); padding:8px; background:#fff; box-shadow:0 6px 20px rgba(0,0,0,0.5); display:inline-block;';
+                            qrWrap.appendChild(qrImg);
+                        }
+
                         box.scrollIntoView({ behavior: 'smooth' });
                         if (data.order_ref) {
                             startPixPolling(data.order_ref);
                         }
                     } else if (data.redirect_url) {
-                        var targetName = (data.payment_method === 'paypal') ? 'PayPal' : ((data.payment_method === 'stripe') ? 'Stripe' : 'Mercado Pago');
+                        var targetName = (data.payment_method === 'paypal') ? 'PayPal' : ((data.payment_method === 'stripe') ? 'Stripe' : ((data.payment_method === 'checkout_link') ? 'InfinitePay' : 'Mercado Pago'));
                         showNotify(data.message || ('Redirecionando para o ambiente seguro do ' + targetName + '...'), 'info');
                         setTimeout(function() {
                             window.location.href = data.redirect_url;
                         }, 900);
                     } else if (data.boleto_url) {
+                        if (isPhysical && data.success_url) {
+                            showNotify('Boleto gerado! Abrindo detalhes do pedido...', 'success');
+                            window.location.href = data.success_url;
+                            return;
+                        }
                         showNotify('Boleto bancário gerado com sucesso!', 'success');
                         window.open(data.boleto_url, '_blank');
                     } else {
