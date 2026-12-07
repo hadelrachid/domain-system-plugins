@@ -103,11 +103,16 @@ class CandidateNormalizationStation implements AssemblyStationInterface
         if (is_array($priceRaw)) {
             $priceRaw = $priceRaw['minPrice'] ?? ($priceRaw['amount'] ?? ($priceRaw['value'] ?? 0.0));
         }
-        $candidatePrice = is_numeric($priceRaw) ? (float)$priceRaw : 0.0;
+        $candidatePrice = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($priceRaw);
+        $detectedCurrency = strtoupper(trim((string)$context->get('currency', 'USD')));
         if ($candidatePrice > 0.0) {
             $context->set('raw_price', $candidatePrice);
-            $context->set('cost_price_usd', $candidatePrice);
             $context->set('price', $candidatePrice);
+            if ($detectedCurrency === 'BRL' || $detectedCurrency === 'R$') {
+                $context->set('cost_price_brl', $candidatePrice);
+            } else {
+                $context->set('cost_price_usd', $candidatePrice);
+            }
         }
 
         // Informações de avaliação e volume se disponíveis

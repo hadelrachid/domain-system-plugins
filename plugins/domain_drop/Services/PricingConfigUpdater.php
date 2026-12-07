@@ -21,11 +21,11 @@ final class PricingConfigUpdater
     public function updateFromRequest(array $config, Request $request): array
     {
         if ($request->input('default_markup_percent') !== null) {
-            $config['default_markup_percent'] = max(0.0, (float)$request->input('default_markup_percent', 30.0));
+            $config['default_markup_percent'] = max(0.0, \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($request->input('default_markup_percent', 30.0)));
         }
 
         if ($request->input('min_profit_margin_brl') !== null) {
-            $config['min_profit_margin_brl'] = max(0.0, (float)$request->input('min_profit_margin_brl', 10.0));
+            $config['min_profit_margin_brl'] = max(0.0, \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($request->input('min_profit_margin_brl', 10.0)));
         }
 
         if ($request->input('price_sync_interval_hours') !== null) {
@@ -35,7 +35,7 @@ final class PricingConfigUpdater
         }
 
         if ($request->input('volatility_index_percent') !== null) {
-            $config['volatility_index_percent'] = max(0.0, min(50.0, (float)$request->input('volatility_index_percent', 12.0)));
+            $config['volatility_index_percent'] = max(0.0, min(50.0, \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($request->input('volatility_index_percent', 12.0))));
         }
 
         if ($request->input('price_sync_enabled') !== null) {

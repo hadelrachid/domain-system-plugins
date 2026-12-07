@@ -1340,22 +1340,7 @@ class DropshipAdminController
 
     private function parseCurrency(mixed $value): float
     {
-        if ($value === null || is_array($value) || is_object($value)) {
-            return 0.0;
-        }
-        if (is_numeric($value)) {
-            return (float)$value;
-        }
-        $str = trim((string)$value);
-        $str = str_replace(['R$', '$', ' '], '', $str);
-
-        if (str_contains($str, ',')) {
-            // Formato brasileiro: 1.234,56 -> remove pontos, substitui vírgula por ponto
-            $str = str_replace('.', '', $str);
-            $str = str_replace(',', '.', $str);
-        }
-
-        return (float)$str;
+        return \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($value);
     }
 
     public function runDailyCycle(Request $request): ResponseInterface

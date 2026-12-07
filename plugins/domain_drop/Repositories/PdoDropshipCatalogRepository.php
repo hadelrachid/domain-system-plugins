@@ -83,8 +83,17 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
                     ? $this->preserveManualOverrides($existing, $product)
                     : $product;
 
+                $effectiveAttrs = $effectiveProduct->attributes;
+                if ($effectiveProduct->salePriceBrl > 0.0 && !empty($effectiveAttrs['variants']) && is_array($effectiveAttrs['variants'])) {
+                    $effectiveAttrs = $this->alignVariantsToBasePriceIfDrifted(
+                        $effectiveAttrs,
+                        $effectiveProduct->salePriceBrl,
+                        $effectiveProduct->costPriceUsd > 0.0 ? $effectiveProduct->costPriceUsd : null
+                    );
+                }
+
                 $imagesJson = json_encode($effectiveProduct->images, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-                $attrJson = json_encode($effectiveProduct->attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                $attrJson = json_encode($effectiveAttrs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
                 $stmt = $pdo->prepare("
                     UPDATE domain_drop_catalog
@@ -114,8 +123,17 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
                 return $targetId;
             }
 
+            $insertAttrs = $product->attributes;
+            if ($product->salePriceBrl > 0.0 && !empty($insertAttrs['variants']) && is_array($insertAttrs['variants'])) {
+                $insertAttrs = $this->alignVariantsToBasePriceIfDrifted(
+                    $insertAttrs,
+                    $product->salePriceBrl,
+                    $product->costPriceUsd > 0.0 ? $product->costPriceUsd : null
+                );
+            }
+
             $imagesJson = json_encode($product->images, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $attrJson = json_encode($product->attributes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $attrJson = json_encode($insertAttrs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
             $stmt = $pdo->prepare("
                 INSERT INTO domain_drop_catalog
@@ -633,6 +651,33 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
     }
 
     /**
+     * Alinha preços de variantes quando divergem de `sale_price_brl`, garantindo
+     * consistência absoluta entre Home (`ProductCardPresenter`), "Ver Detalhes" e Checkout.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
+     */
+    private function alignVariantsToBasePriceIfDrifted(array $attributes, float $salePriceBrl, ?float $costPriceUsd = null): array
+    {
+        if ($salePriceBrl <= 0.0 || empty($attributes['variants']) || !is_array($attributes['variants'])) {
+            return $attributes;
+        }
+
+        $positivePrices = [];
+        foreach ($attributes['variants'] as $v) {
+            if (is_array($v) && isset($v['price_brl']) && is_numeric($v['price_brl']) && (float)$v['price_brl'] > 0.0) {
+                $positivePrices[] = (float)$v['price_brl'];
+            }
+        }
+        $minPrice = $positivePrices !== [] ? min($positivePrices) : 0.0;
+        if ($minPrice > 0.0 && abs($minPrice - $salePriceBrl) <= 0.01) {
+            return $attributes;
+        }
+
+        return $this->syncVariantPrices($attributes, $salePriceBrl, $costPriceUsd);
+    }
+
+    /**
      * Sincroniza os preços das variantes SKU (`attributes['variants'][*]['price_brl']`)
      * com o preço de venda manual (`sale_price_brl`), mantendo proporção entre variações
      * e garantindo que a variante base coincida exatamente com o preço exibido no card.
@@ -978,14 +1023,22 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             }
         }
 
-        // Auto-correção em leitura para produtos cujo preço manual já foi editado antes desta correção:
-        // garante que variantes antigas nunca exibam preço divergente em "Ver Detalhes" ou "Comprar"
-        if (!empty($attributes['manual_overrides']['sale_price_brl']) && (float)($row['sale_price_brl'] ?? 0.0) > 0.0) {
-            $attributes = $this->syncVariantPrices(
-                $attributes,
-                (float)$row['sale_price_brl'],
-                !empty($attributes['manual_overrides']['cost_price_usd']) ? (float)($row['cost_price_usd'] ?? 0.0) : null
-            );
+        // Auto-correção em leitura: garante que variantes nunca exibam preço divergente da Home em "Ver Detalhes" ou "Comprar"
+        $rowSalePrice = (float)($row['sale_price_brl'] ?? 0.0);
+        if ($rowSalePrice > 0.0 && !empty($attributes['variants']) && is_array($attributes['variants'])) {
+            if (!empty($attributes['manual_overrides']['sale_price_brl'])) {
+                $attributes = $this->syncVariantPrices(
+                    $attributes,
+                    $rowSalePrice,
+                    !empty($attributes['manual_overrides']['cost_price_usd']) ? (float)($row['cost_price_usd'] ?? 0.0) : null
+                );
+            } else {
+                $attributes = $this->alignVariantsToBasePriceIfDrifted(
+                    $attributes,
+                    $rowSalePrice,
+                    (float)($row['cost_price_usd'] ?? 0.0) > 0.0 ? (float)$row['cost_price_usd'] : null
+                );
+            }
         }
 
         return new DropshipProductDto(

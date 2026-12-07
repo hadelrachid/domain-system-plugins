@@ -1096,7 +1096,7 @@
                         <span style="display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; background: rgba(255,255,255,0.08); color: #94a3b8; font-weight: 700; font-size: 14px; border-right: 1px solid rgba(255,255,255,0.12); user-select: none;">
                             R$
                         </span>
-                        <input type="number" step="0.01" min="0" id="modalCostBrl" name="cost_price_brl" oninput="recalcMargin()" required style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #fff; font-size: 16px; font-weight: 700; outline: none; box-sizing: border-box; font-family: monospace;">
+                        <input type="text" inputmode="decimal" id="modalCostBrl" name="cost_price_brl" oninput="recalcMargin()" required placeholder="Ex: 150,00 ou 2.425,03" style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #fff; font-size: 16px; font-weight: 700; outline: none; box-sizing: border-box; font-family: monospace;">
                     </div>
                     <div style="font-size: 11px; color: #94a3b8; margin-top: 5px; display: flex; justify-content: space-between;">
                         <span>Equivalente em Dólar: <strong id="modalCostUsdHint" style="color: #fff; font-family: monospace;">$0.00</strong></span>
@@ -1127,7 +1127,7 @@
                         <span style="display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; background: rgba(92, 214, 125, 0.12); color: #5cd67d; font-weight: 800; font-size: 15px; border-right: 1px solid rgba(92, 214, 125, 0.3); user-select: none;">
                             R$
                         </span>
-                        <input type="number" step="0.01" min="0.01" id="modalSaleBrl" name="sale_price_brl" oninput="recalcMargin()" required style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #5cd67d; font-size: 18px; font-weight: 800; outline: none; box-sizing: border-box; font-family: monospace;">
+                        <input type="text" inputmode="decimal" id="modalSaleBrl" name="sale_price_brl" oninput="recalcMargin()" required placeholder="Ex: 299,90 ou 4.243,80" style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #5cd67d; font-size: 18px; font-weight: 800; outline: none; box-sizing: border-box; font-family: monospace;">
                     </div>
                 </div>
 
@@ -1892,9 +1892,32 @@
             });
         }
 
+        function parseBrlNumber(raw) {
+            if (typeof raw === 'number') return isNaN(raw) ? 0 : raw;
+            let s = String(raw || '').trim().replace(/(?:R\$|US\$|BRL|USD|\$|\s|\u00A0)+/gi, '').replace(/[^0-9.,-]/g, '');
+            if (!s || s === '-' || s === '.' || s === ',') return 0;
+            const hasComma = s.includes(',');
+            const hasDot = s.includes('.');
+            if (hasComma && hasDot) {
+                if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+                    s = s.replace(/\./g, '').replace(',', '.');
+                } else {
+                    s = s.replace(/,/g, '');
+                }
+            } else if (hasComma) {
+                s = /^-?\d{1,3}(?:,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+            } else if (hasDot) {
+                if (/^-?\d{1,3}(?:\.\d{3})+$/.test(s)) {
+                    s = s.replace(/\./g, '');
+                }
+            }
+            const val = parseFloat(s);
+            return isNaN(val) ? 0 : val;
+        }
+
         function recalcMargin() {
-            const costBrl = parseFloat(document.getElementById('modalCostBrl').value) || 0;
-            const saleBrl = parseFloat(document.getElementById('modalSaleBrl').value) || 0;
+            const costBrl = parseBrlNumber(document.getElementById('modalCostBrl').value);
+            const saleBrl = parseBrlNumber(document.getElementById('modalSaleBrl').value);
 
             const costUsd = (systemExchangeRate > 0) ? (costBrl / systemExchangeRate) : 0;
             document.getElementById('modalCostUsdHint').innerText = '$' + costUsd.toFixed(2);
@@ -1905,7 +1928,7 @@
             const profitEl = document.getElementById('modalProfitBrl');
             const marginEl = document.getElementById('modalMarginPercent');
 
-            profitEl.innerText = (profit >= 0 ? '+R$ ' : '-R$ ') + Math.abs(profit).toFixed(2).replace('.', ',');
+            profitEl.innerText = (profit >= 0 ? '+R$ ' : '-R$ ') + Math.abs(profit).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             profitEl.style.color = profit >= 0 ? '#5cd67d' : '#ef4444';
 
             marginEl.innerText = margin + '%';
@@ -1913,7 +1936,7 @@
         }
 
         function applyMarkup(percent) {
-            const costBrl = parseFloat(document.getElementById('modalCostBrl').value) || 0;
+            const costBrl = parseBrlNumber(document.getElementById('modalCostBrl').value);
             if (costBrl > 0) {
                 const newSale = costBrl * (1 + (percent / 100));
                 document.getElementById('modalSaleBrl').value = newSale.toFixed(2);
@@ -1922,7 +1945,7 @@
         }
 
         function roundTo90() {
-            let sale = parseFloat(document.getElementById('modalSaleBrl').value) || 0;
+            let sale = parseBrlNumber(document.getElementById('modalSaleBrl').value);
             if (sale > 0) {
                 let rounded = Math.floor(sale) + 0.90;
                 if (rounded < sale && (sale - rounded) > 0.4) {
@@ -1939,10 +1962,18 @@
             const id = document.getElementById('modalProductId').value;
             const btn = document.getElementById('btnSavePrice');
             const originalText = btn.innerHTML;
+            const normCost = parseBrlNumber(document.getElementById('modalCostBrl').value);
+            const normSale = parseBrlNumber(document.getElementById('modalSaleBrl').value);
+            if (normSale <= 0) {
+                MessageToast.error('Informe um preço de venda válido maior que zero.');
+                return;
+            }
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
 
             const formData = new FormData(form);
+            formData.set('cost_price_brl', normCost.toFixed(2));
+            formData.set('sale_price_brl', normSale.toFixed(2));
             formData.append('ajax', '1');
 
             fetch(form.action, {

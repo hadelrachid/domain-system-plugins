@@ -170,9 +170,9 @@ class AliExpressLinkScraperService implements ProductLinkScraperInterface
         $decodedFull = urldecode($sourceUrl . ' ' . $rawSource);
 
         // Regex 1: Parâmetro oficial do AliExpress dis!MOEDA!original!promo (ex: dis!BRL!68.88!29.09)
-        if (preg_match('/dis!([A-Z]{3})![0-9.]+!([0-9.]+)/i', $decodedFull, $pm)) {
+        if (preg_match('/dis!([A-Z]{3})![0-9.,]+!([0-9.,]+)/i', $decodedFull, $pm)) {
             $currency = strtoupper($pm[1]);
-            $promoVal = (float)$pm[2];
+            $promoVal = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($pm[2]);
             if ($currency === 'BRL') {
                 $costPriceBrl = $promoVal;
                 $costPriceUsd = round($promoVal / 5.75, 2);
@@ -182,18 +182,18 @@ class AliExpressLinkScraperService implements ProductLinkScraperInterface
             }
         }
 
-        // Regex 2: Formato de moeda explícita R$ (ex: "formatedAmount":"R$ 29,09" ou "R$ 44,77")
+        // Regex 2: Formato de moeda explícita R$ (ex: "formatedAmount":"R$ 2.425,03" ou "44.77")
         if ($costPriceBrl <= 0.0 && preg_match('/["\'](?:formatedAmount|formattedPrice|formattedActivityPrice)["\']\s*:\s*["\'](?:R\$\s*)?([0-9.,]+)["\']/i', $rawSource, $pm)) {
-            $parsedNum = (float)str_replace(['.', ','], ['', '.'], $pm[1]);
+            $parsedNum = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($pm[1]);
             if ($parsedNum > 0.0) {
                 $costPriceBrl = $parsedNum;
                 $costPriceUsd = round($parsedNum / 5.75, 2);
             }
         }
 
-        // Regex 3: Campos de preço do player de checkout do AliExpress Brasil
-        if ($costPriceBrl <= 0.0 && preg_match('/["\'](?:actSkuCalPrice|minActivityAmount|actSkuMultiCurrencyCalPrice|app_sale_price)["\']\s*:\s*["\']?([0-9.]+)/i', $rawSource, $pm)) {
-            $val = (float)$pm[1];
+        // Regex 3: Campos de preço do player de checkout do AliExpress Brasil (aceita milhar BR e vírgula decimal)
+        if ($costPriceBrl <= 0.0 && preg_match('/["\'](?:actSkuCalPrice|minActivityAmount|actSkuMultiCurrencyCalPrice|app_sale_price)["\']\s*:\s*["\']?([0-9.,]+)/i', $rawSource, $pm)) {
+            $val = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($pm[1]);
             if ($val > 0.0) {
                 $costPriceBrl = $val;
                 $costPriceUsd = round($val / 5.75, 2);
@@ -237,6 +237,7 @@ class AliExpressLinkScraperService implements ProductLinkScraperInterface
             'Origem'            => 'Importação Oficial AliExpress',
             'Envio'             => 'Rastreamento Internacional Expresso',
             'Vendas_Informadas' => $ordersCountKnown ? 'sim' : 'nao',
+            'cost_price_brl'    => round($costPriceBrl, 2),
         ];
 
         // 8.1 Extrai matriz real de variações (skuPropertyList) do HTML/JSON do AliExpress

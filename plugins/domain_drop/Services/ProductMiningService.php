@@ -1154,15 +1154,16 @@ class ProductMiningService implements ProductMiningServiceInterface
             }
         }
 
-        $costBrl = (float)($item['cost_price_brl'] ?? 0.0);
-        $rawCurrency = strtoupper((string)(
+        $costBrl = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($item['cost_price_brl'] ?? 0.0);
+        $rawCurrency = strtoupper(trim((string)(
             $item['salePriceCurrency']
             ?? ($item['target_sale_price_currency']
             ?? ($item['currency']
-            ?? ($item['currency_code'] ?? '')))
-        ));
+            ?? ($item['currency_code']
+            ?? ($baseInfo['currency_code'] ?? ''))))
+        )));
 
-        $candidatePrice = (float)(
+        $candidatePrice = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse(
             $item['targetSalePrice']
             ?? ($item['salePrice']
             ?? ($item['target_sale_price']
@@ -1181,13 +1182,23 @@ class ProductMiningService implements ProductMiningServiceInterface
         $markup = isset($config['default_markup_percent']) ? (float)$config['default_markup_percent'] : 100.0;
         $volatility = isset($config['volatility_index_percent']) ? (float)$config['volatility_index_percent'] : (isset($config['default_volatility_percent']) ? (float)$config['default_volatility_percent'] : 12.0);
 
-        $providedUsd = !empty($item['cost_price_usd']) ? (float)$item['cost_price_usd'] : 0.0;
-        if ($providedUsd > 0.0) {
+        $liveRate = $this->currencyConverter->getExchangeRate('USD', 'BRL');
+        if ($liveRate <= 0.0) {
+            $liveRate = 5.75;
+        }
+
+        $providedUsd = !empty($item['cost_price_usd'])
+            ? \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($item['cost_price_usd'])
+            : 0.0;
+        // Nunca aceita `cost_price_usd` contaminado com valor em BRL (ex.: raw_price BRL salvo como USD)
+        $isCorruptedBrlInUsd = ($costBrl > 0.0 && ($rawCurrency === 'BRL' || $rawCurrency === 'R$' || abs($providedUsd - $costBrl) < 0.05 || $providedUsd > ($costBrl * 0.5)));
+
+        if ($providedUsd > 0.0 && !$isCorruptedBrlInUsd) {
             $costPriceUsd = $providedUsd;
+        } elseif ($costBrl > 0.0) {
+            $costPriceUsd = round($costBrl / $liveRate, 2);
         } elseif ($candidatePrice > 0.0 && $rawCurrency !== 'BRL' && $rawCurrency !== 'R$') {
             $costPriceUsd = $candidatePrice;
-        } elseif ($costBrl > 0.0) {
-            $costPriceUsd = round($costBrl / 5.75, 2);
         } else {
             $costPriceUsd = $candidatePrice > 0.0 ? $candidatePrice : 10.0;
         }
@@ -2335,40 +2346,59 @@ class ProductMiningService implements ProductMiningServiceInterface
 
                     $newCostUsd = null;
                     $newCostBrl = null;
+                    $liveRate = $this->currencyConverter->getExchangeRate('USD', 'BRL');
+                    if ($liveRate <= 0.0) {
+                        $liveRate = 5.75;
+                    }
 
                     if (!empty($remoteData) && is_array($remoteData)) {
                         $unwrapped = $remoteData['aliexpress_ds_product_get_response'] ?? $remoteData;
                         $root = $unwrapped['result'] ?? $unwrapped;
                         $baseInfo = $root['ae_item_base_info_dto'] ?? [];
                         $skuDtos = $root['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o'] ?? ($root['ae_item_sku_info_dtos'] ?? []);
+                        $remoteCurrency = strtoupper(trim((string)($baseInfo['currency_code'] ?? '')));
                         $minSkuCost = null;
                         if (is_array($skuDtos)) {
                             $skuList = (isset($skuDtos['sku_id']) || isset($skuDtos['id']) || isset($skuDtos['offer_sale_price'])) ? [$skuDtos] : $skuDtos;
                             foreach ($skuList as $sku) {
                                 if (is_array($sku)) {
-                                    $p = (float)($sku['offer_sale_price'] ?? ($sku['sku_price'] ?? 0.0));
+                                    if ($remoteCurrency === '' && !empty($sku['currency_code'])) {
+                                        $remoteCurrency = strtoupper(trim((string)$sku['currency_code']));
+                                    }
+                                    $p = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($sku['offer_sale_price'] ?? ($sku['sku_price'] ?? 0.0));
                                     if ($p > 0.0 && ($minSkuCost === null || $p < $minSkuCost)) {
                                         $minSkuCost = $p;
                                     }
                                 }
                             }
                         }
+                        $remotePrice = 0.0;
                         if (!empty($baseInfo['offer_sale_price'])) {
-                            $newCostUsd = (float)$baseInfo['offer_sale_price'];
+                            $remotePrice = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($baseInfo['offer_sale_price']);
                         } elseif (!empty($baseInfo['target_sale_price'])) {
-                            $newCostUsd = (float)$baseInfo['target_sale_price'];
+                            $remotePrice = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($baseInfo['target_sale_price']);
                         } elseif ($minSkuCost !== null && $minSkuCost > 0.0) {
-                            $newCostUsd = $minSkuCost;
+                            $remotePrice = $minSkuCost;
+                        }
+
+                        if ($remotePrice > 0.0) {
+                            if ($remoteCurrency === 'BRL' || $remoteCurrency === 'R$') {
+                                $newCostBrl = $remotePrice;
+                                $newCostUsd = round($remotePrice / $liveRate, 2);
+                            } else {
+                                $newCostUsd = $remotePrice;
+                            }
                         }
                     }
 
                     // 2. Se a API remota não trouxer, consulta o Scraper
-                    if ($newCostUsd === null || $newCostUsd <= 0.0) {
+                    if (($newCostBrl === null || $newCostBrl <= 0.0) && ($newCostUsd === null || $newCostUsd <= 0.0)) {
                         try {
                             $scraped = $this->linkScraper->scrape($aeId);
                             if ($scraped !== null) {
                                 if (!empty($scraped->attributes['cost_price_brl'])) {
-                                    $newCostBrl = (float)$scraped->attributes['cost_price_brl'];
+                                    $newCostBrl = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($scraped->attributes['cost_price_brl']);
+                                    $newCostUsd = round($newCostBrl / $liveRate, 2);
                                 } elseif ($scraped->costPriceUsd > 0.0) {
                                     $newCostUsd = $scraped->costPriceUsd;
                                 }
@@ -2378,14 +2408,20 @@ class ProductMiningService implements ProductMiningServiceInterface
                         }
                     }
 
-                    // 3. Aplica o recálculo com o Índice de Volatilidade de 12%
+                    // 3. Aplica o recálculo com o Índice de Volatilidade (prioriza cost_price_brl para evitar dupla conversão)
                     $currentSalePrice = (float)$prod->salePriceBrl;
+                    $existingCostBrl = !empty($prod->attributes['cost_price_brl'])
+                        ? \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($prod->attributes['cost_price_brl'])
+                        : 0.0;
                     $calculatedPrice = 0.0;
 
                     if ($newCostBrl !== null && $newCostBrl > 0.0) {
                         $calculatedPrice = $this->currencyConverter->calculateSalePriceFromBrl($newCostBrl, $markup, $volatility);
                     } elseif ($newCostUsd !== null && $newCostUsd > 0.0) {
                         $calculatedPrice = $this->currencyConverter->calculateSalePrice($newCostUsd, $markup, null, $volatility);
+                    } elseif ($existingCostBrl > 0.0) {
+                        $calculatedPrice = $this->currencyConverter->calculateSalePriceFromBrl($existingCostBrl, $markup, $volatility);
+                        $newCostUsd = round($existingCostBrl / $liveRate, 2);
                     } else {
                         $calculatedPrice = $this->currencyConverter->calculateSalePrice($prod->costPriceUsd, $markup, null, $volatility);
                     }

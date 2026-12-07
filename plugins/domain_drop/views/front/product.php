@@ -411,26 +411,27 @@ $seoPluginActive = isset($GLOBALS['app'])
                     </div>
                 <?php endif; ?>
 
-                <!-- Seletor de Quantidade + CTA Comprar Agora -->
-                <div style="display: flex; gap: 12px; align-items: stretch; margin-bottom: 24px; flex-wrap: wrap;">
-                    <div style="display: inline-flex; align-items: center; background: #0c0f12; border: 1px solid rgba(212,175,55,0.4); border-radius: 8px; overflow: hidden; height: 54px;">
-                        <button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade" style="width: 42px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;">−</button>
-                        <input type="number" id="product-qty-input" value="1" min="1" max="<?= $maxPurchaseLimit ?>" onchange="syncProductQuantity()" oninput="syncProductQuantity()" aria-label="Quantidade" style="width: 48px; height: 100%; background: transparent; border: none; color: #F0D060; text-align: center; font-size: 16px; font-weight: 800; font-family: monospace; outline: none;">
-                        <button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade" style="width: 42px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;">+</button>
+                <!-- Seletor de Quantidade + CTA Comprar Agora + Adicionar ao Carrinho -->
+                <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
+                    <div style="display: inline-flex; align-items: center; flex-shrink: 0; background: #0c0f12; border: 1px solid rgba(212,175,55,0.4); border-radius: 8px; overflow: hidden; height: 48px;">
+                        <button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade" style="width: 38px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer;">−</button>
+                        <input type="number" id="product-qty-input" value="1" min="1" max="<?= $maxPurchaseLimit ?>" onchange="syncProductQuantity()" oninput="syncProductQuantity()" aria-label="Quantidade" style="width: 44px; height: 100%; background: transparent; border: none; color: #F0D060; text-align: center; font-size: 15px; font-weight: 800; font-family: monospace; outline: none;">
+                        <button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade" style="width: 38px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer;">+</button>
                     </div>
 
-                    <a id="btn-buy-now" href="<?= htmlspecialchars($checkoutUrl) ?>?qty=1" onclick="return handleBuyNowClick(event, this)" style="flex: 1; min-width: 190px; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; text-decoration: none; padding: 14px 20px; border-radius: 8px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 6px 20px rgba(212, 175, 55, 0.4); transition: transform 0.2s ease;">
+                    <a id="btn-buy-now" href="<?= htmlspecialchars($checkoutUrl) ?>?qty=1" onclick="return handleBuyNowClick(event, this)" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; text-decoration: none; padding: 0 20px; border-radius: 8px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35); transition: transform 0.2s ease;">
                         <span>Comprar Agora</span>
                         <span>➔</span>
                     </a>
-
-                    <button type="button" id="btn-add-to-cart" onclick="handleAddToCartClick(this)" style="flex: 1; min-width: 190px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; background: rgba(212, 175, 55, 0.14); border: 1px solid #D4AF37; color: #F0D060; padding: 14px 18px; border-radius: 8px; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; cursor: pointer; transition: background 0.2s ease;">
+                </div>
+                <div style="margin-bottom: 20px;">
+                    <button type="button" id="btn-add-to-cart" onclick="handleAddToCartClick(this)" style="width: 100%; height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; background: rgba(212, 175, 55, 0.12); border: 1px solid rgba(212, 175, 55, 0.55); color: #F0D060; padding: 0 18px; border-radius: 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; cursor: pointer; transition: background 0.2s ease;">
                         <span>🛒</span>
                         <span>Adicionar ao Carrinho</span>
                     </button>
                 </div>
-                <div id="cart-add-feedback" style="display: none; margin: -14px 0 18px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
-                <div id="buy-availability-feedback" style="display: none; margin: -14px 0 20px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
+                <div id="cart-add-feedback" style="display: none; margin: -10px 0 16px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
+                <div id="buy-availability-feedback" style="display: none; margin: -10px 0 18px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
 
                 <!-- Simulador de Frete & Prazos por CEP -->
                 <div class="product-shipping-calc-box" style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 16px; margin-bottom: 22px;">
