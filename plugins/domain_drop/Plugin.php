@@ -605,16 +605,19 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
         });
 
-        // 5. Integração com Pagamentos Aprovados (Criação de Pedido de Dropshipping via DTO explícito F4)
+        // 5. Integração com Pagamentos Aprovados (Suporte v1 item único e v2 multi-item com split por fornecedor)
         $runtime->onHook('payment.approved', function ($payload) use ($runtime) {
             if (!is_array($payload)) {
                 return;
             }
-            $approvedDto = \DomainSystem\Plugins\domain_drop\DTO\PaymentApprovedPayload::fromArray($payload);
-            if ($approvedDto === null) {
+            $approvedLines = \DomainSystem\Plugins\domain_drop\DTO\PaymentApprovedPayload::fromArrayToLines($payload);
+            if ($approvedLines === []) {
                 return;
             }
 
+            $createdDropOrders = [];
+
+            foreach ($approvedLines as $approvedDto) {
             $itemId = $approvedDto->itemId;
             $orderRef = $approvedDto->orderRef;
 
@@ -726,7 +729,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             . ($selectedColor ? "COR: {$selectedColor}\n" : "")
                             . ($selectedSize ? "TAMANHO: {$selectedSize}\n" : "")
                             . ($requestedSku ? "SKU: {$requestedSku}\n" : "")
-                            . "TOTAL PAGO: R$ " . number_format((float)($payload['total'] ?? 0.0), 2, ',', '.') . "\n"
+                            . "TOTAL PAGO: R$ " . number_format($approvedDto->total, 2, ',', '.') . "\n"
                             . "TIPO DE ENVIO: {$shippingMethod}\n\n"
                             . "--- DADOS DO COMPRADOR PARA ENTREGA NO ALIEXPRESS ---\n"
                             . "DESTINATÁRIO: {$custName}\n"
@@ -740,6 +743,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
                         $dossier = [
                             'order_ref'             => $orderRef,
+                            'parent_order_ref'      => $approvedDto->parentOrderRef !== '' ? $approvedDto->parentOrderRef : $orderRef,
+                            'line_no'               => $approvedDto->lineNo,
                             'product_id'            => $itemId,
                             'aliexpress_product_id' => $aeProductId,
                             'supplier_store'        => $sellerName,
@@ -750,8 +755,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             'selected_size'         => $selectedSize,
                             'selected_sku'          => $requestedSku,
                             'selected_sku_attr'     => $selectedSkuAttr ?? null,
-                            'unit_price_brl'        => (float)($payload['unit_price'] ?? 0.0),
-                            'total_paid_brl'        => (float)($payload['total'] ?? 0.0),
+                            'unit_price_brl'        => $approvedDto->unitPrice,
+                            'total_paid_brl'        => $approvedDto->total,
                             'shipping_type'         => $shippingMethod,
                             'shipping_cost_brl'     => $shippingPrice,
                             'customer' => [
@@ -782,7 +787,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             'customer_document'      => $custDoc !== '' ? $custDoc : null,
                             'shipping_address'       => $shipAddr,
                             'status'                 => 'paid',
-                            'total_paid_brl'         => (float)($payload['total'] ?? 0.0),
+                            'total_paid_brl'         => $approvedDto->total,
                             'seller_origin'          => $sellerOrigin,
                             'seller_name'            => $sellerName,
                             'expected_delivery_days' => $expectedDays,
@@ -803,8 +808,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             $orderRepo->create($newDropOrder);
                         } catch (\PDOException $pdoEx) {
                             if (in_array((string)$pdoEx->getCode(), ['23000', '23505'], true)) {
-                                // Corrida concorrente (ex.: webhook + polling simultâneos): outro fluxo já gravou o order_ref.
-                                return;
+                                // Corrida concorrente nesta linha: pula apenas esta linha e segue para as demais.
+                                continue;
                             }
                             throw $pdoEx;
                         }
@@ -825,14 +830,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             // Isolamento gracioso
                         }
 
-                        // Dispara e-mail de confirmação de pagamento para o cliente
-                        try {
-                            /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifService */
-                            $notifService = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);
-                            $notifService->notifyOrderPaid($newDropOrder);
-                        } catch (Throwable $e) {
-                            // Isolamento gracioso
-                        }
+                        $createdDropOrders[] = $newDropOrder;
                     } else {
                         // Se o pedido já existia em status pending, atualiza para paid preservando os dados existentes
                         $currStatus = strtolower((string)($existing['status'] ?? 'pending'));
@@ -903,9 +901,33 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     throw $e;
                 }
             }
+            }
+
+            // P1: Envia 1 único e-mail consolidado ao cliente (em vez de N e-mails para um carrinho com N itens)
+            if ($createdDropOrders !== []) {
+                try {
+                    /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifService */
+                    $notifService = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);
+                    if (count($createdDropOrders) === 1) {
+                        $notifService->notifyOrderPaid($createdDropOrders[0]);
+                    } else {
+                        $firstOrder = $createdDropOrders[0];
+                        $parentRef = (string)($payload['order_ref'] ?? ($firstOrder['order_ref'] ?? ''));
+                        $firstTitle = (string)($firstOrder['product_title'] ?? 'Produto');
+                        $consolidated = $firstOrder;
+                        $consolidated['order_ref'] = $parentRef;
+                        $consolidated['product_title'] = sprintf('%s (+%d item(ns) no pedido)', $firstTitle, count($createdDropOrders) - 1);
+                        $consolidated['total_paid_brl'] = round((float)($payload['total'] ?? array_sum(array_column($createdDropOrders, 'total_paid_brl'))), 2);
+                        $consolidated['items'] = $createdDropOrders;
+                        $notifService->notifyOrderPaid($consolidated);
+                    }
+                } catch (Throwable $e) {
+                    // Isolamento gracioso
+                }
+            }
         });
 
-        // 5.0.1 Sincronização de Reembolso do Commerce -> DomainDrop
+        // 5.0.1 Sincronização de Reembolso do Commerce -> DomainDrop (suporta item único `ORD_X` e multi-item `ORD_X-L#`)
         $runtime->onHook('payment.refunded', function ($payload) use ($runtime) {
             if (!is_array($payload)) {
                 return;
@@ -916,9 +938,14 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 try {
                     /** @var DropshipOrderRepositoryInterface $orderRepo */
                     $orderRepo = $runtime->make(DropshipOrderRepositoryInterface::class);
-                    $existing = $orderRepo->findByOrderRef($orderRef);
-                    if ($existing !== null) {
-                        $orderRepo->updateFulfillment($orderRef, 'refunded');
+                    $matches = method_exists($orderRepo, 'findByParentOrderRef')
+                        ? $orderRepo->findByParentOrderRef($orderRef)
+                        : (($single = $orderRepo->findByOrderRef($orderRef)) !== null ? [$single] : []);
+                    foreach ($matches as $row) {
+                        $refToRefund = (string)($row['order_ref'] ?? '');
+                        if ($refToRefund !== '') {
+                            $orderRepo->updateFulfillment($refToRefund, 'refunded');
+                        }
                     }
                 } catch (Throwable $e) {
                     error_log('[DomainDrop] Falha ao atualizar reembolso em payment.refunded: ' . $e->getMessage());

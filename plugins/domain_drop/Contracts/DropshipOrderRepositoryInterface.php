@@ -26,6 +26,14 @@ interface DropshipOrderRepositoryInterface
     public function findByOrderRef(string $orderRef): ?array;
 
     /**
+     * Localiza todas as ordens associadas a uma referência-mãe (match exato `ORD_X` e linhas filhas `ORD_X-L%`).
+     *
+     * @param string $parentOrderRef
+     * @return array<int, array<string, mixed>>
+     */
+    public function findByParentOrderRef(string $parentOrderRef): array;
+
+    /**
      * Lista pedidos pertencentes a um e-mail de cliente.
      *
      * @param string $email

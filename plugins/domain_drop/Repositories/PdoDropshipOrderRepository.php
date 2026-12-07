@@ -123,6 +123,22 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
+    public function findByParentOrderRef(string $parentOrderRef): array
+    {
+        $clean = trim($parentOrderRef);
+        if ($clean === '') {
+            return [];
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM domain_drop_orders WHERE order_ref = :exact OR order_ref LIKE :prefix ORDER BY id ASC'
+        );
+        $stmt->execute([
+            ':exact'  => $clean,
+            ':prefix' => $clean . '-L%',
+        ]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
     public function findByCustomerEmail(string $email, int $limit = 50): array
     {
         $stmt = $this->pdo->prepare(

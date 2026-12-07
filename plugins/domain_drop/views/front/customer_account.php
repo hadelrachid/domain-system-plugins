@@ -28,6 +28,7 @@ $statusStepsMap = [
     'processing' => ['label' => 'Em Separação no Fornecedor', 'step' => 3, 'color' => '#60a5fa'],
     'shipped'    => ['label' => 'Enviado • Código de Rastreio Gerado', 'step' => 4, 'color' => '#45f3ff'],
     'delivered'  => ['label' => 'Entregue ao Destinatário', 'step' => 5, 'color' => '#00d284'],
+    'refunded'   => ['label' => 'Pedido Reembolsado', 'step' => 0, 'color' => '#f87171'],
     'cancelled'  => ['label' => 'Pedido Cancelado / Estornado', 'step' => 0, 'color' => '#f87171'],
 ];
 

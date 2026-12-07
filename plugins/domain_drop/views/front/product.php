@@ -419,11 +419,17 @@ $seoPluginActive = isset($GLOBALS['app'])
                         <button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade" style="width: 42px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;">+</button>
                     </div>
 
-                    <a id="btn-buy-now" href="<?= htmlspecialchars($checkoutUrl) ?>?qty=1" onclick="return handleBuyNowClick(event, this)" style="flex: 1; min-width: 210px; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; text-decoration: none; padding: 14px 24px; border-radius: 8px; font-size: 16px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 6px 20px rgba(212, 175, 55, 0.4); transition: transform 0.2s ease;">
+                    <a id="btn-buy-now" href="<?= htmlspecialchars($checkoutUrl) ?>?qty=1" onclick="return handleBuyNowClick(event, this)" style="flex: 1; min-width: 190px; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; text-decoration: none; padding: 14px 20px; border-radius: 8px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 6px 20px rgba(212, 175, 55, 0.4); transition: transform 0.2s ease;">
                         <span>Comprar Agora</span>
                         <span>➔</span>
                     </a>
+
+                    <button type="button" id="btn-add-to-cart" onclick="handleAddToCartClick(this)" style="flex: 1; min-width: 190px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; background: rgba(212, 175, 55, 0.14); border: 1px solid #D4AF37; color: #F0D060; padding: 14px 18px; border-radius: 8px; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; cursor: pointer; transition: background 0.2s ease;">
+                        <span>🛒</span>
+                        <span>Adicionar ao Carrinho</span>
+                    </button>
                 </div>
+                <div id="cart-add-feedback" style="display: none; margin: -14px 0 18px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
                 <div id="buy-availability-feedback" style="display: none; margin: -14px 0 20px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
 
                 <!-- Simulador de Frete & Prazos por CEP -->
@@ -1691,6 +1697,87 @@ function initProductVariants() {
                 }
             }
         }
+    }
+}
+
+async function handleAddToCartClick(btn) {
+    <?php if ($product->hasVariants() || !empty($product->attributes['variation_axes'])): ?>
+    var missingCartAxes = [];
+    if (typeof productVariationAxes !== 'undefined' && productVariationAxes) {
+        for (var cAxKey in productVariationAxes) {
+            if (!selectedVariationOptions[cAxKey]) {
+                missingCartAxes.push(cAxKey);
+            }
+        }
+    }
+    if (missingCartAxes.length > 0 || !activeProductSku) {
+        var missingCartMsg = missingCartAxes.length > 0
+            ? ('Por favor, selecione ' + missingCartAxes.join(' e ') + ' antes de adicionar ao carrinho.')
+            : 'Por favor, selecione as opções de cor e tamanho desejadas antes de adicionar ao carrinho.';
+        if (typeof showDropToast === 'function') {
+            showDropToast({ title: 'Opções Necessárias', message: missingCartMsg, type: 'warning', duration: 6000 });
+        }
+        var cVarBox = document.getElementById('product-variants-box');
+        if (cVarBox) {
+            cVarBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            cVarBox.style.boxShadow = '0 0 16px rgba(240, 208, 96, 0.5)';
+            setTimeout(function() { cVarBox.style.boxShadow = ''; }, 2200);
+        }
+        return;
+    }
+    <?php endif; ?>
+    var fb = document.getElementById('cart-add-feedback');
+    var qtyInput = document.getElementById('product-qty-input');
+    var qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || '1', 10) || 1) : 1;
+    var base = <?= json_encode($baseUrl) ?>;
+    var prodId = <?= (int)$product->id ?>;
+    if (btn) btn.disabled = true;
+    try {
+        var metaRes = await fetch(base + '/api/cart', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        var meta = await metaRes.json();
+        var csrf = meta.csrf_token || '';
+        var sendAdd = async function (clearOnConflict) {
+            var fd = new FormData();
+            fd.append('csrf_token', csrf);
+            fd.append('item_type', 'dropship_product');
+            fd.append('item_id', String(prodId));
+            fd.append('sku', typeof activeProductSku === 'string' ? activeProductSku : '');
+            fd.append('quantity', String(qty));
+            if (clearOnConflict) fd.append('clear_on_conflict', '1');
+            return fetch(base + '/api/cart/add', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        };
+        var res = await sendAdd(false);
+        var data = await res.json();
+        if (res.status === 409 && data.code === 'scope_conflict') {
+            if (window.confirm((data.message || 'O carrinho possui itens de outra loja/tipo.') + '\n\nDeseja limpar o carrinho atual e adicionar este produto?')) {
+                res = await sendAdd(true);
+                data = await res.json();
+            }
+        }
+        if (fb) {
+            fb.style.display = 'block';
+            if (data.success) {
+                var count = (data.cart && data.cart.total_quantity) ? data.cart.total_quantity : qty;
+                fb.style.background = 'rgba(16, 185, 129, 0.14)';
+                fb.style.border = '1px solid rgba(16, 185, 129, 0.45)';
+                fb.style.color = '#a7f3d0';
+                fb.innerHTML = '✅ Adicionado ao carrinho! <a href="' + base + '/carrinho" style="color:#F0D060;text-decoration:underline;margin-left:8px;">Ver Carrinho (' + count + ') ➔</a>';
+            } else {
+                fb.style.background = 'rgba(239, 68, 68, 0.14)';
+                fb.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+                fb.style.color = '#fecaca';
+                fb.textContent = data.message || 'Não foi possível adicionar ao carrinho.';
+            }
+        }
+    } catch (e) {
+        if (fb) {
+            fb.style.display = 'block';
+            fb.style.background = 'rgba(239, 68, 68, 0.14)';
+            fb.style.color = '#fecaca';
+            fb.textContent = 'Erro de conexão ao adicionar ao carrinho.';
+        }
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 

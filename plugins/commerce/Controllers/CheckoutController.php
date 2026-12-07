@@ -1165,10 +1165,20 @@ class CheckoutController
             // Silencioso
         }
 
+        $orderItems = [];
+        if (!empty($order['id'])) {
+            try {
+                $orderItems = $this->orderRepo->findOrderItems((int)$order['id']);
+            } catch (\Throwable $e) {
+                $orderItems = [];
+            }
+        }
+
         $html = $this->renderView('front/success', [
             'baseUrl'       => $baseUrl,
             'order'         => $order,
             'item'          => $itemData,
+            'orderItems'    => $orderItems,
             'dropshipOrder' => $dropshipOrder,
         ]);
 

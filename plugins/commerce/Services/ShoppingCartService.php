@@ -27,16 +27,17 @@ final class ShoppingCartService implements ShoppingCartServiceInterface
     public function getOrCreateCart(?int $userId = null, ?string $sessionKey = null, string $storeScope = 'default'): array
     {
         $scope = trim($storeScope) ?: 'default';
+        $lookupScope = $scope === 'default' ? null : $scope;
 
         if ($userId !== null && $userId > 0) {
-            $existing = $this->cartRepo->findActiveCartByUser($userId, $scope);
+            $existing = $this->cartRepo->findActiveCartByUser($userId, $lookupScope);
             if ($existing !== null) {
                 return $this->hydrateCart($existing);
             }
         }
 
         if ($sessionKey !== null && trim($sessionKey) !== '') {
-            $existing = $this->cartRepo->findActiveCartBySession($sessionKey, $scope);
+            $existing = $this->cartRepo->findActiveCartBySession($sessionKey, $lookupScope);
             if ($existing !== null) {
                 return $this->hydrateCart($existing);
             }

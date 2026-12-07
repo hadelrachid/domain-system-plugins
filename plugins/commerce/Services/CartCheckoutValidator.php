@@ -37,19 +37,22 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
         $items = is_array($cart['items'] ?? null) ? $cart['items'] : [];
         if ($items === []) {
             return [
-                'valid'       => false,
-                'items'       => [],
-                'divergences' => [[
+                'valid'          => false,
+                'items'          => [],
+                'divergences'    => [[
                     'code'    => 'empty_cart',
                     'message' => 'O carrinho está vazio.',
                 ]],
-                'subtotal'    => 0.0,
+                'subtotal'       => 0.0,
+                'shipping_total' => 0.0,
+                'total'          => 0.0,
             ];
         }
 
         $validatedItems = [];
         $divergences = [];
         $subtotal = 0.0;
+        $shippingTotal = 0.0;
         $lineNo = 1;
 
         foreach ($items as $line) {
@@ -64,7 +67,8 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
             $currency = (string)($line['currency'] ?? 'BRL');
             $meta = is_array($line['metadata'] ?? null) ? $line['metadata'] : [];
 
-            $resolved = $this->itemResolver->resolve($itemType, $itemId);
+            $context = $sku !== '' ? ['sku' => $sku] : [];
+            $resolved = $this->itemResolver->resolve($itemType, $itemId, $context);
             if ($resolved === null || !$resolved->isAvailable()) {
                 $divergences[] = [
                     'code'      => 'item_unavailable',
@@ -76,6 +80,46 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
                 ];
                 $lineNo++;
                 continue;
+            }
+
+            // P0: Validação de variação/SKU obrigatório e SKU válido
+            if ($sku === '' && method_exists($resolved, 'requiresVariantSelection') && $resolved->requiresVariantSelection()) {
+                $divergences[] = [
+                    'code'      => 'variant_required',
+                    'line_no'   => $lineNo,
+                    'item_type' => $itemType,
+                    'item_id'   => $itemId,
+                    'sku'       => $sku,
+                    'title'     => $resolved->getTitle(),
+                    'message'   => sprintf('Selecione a variação (cor/tamanho) de "%s" antes de finalizar.', $resolved->getTitle()),
+                ];
+            } elseif ($sku !== '' && method_exists($resolved, 'hasInvalidSku') && $resolved->hasInvalidSku()) {
+                $divergences[] = [
+                    'code'      => 'invalid_sku',
+                    'line_no'   => $lineNo,
+                    'item_type' => $itemType,
+                    'item_id'   => $itemId,
+                    'sku'       => $sku,
+                    'title'     => $resolved->getTitle(),
+                    'message'   => sprintf('A variação selecionada (%s) de "%s" não está mais disponível.', $sku, $resolved->getTitle()),
+                ];
+            }
+
+            // P0: Validação de estoque local da variação/produto
+            if (method_exists($resolved, 'getAvailableStock')) {
+                $localStock = $resolved->getAvailableStock();
+                if ($localStock !== null && $localStock < $quantity) {
+                    $divergences[] = [
+                        'code'            => 'out_of_stock',
+                        'line_no'         => $lineNo,
+                        'item_type'       => $itemType,
+                        'item_id'         => $itemId,
+                        'sku'             => $sku,
+                        'title'           => $resolved->getTitle(),
+                        'available_stock' => max(0, (int)$localStock),
+                        'message'         => sprintf('Estoque insuficiente para "%s" (disponível: %d).', $resolved->getTitle(), max(0, (int)$localStock)),
+                    ];
+                }
             }
 
             $livePrice = round($resolved->getPrice(), 2);
@@ -119,29 +163,41 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
                 }
             }
 
+            $lineShipping = 0.0;
+            if (method_exists($resolved, 'getStandardShippingPrice')) {
+                $lineShipping = max(0.0, round((float)$resolved->getStandardShippingPrice($quantity), 2));
+            }
+            $shippingTotal += $lineShipping;
+
             $lineSubtotal = round($livePrice * $quantity, 2);
             $subtotal += $lineSubtotal;
 
             $validatedItems[] = [
-                'line_no'    => $lineNo,
-                'item_type'  => $resolved->getItemType(),
-                'item_id'    => $resolved->getId(),
-                'sku'        => $sku,
-                'title'      => $resolved->getTitle(),
-                'quantity'   => $quantity,
-                'unit_price' => $livePrice,
-                'subtotal'   => $lineSubtotal,
-                'currency'   => $currency,
-                'metadata'   => $meta,
+                'line_no'        => $lineNo,
+                'item_type'      => $resolved->getItemType(),
+                'item_id'        => $resolved->getId(),
+                'sku'            => $sku,
+                'title'          => $resolved->getTitle(),
+                'quantity'       => $quantity,
+                'unit_price'     => $livePrice,
+                'shipping_price' => $lineShipping,
+                'subtotal'       => $lineSubtotal,
+                'currency'       => $currency,
+                'metadata'       => $meta,
             ];
             $lineNo++;
         }
 
+        $roundedSubtotal = round($subtotal, 2);
+        $roundedShipping = round($shippingTotal, 2);
+
         return [
-            'valid'       => $divergences === [] && $validatedItems !== [],
-            'items'       => $validatedItems,
-            'divergences' => $divergences,
-            'subtotal'    => round($subtotal, 2),
+            'valid'          => $divergences === [] && $validatedItems !== [],
+            'items'          => $validatedItems,
+            'divergences'    => $divergences,
+            'subtotal'       => $roundedSubtotal,
+            'shipping_total' => $roundedShipping,
+            'total'          => round($roundedSubtotal + $roundedShipping, 2),
         ];
     }
 }

@@ -23,10 +23,11 @@ if (!empty($order['metadata_json']) && is_string($order['metadata_json'])) {
     }
 }
 $customerName = htmlspecialchars((string)($dropshipOrder['customer_name'] ?? ($orderMeta['customer_name'] ?? ($order['customer_name'] ?? 'Cliente'))));
-$shipping = $dropshipOrder['shipping_address'] ?? null;
+$shipping = $dropshipOrder['shipping_address'] ?? ($orderMeta['shipping_address'] ?? null);
 if (is_string($shipping)) {
     $shipping = json_decode($shipping, true);
 }
+$orderItemsList = is_array($orderItems ?? null) ? $orderItems : [];
 $orderStatus = strtolower(trim((string)($order['status'] ?? 'pending')));
 $isPaid = ($orderStatus === 'paid');
 $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
@@ -83,15 +84,31 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
 
         <!-- Detalhes do Pedido -->
         <div class="info-card">
-            <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-                <?php if (!empty($itemImage)): ?>
-                    <img src="<?= $itemImage ?>" alt="<?= $itemTitle ?>" style="width: 74px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
-                <?php endif; ?>
-                <div>
-                    <h3 style="font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 4px;"><?= $itemTitle ?></h3>
-                    <span style="font-size: 13px; color: var(--accent-green); font-weight: 700;">R$ <?= $total ?></span>
+            <?php if (count($orderItemsList) > 1): ?>
+                <div style="margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+                    <div style="font-size: 13px; font-weight: 700; color: var(--accent-gold); margin-bottom: 8px;">Itens do Pedido (<?= count($orderItemsList) ?>):</div>
+                    <?php foreach ($orderItemsList as $oItem): ?>
+                        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0; color:#e2e8f0;">
+                            <span><?= (int)($oItem['quantity'] ?? 1) ?>x <?= htmlspecialchars((string)($oItem['title'] ?? 'Produto')) ?><?= !empty($oItem['sku']) ? ' (' . htmlspecialchars((string)$oItem['sku']) . ')' : '' ?></span>
+                            <strong style="color: var(--accent-green);">R$ <?= number_format((float)($oItem['subtotal'] ?? 0.0), 2, ',', '.') ?></strong>
+                        </div>
+                    <?php endforeach; ?>
+                    <div style="display:flex; justify-content:space-between; margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); font-size:14px;">
+                        <span>Total Pago</span>
+                        <strong style="color: var(--accent-green);">R$ <?= $total ?></strong>
+                    </div>
                 </div>
-            </div>
+            <?php else: ?>
+                <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+                    <?php if (!empty($itemImage)): ?>
+                        <img src="<?= $itemImage ?>" alt="<?= $itemTitle ?>" style="width: 74px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
+                    <?php endif; ?>
+                    <div>
+                        <h3 style="font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 4px;"><?= $itemTitle ?></h3>
+                        <span style="font-size: 13px; color: var(--accent-green); font-weight: 700;">R$ <?= $total ?></span>
+                    </div>
+                </div>
+            <?php endif; ?>
 
             <div class="info-row">
                 <span style="color: var(--text-muted);">Código do Pedido:</span>

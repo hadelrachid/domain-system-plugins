@@ -17,6 +17,7 @@ use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
 use DomainSystem\Plugins\commerce\Contracts\ShoppingCartServiceInterface;
+use DomainSystem\Plugins\commerce\Controllers\CartController;
 use DomainSystem\Plugins\commerce\Controllers\CheckoutController;
 use DomainSystem\Plugins\commerce\Controllers\OrdersAdminController;
 use DomainSystem\Plugins\commerce\Controllers\WebhookController;
@@ -327,6 +328,20 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(CartController::class, function () use ($runtime) {
+            return new CartController(
+                session: $runtime->getLink('core.session'),
+                cartService: $runtime->make(ShoppingCartServiceInterface::class),
+                validator: $runtime->make(CartCheckoutValidatorInterface::class),
+                itemResolver: $runtime->make(PurchasableItemResolverInterface::class),
+                orderRepo: $runtime->make(OrderRepositoryInterface::class),
+                gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
+                approvalCoordinator: $runtime->make(PaymentApprovalCoordinator::class),
+                alertService: $runtime->make(MerchantEmailAlertService::class),
+                settings: $runtime->make(CommerceSettingsInterface::class)
+            );
+        });
+
         // 5. Menu Administrativo do DomainCommerce
         $runtime->onHook('admin.menu', function ($menus, $role = 'guest') {
             if ($role === 'admin') {
@@ -353,6 +368,17 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
         // 6. Rotas Públicas e Administrativas
         $runtime->onHook('router.register', function (Router $router) {
+            // Front / Carrinho de Compras & Checkout Multi-Item
+            $router->addRoute('GET', '/carrinho', [CartController::class, 'showCart'], 'commerce');
+            $router->addRoute('GET', '/api/cart', [CartController::class, 'getCartJson'], 'commerce');
+            $router->addRoute('POST', '/api/cart/add', [CartController::class, 'addItem'], 'commerce');
+            $router->addRoute('POST', '/api/cart/update', [CartController::class, 'updateItem'], 'commerce');
+            $router->addRoute('POST', '/api/cart/remove', [CartController::class, 'removeItem'], 'commerce');
+            $router->addRoute('POST', '/api/cart/clear', [CartController::class, 'clearCart'], 'commerce');
+            $router->addRoute('POST', '/api/cart/validate', [CartController::class, 'validateCart'], 'commerce');
+            $router->addRoute('GET', '/checkout/carrinho', [CartController::class, 'showCartCheckout'], 'commerce');
+            $router->addRoute('POST', '/checkout/carrinho/process', [CartController::class, 'processCartCheckout'], 'commerce');
+
             // Front / Checkout & Webhooks
             $router->addRoute('GET', '/checkout/curso/{id}', [CheckoutController::class, 'showCheckout'], 'commerce');
             $router->addRoute('GET', '/checkout/produto/{id}', [CheckoutController::class, 'showProductCheckout'], 'commerce');

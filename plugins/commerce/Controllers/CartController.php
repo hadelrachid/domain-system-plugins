@@ -1,0 +1,505 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\commerce\Controllers;
+
+use DomainException;
+use DomainSystem\Core\Contracts\ResponseInterface;
+use DomainSystem\Core\Contracts\SessionManagerInterface;
+use DomainSystem\Core\Http\Request;
+use DomainSystem\Core\Http\Responses\HtmlResponse;
+use DomainSystem\Core\Http\Responses\JsonResponse;
+use DomainSystem\Core\Http\Response;
+use DomainSystem\Plugins\commerce\Contracts\CartCheckoutValidatorInterface;
+use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
+use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
+use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
+use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
+use DomainSystem\Plugins\commerce\Contracts\ShoppingCartServiceInterface;
+use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
+use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
+use Throwable;
+
+/**
+ * Controlador síncrono do Carrinho de Compras e Checkout Multi-Item (SRP / DIP).
+ */
+final class CartController
+{
+    private const SESSION_CART_KEY = 'commerce_cart_session_key';
+    /** @var list<string> Gateways apenas de webhook externo (não aceitam cobrança direta no checkout) */
+    private const WEBHOOK_ONLY_GATEWAYS = ['hotmart', 'eduzz', 'monetizze', 'clickbank'];
+
+    public function __construct(
+        private readonly SessionManagerInterface $session,
+        private readonly ShoppingCartServiceInterface $cartService,
+        private readonly CartCheckoutValidatorInterface $validator,
+        private readonly PurchasableItemResolverInterface $itemResolver,
+        private readonly OrderRepositoryInterface $orderRepo,
+        private readonly PaymentGatewayRegistryInterface $gatewayRegistry,
+        private readonly PaymentApprovalCoordinator $approvalCoordinator,
+        private readonly ?MerchantEmailAlertService $alertService = null,
+        private readonly ?CommerceSettingsInterface $settings = null
+    ) {
+    }
+
+    /**
+     * Tela do Carrinho: GET /carrinho
+     */
+    public function showCart(Request $request): ResponseInterface
+    {
+        $cart = $this->resolveCurrentCart();
+        $validation = !empty($cart['items']) ? $this->validator->validate($cart) : [
+            'valid'       => false,
+            'items'       => [],
+            'divergences' => [],
+            'subtotal'    => 0.0,
+        ];
+        $csrfToken = (string)$this->session->getCsrfToken();
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        ob_start();
+        require dirname(__DIR__) . '/views/front/cart.php';
+        $html = (string)ob_get_clean();
+
+        return new HtmlResponse($html);
+    }
+
+    /**
+     * API JSON do Carrinho: GET /api/cart
+     */
+    public function getCartJson(Request $request): ResponseInterface
+    {
+        $cart = $this->resolveCurrentCart();
+        return new JsonResponse([
+            'success'    => true,
+            'cart'       => $cart,
+            'csrf_token' => (string)$this->session->getCsrfToken(),
+        ]);
+    }
+
+    /**
+     * Adiciona item ao carrinho: POST /api/cart/add
+     */
+    public function addItem(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $itemType = trim((string)($request->input('item_type', 'dropship_product')));
+        $itemId = (int)$request->input('item_id', 0);
+        $sku = trim((string)$request->input('sku', ''));
+        $quantity = max(1, min(99, (int)$request->input('quantity', 1)));
+        $clearOnConflict = filter_var($request->input('clear_on_conflict', false), FILTER_VALIDATE_BOOLEAN);
+
+        if ($itemId <= 0) {
+            return new JsonResponse(['success' => false, 'message' => 'Item inválido.'], 422);
+        }
+
+        $context = $sku !== '' ? ['sku' => $sku] : [];
+        $resolved = $this->itemResolver->resolve($itemType, $itemId, $context);
+        if ($resolved === null || !$resolved->isAvailable()) {
+            return new JsonResponse(['success' => false, 'message' => 'Produto indisponível no momento.'], 404);
+        }
+
+        if ($sku === '' && method_exists($resolved, 'requiresVariantSelection') && $resolved->requiresVariantSelection()) {
+            return new JsonResponse([
+                'success' => false,
+                'code'    => 'variant_required',
+                'message' => 'Selecione a variação desejada (cor/tamanho) antes de adicionar ao carrinho.',
+            ], 422);
+        }
+        if ($sku !== '' && method_exists($resolved, 'hasInvalidSku') && $resolved->hasInvalidSku()) {
+            return new JsonResponse([
+                'success' => false,
+                'code'    => 'invalid_sku',
+                'message' => 'A variação selecionada é inválida ou não está mais disponível.',
+            ], 422);
+        }
+
+        $resolvedType = $resolved->getItemType();
+        $cart = $this->resolveCurrentCart();
+        $cartId = (string)$cart['id'];
+
+        $snapshot = [
+            'title'       => $resolved->getTitle(),
+            'unit_price'  => round($resolved->getPrice(), 2),
+            'currency'    => 'BRL',
+            'store_scope' => $resolvedType,
+            'metadata'    => [
+                'thumbnail' => $resolved->getThumbnailUrl(),
+            ],
+        ];
+
+        try {
+            $updatedCart = $this->cartService->addItem($cartId, $resolvedType, $resolved->getId(), $sku, $quantity, $snapshot);
+        } catch (DomainException $e) {
+            if ($clearOnConflict) {
+                $this->cartService->clear($cartId);
+                $updatedCart = $this->cartService->addItem($cartId, $resolvedType, $resolved->getId(), $sku, $quantity, $snapshot);
+            } else {
+                return new JsonResponse([
+                    'success' => false,
+                    'code'    => 'scope_conflict',
+                    'message' => $e->getMessage(),
+                ], 409);
+            }
+        }
+
+        return new JsonResponse([
+            'success' => true,
+            'message' => 'Item adicionado ao carrinho!',
+            'cart'    => $updatedCart,
+        ]);
+    }
+
+    /**
+     * Atualiza quantidade de um item: POST /api/cart/update
+     */
+    public function updateItem(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $itemType = trim((string)$request->input('item_type', 'dropship_product'));
+        $itemId = (int)$request->input('item_id', 0);
+        $sku = trim((string)$request->input('sku', ''));
+        $quantity = (int)$request->input('quantity', 0);
+
+        $cart = $this->resolveCurrentCart();
+        $updated = $this->cartService->updateQuantity((string)$cart['id'], $itemType, $itemId, $sku, $quantity);
+
+        return new JsonResponse([
+            'success' => true,
+            'cart'    => $updated,
+        ]);
+    }
+
+    /**
+     * Remove um item do carrinho: POST /api/cart/remove
+     */
+    public function removeItem(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $itemType = trim((string)$request->input('item_type', 'dropship_product'));
+        $itemId = (int)$request->input('item_id', 0);
+        $sku = trim((string)$request->input('sku', ''));
+
+        $cart = $this->resolveCurrentCart();
+        $updated = $this->cartService->removeItem((string)$cart['id'], $itemType, $itemId, $sku);
+
+        return new JsonResponse([
+            'success' => true,
+            'cart'    => $updated,
+        ]);
+    }
+
+    /**
+     * Limpa todos os itens do carrinho: POST /api/cart/clear
+     */
+    public function clearCart(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $cart = $this->resolveCurrentCart();
+        $this->cartService->clear((string)$cart['id']);
+        $fresh = $this->cartService->getCart((string)$cart['id']);
+
+        return new JsonResponse([
+            'success' => true,
+            'cart'    => $fresh,
+        ]);
+    }
+
+    /**
+     * Valida preços e estoque do carrinho antes do checkout: POST /api/cart/validate
+     */
+    public function validateCart(Request $request): ResponseInterface
+    {
+        $cart = $this->resolveCurrentCart();
+        $validation = $this->validator->validate($cart);
+
+        return new JsonResponse([
+            'success'    => $validation['valid'],
+            'validation' => $validation,
+        ], $validation['valid'] ? 200 : 409);
+    }
+
+    /**
+     * Tela de Checkout Multi-Item: GET /checkout/carrinho
+     */
+    public function showCartCheckout(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $cart = $this->resolveCurrentCart();
+        $validation = $this->validator->validate($cart);
+
+        if (!$validation['valid']) {
+            return Response::redirect($baseUrl . '/carrinho');
+        }
+
+        $gateways = [];
+        foreach ($this->gatewayRegistry->getAll() as $gw) {
+            if (in_array(strtolower((string)$gw->getId()), self::WEBHOOK_ONLY_GATEWAYS, true)) {
+                continue;
+            }
+            if ($gw->isConfigured()) {
+                $gateways[] = $gw;
+            }
+        }
+        $csrfToken = (string)$this->session->getCsrfToken();
+
+        ob_start();
+        require dirname(__DIR__) . '/views/front/cart_checkout.php';
+        $html = (string)ob_get_clean();
+
+        return new HtmlResponse($html);
+    }
+
+    /**
+     * Processa o Checkout Multi-Item: POST /checkout/carrinho/process
+     */
+    public function processCartCheckout(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $cart = $this->resolveCurrentCart();
+        $validation = $this->validator->validate($cart);
+        if (!$validation['valid']) {
+            return new JsonResponse([
+                'success'     => false,
+                'message'     => 'Há divergências de preço ou disponibilidade no carrinho. Revise antes de pagar.',
+                'divergences' => $validation['divergences'],
+                'subtotal'    => $validation['subtotal'],
+            ], 409);
+        }
+
+        $gatewayId = strtolower(trim((string)$request->input('gateway', 'mercadopago')));
+        $paymentMethod = strtolower(trim((string)$request->input('payment_method', 'pix')));
+        if (in_array($gatewayId, self::WEBHOOK_ONLY_GATEWAYS, true)) {
+            return new JsonResponse(['success' => false, 'message' => 'Este gateway não suporta checkout direto pelo carrinho.'], 422);
+        }
+        $gateway = $this->gatewayRegistry->get($gatewayId);
+        if ($gateway === null || !$gateway->isConfigured()) {
+            return new JsonResponse(['success' => false, 'message' => 'Gateway de pagamento inválido ou não configurado.'], 422);
+        }
+
+        $customerName = trim((string)$request->input('customer_name', (string)$this->session->get('user_name', 'Cliente')));
+        $customerEmail = strtolower(trim((string)$request->input('customer_email', (string)$this->session->get('user_email', ''))));
+        $customerCpf = trim((string)$request->input('customer_cpf', ''));
+        $customerPhone = trim((string)$request->input('customer_phone', ''));
+
+        if ($customerEmail === '' || !filter_var($customerEmail, FILTER_VALIDATE_EMAIL)) {
+            return new JsonResponse(['success' => false, 'message' => 'Informe um e-mail válido para continuar.'], 422);
+        }
+
+        $shippingTotal = round((float)($validation['shipping_total'] ?? 0.0), 2);
+        $shippingAddress = [
+            'zip'             => trim((string)$request->input('shipping_zip', '')),
+            'street'          => trim((string)$request->input('shipping_street', '')),
+            'number'          => trim((string)$request->input('shipping_number', '')),
+            'complement'      => trim((string)$request->input('shipping_complement', '')),
+            'neighborhood'    => trim((string)$request->input('shipping_neighborhood', '')),
+            'city'            => trim((string)$request->input('shipping_city', '')),
+            'state'           => strtoupper(trim((string)$request->input('shipping_state', ''))),
+            'phone'           => $customerPhone,
+            'shipping_method' => $shippingTotal > 0.0 ? 'Frete Padrão' : 'Frete Grátis',
+            'shipping_price'  => $shippingTotal,
+        ];
+
+        $validatedItems = $validation['items'];
+        $firstItem = $validatedItems[0];
+        $total = round((float)($validation['total'] ?? $validation['subtotal']), 2);
+        $userId = (int)($this->session->get('user_id', 0) ?: $this->session->get('customer_id', 0));
+        $orderRef = 'ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3));
+        $summaryTitle = count($validatedItems) > 1
+            ? sprintf('%s (+%d item(ns))', (string)($firstItem['title'] ?? 'Produto'), count($validatedItems) - 1)
+            : (string)($firstItem['title'] ?? 'Produto');
+
+        $orderId = $this->orderRepo->createOrder([
+            'user_id'        => $userId,
+            'item_type'      => (string)$firstItem['item_type'],
+            'item_id'        => (int)$firstItem['item_id'],
+            'total'          => $total,
+            'status'         => 'pending',
+            'gateway'        => $gatewayId,
+            'payment_method' => $paymentMethod,
+            'order_ref'      => $orderRef,
+            'metadata'       => [
+                'cart_id'           => (string)$cart['id'],
+                'items_count'       => count($validatedItems),
+                'item_title'        => $summaryTitle,
+                'sku'               => (string)($firstItem['sku'] ?? ''),
+                'quantity'          => (int)($firstItem['quantity'] ?? 1),
+                'unit_price'        => (float)($firstItem['unit_price'] ?? $total),
+                'shipping_price'    => $shippingTotal,
+                'customer_name'     => $customerName,
+                'customer_email'    => $customerEmail,
+                'customer_document' => $customerCpf,
+                'customer_phone'    => $customerPhone,
+                'shipping_address'  => $shippingAddress,
+            ],
+            'items'          => $validatedItems,
+        ]);
+
+        // Registra posse do pedido na sessão para permitir acesso a /checkout/sucesso/{orderRef}
+        $ownedRefs = $this->session->get('checkout_owned_order_refs', []);
+        if (!is_array($ownedRefs)) {
+            $ownedRefs = [];
+        }
+        if (!in_array($orderRef, $ownedRefs, true)) {
+            $ownedRefs[] = $orderRef;
+            if (count($ownedRefs) > 25) {
+                $ownedRefs = array_slice($ownedRefs, -25);
+            }
+            $this->session->set('checkout_owned_order_refs', $ownedRefs);
+        }
+
+        try {
+            $paymentResult = $gateway->processPayment(
+                [
+                    'order_ref'     => $orderRef,
+                    'total'         => $total,
+                    'amount'        => $total,
+                    'description'   => sprintf('Pedido #%s (%d itens)', $orderRef, count($validatedItems)),
+                    'student_name'  => $customerName,
+                    'student_email' => $customerEmail,
+                    'payer_name'    => $customerName,
+                    'payer_email'   => $customerEmail,
+                    'payer_cpf'     => $customerCpf,
+                    'items'         => $validatedItems,
+                ],
+                [
+                    'method'         => $paymentMethod,
+                    'payment_method' => $paymentMethod,
+                    'card_token'     => trim((string)$request->input('card_token', '')),
+                    'installments'   => max(1, (int)$request->input('installments', 1)),
+                ]
+            );
+        } catch (Throwable $e) {
+            return new JsonResponse(['success' => false, 'message' => 'Falha ao iniciar pagamento: ' . $e->getMessage()], 502);
+        }
+
+        if (!$paymentResult->success) {
+            if ($this->alertService !== null) {
+                try {
+                    $this->alertService->notifyCheckoutAttempted([
+                        'order_ref'      => $orderRef,
+                        'product_title'  => $summaryTitle,
+                        'total'          => $total,
+                        'customer_name'  => $customerName,
+                        'customer_email' => $customerEmail,
+                        'customer_phone' => $customerPhone,
+                        'gateway'        => $gatewayId,
+                        'payment_method' => $paymentMethod,
+                        'status'         => 'failed',
+                        'error_message'  => $paymentResult->message,
+                    ]);
+                } catch (Throwable $ignored) {
+                }
+            }
+            return new JsonResponse([
+                'success' => false,
+                'message' => $paymentResult->message ?: 'Pagamento recusado pelo gateway.',
+            ], 402);
+        }
+
+        if ($paymentResult->transactionId !== null && $paymentResult->transactionId !== '') {
+            $this->orderRepo->updateStatus($orderId, 'pending', $paymentResult->transactionId);
+        }
+
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $this->cartService->markConverted((string)$cart['id']);
+
+        if ($paymentResult->status === 'approved') {
+            $orderSnapshot = $this->orderRepo->findById($orderId) ?? ['id' => $orderId, 'order_ref' => $orderRef];
+            $approval = $this->approvalCoordinator->approve($orderSnapshot, $paymentResult->transactionId, [
+                'items' => $validatedItems,
+            ]);
+
+            return new JsonResponse([
+                'success'             => true,
+                'status'              => 'approved',
+                'order_ref'           => $orderRef,
+                'fulfillment_pending' => $approval['outcome'] === 'fulfillment_pending',
+                'redirect_url'        => $baseUrl . '/checkout/sucesso/' . urlencode($orderRef),
+            ]);
+        }
+
+        if ($this->alertService !== null) {
+            try {
+                $this->alertService->notifyCheckoutAttempted([
+                    'order_ref'      => $orderRef,
+                    'product_title'  => $summaryTitle,
+                    'total'          => $total,
+                    'customer_name'  => $customerName,
+                    'customer_email' => $customerEmail,
+                    'customer_phone' => $customerPhone,
+                    'gateway'        => $gatewayId,
+                    'payment_method' => $paymentMethod,
+                    'status'         => 'pending',
+                ]);
+            } catch (Throwable $ignored) {
+            }
+        }
+
+        return new JsonResponse([
+            'success'          => true,
+            'status'           => $paymentResult->status,
+            'order_ref'        => $orderRef,
+            'pix_qr_code'      => $paymentResult->pixQrCode,
+            'pix_copia_e_cola' => $paymentResult->pixCopiaECola,
+            'boleto_url'       => $paymentResult->boletoUrl,
+            'redirect_url'     => $paymentResult->redirectUrl ?: ($baseUrl . '/checkout/sucesso/' . urlencode($orderRef)),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function resolveCurrentCart(string $defaultScope = 'default'): array
+    {
+        $userId = (int)($this->session->get('user_id', 0) ?: $this->session->get('customer_id', 0));
+        $sessionKey = (string)$this->session->get(self::SESSION_CART_KEY, '');
+        if ($sessionKey === '') {
+            $sessionKey = 'csess_' . bin2hex(random_bytes(10));
+            $this->session->set(self::SESSION_CART_KEY, $sessionKey);
+        }
+
+        // P1: Se o cliente acabou de autenticar e tinha um carrinho anônimo na sessão, mescla automaticamente sem duplicar itens.
+        if ($userId > 0) {
+            $guestCart = $this->cartService->getOrCreateCart(null, $sessionKey, $defaultScope);
+            if (!empty($guestCart['id']) && empty($guestCart['user_id']) && !empty($guestCart['items'])) {
+                try {
+                    $merged = $this->cartService->mergeGuestCartIntoUser((string)$guestCart['id'], $userId);
+                    if (is_array($merged)) {
+                        return $merged;
+                    }
+                } catch (Throwable $ignored) {
+                }
+            }
+        }
+
+        return $this->cartService->getOrCreateCart(
+            $userId > 0 ? $userId : null,
+            $sessionKey,
+            $defaultScope
+        );
+    }
+
+    private function verifyCsrf(Request $request): bool
+    {
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expected = (string)$this->session->getCsrfToken();
+        return $token !== '' && $expected !== '' && hash_equals($expected, $token);
+    }
+}

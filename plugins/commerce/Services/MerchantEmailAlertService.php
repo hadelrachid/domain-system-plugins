@@ -153,17 +153,32 @@ class MerchantEmailAlertService
             $metadata = array_merge($metadata, $payload['metadata']);
         }
 
+        $payloadItems = is_array($payload['items'] ?? null) ? $payload['items'] : [];
+        if ($payloadItems === [] && is_array($order) && !empty($order['id']) && $this->orderRepo !== null) {
+            try {
+                $payloadItems = $this->orderRepo->findOrderItems((int)$order['id']);
+            } catch (\Throwable $e) {
+                $payloadItems = [];
+            }
+        }
+
         $itemType = (string)($payload['item_type'] ?? ($order['item_type'] ?? 'product'));
         $isDropship = in_array($itemType, ['dropship_product', 'dropship', 'product'], true);
         $total = (float)($payload['total'] ?? ($order['total'] ?? 0.0));
         $totalBrl = number_format($total, 2, ',', '.');
-        $productTitle = trim((string)(
-            $payload['product_title']
-            ?? $metadata['product_title']
-            ?? $metadata['item_title']
-            ?? $metadata['description']
-            ?? ($isDropship ? 'Produto Dropshipping #' . (int)($payload['item_id'] ?? ($order['item_id'] ?? 0)) : 'Pedido #' . $orderRef)
-        ));
+        if (count($payloadItems) > 1) {
+            $firstTitle = trim((string)($payloadItems[0]['title'] ?? ('Item #' . (int)($payloadItems[0]['item_id'] ?? 0))));
+            $productTitle = sprintf('%s (+%d item(ns) no carrinho)', $firstTitle, count($payloadItems) - 1);
+        } else {
+            $productTitle = trim((string)(
+                $payload['product_title']
+                ?? ($payloadItems[0]['title'] ?? null)
+                ?? $metadata['product_title']
+                ?? $metadata['item_title']
+                ?? $metadata['description']
+                ?? ($isDropship ? 'Produto Dropshipping #' . (int)($payload['item_id'] ?? ($order['item_id'] ?? 0)) : 'Pedido #' . $orderRef)
+            ));
+        }
         $customerName = trim((string)(
             $payload['customer_name']
             ?? $metadata['customer_name']
@@ -189,10 +204,26 @@ class MerchantEmailAlertService
             $extraRows .= '<tr><td style="padding:6px 0;color:#94a3b8;font-size:13px;">Telefone/WhatsApp:</td><td style="padding:6px 0;color:#f8fafc;font-size:13px;font-weight:600;text-align:right;">'
                 . htmlspecialchars($customerPhone, ENT_QUOTES, 'UTF-8') . '</td></tr>';
         }
-        $qty = (int)($metadata['quantity'] ?? 1);
-        if ($qty > 1) {
-            $extraRows .= '<tr><td style="padding:6px 0;color:#94a3b8;font-size:13px;">Quantidade:</td><td style="padding:6px 0;color:#f8fafc;font-size:13px;font-weight:600;text-align:right;">'
-                . $qty . ' un.</td></tr>';
+        if (count($payloadItems) > 1) {
+            $linesHtml = '';
+            foreach ($payloadItems as $it) {
+                $itQty = max(1, (int)($it['quantity'] ?? 1));
+                $itTitle = htmlspecialchars((string)($it['title'] ?? ('Item #' . (int)($it['item_id'] ?? 0))), ENT_QUOTES, 'UTF-8');
+                $itSku = trim((string)($it['sku'] ?? ''));
+                $itSub = number_format((float)($it['subtotal'] ?? ((float)($it['unit_price'] ?? 0.0) * $itQty)), 2, ',', '.');
+                $linesHtml .= '<div style="padding:3px 0;">• <strong>' . $itQty . 'x</strong> ' . $itTitle
+                    . ($itSku !== '' ? ' <span style="color:#94a3b8;">[SKU: ' . htmlspecialchars($itSku, ENT_QUOTES, 'UTF-8') . ']</span>' : '')
+                    . ' — R$ ' . $itSub . '</div>';
+            }
+            $extraRows .= '<tr><td colspan="2" style="padding:10px 0 4px;color:#cbd5e1;font-size:12px;border-top:1px solid rgba(255,255,255,0.08);">'
+                . '<div style="color:#F0D060;font-weight:700;margin-bottom:4px;">Itens do Carrinho (' . count($payloadItems) . '):</div>'
+                . $linesHtml . '</td></tr>';
+        } else {
+            $qty = (int)($metadata['quantity'] ?? 1);
+            if ($qty > 1) {
+                $extraRows .= '<tr><td style="padding:6px 0;color:#94a3b8;font-size:13px;">Quantidade:</td><td style="padding:6px 0;color:#f8fafc;font-size:13px;font-weight:600;text-align:right;">'
+                    . $qty . ' un.</td></tr>';
+            }
         }
 
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
