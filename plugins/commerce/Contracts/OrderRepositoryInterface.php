@@ -46,21 +46,39 @@ interface OrderRepositoryInterface
     public function markPaidIfPending(int $orderId, ?string $transactionId = null): bool;
 
     /**
-     * Atualiza o estado de entrega operacional (`pending`, `done`, `failed`) sem alterar o status financeiro.
+     * Atualiza o estado de entrega operacional (`pending`, `done`, `failed`, `dead`) sem alterar o status financeiro.
      */
     public function setFulfillmentStatus(int $orderId, string $status, ?string $error = null): bool;
 
     /**
-     * Incrementa o contador de tentativas de fulfillment e grava o último erro.
+     * Reserva atomicamente (lease) um pedido pago para entrega de fulfillment.
+     * Retorna true apenas para o processo que obteve o lock; libera automaticamente após $leaseSeconds.
      */
-    public function incrementFulfillmentAttempt(int $orderId, ?string $error = null): bool;
+    public function claimFulfillment(int $orderId, int $leaseSeconds = 120): bool;
 
     /**
-     * Retorna pedidos já pagos (`status = 'paid'`) cujo fulfillment ainda está pendente ou falhou.
+     * Incrementa o contador de tentativas de fulfillment, libera o lease e grava erro/backoff.
+     * Quando o total de tentativas atinge $maxAttempts, transiciona o pedido para `dead`.
+     */
+    public function incrementFulfillmentAttempt(
+        int $orderId,
+        ?string $error = null,
+        int $maxAttempts = 10,
+        int $backoffSeconds = 0
+    ): bool;
+
+    /**
+     * Retorna pedidos já pagos (`status = 'paid'`) cujo fulfillment ainda está pendente ou falhou,
+     * respeitando lease ativo, idade mínima para pedidos `pending` e agenda de backoff opcional.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function findPaidWithPendingOrFailedFulfillment(int $limit = 50, int $maxAttempts = 10): array;
+    public function findPaidWithPendingOrFailedFulfillment(
+        int $limit = 50,
+        int $maxAttempts = 10,
+        int $minPendingAgeSeconds = 0,
+        bool $respectBackoff = false
+    ): array;
 
     /**
      * Retorna o histórico de pedidos de um usuário/aluno.

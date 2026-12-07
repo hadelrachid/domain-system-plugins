@@ -71,11 +71,27 @@ class CheckoutController
         $this->dropshipCustomerFinder = $dropshipCustomerFinder;
         $this->dropshipCustomerAddressSaver = $dropshipCustomerAddressSaver;
         $this->alertService = $alertService;
-        $this->approvalCoordinator = $approvalCoordinator;
+        $this->approvalCoordinator = $approvalCoordinator
+            ?? ($dispatcher !== null ? new PaymentApprovalCoordinator($orderRepo, $dispatcher) : null);
         $this->stockGuards = array_values(array_filter(
             $stockGuards,
             static fn ($g): bool => $g instanceof StockAvailabilityGuardInterface
         ));
+    }
+
+    /**
+     * Centraliza a aprovação financeira no PaymentApprovalCoordinator (N2: nunca aprova silenciosamente sem coordenador/dispatcher).
+     *
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $extraPayload
+     * @return array{outcome: 'approved'|'already_paid'|'fulfillment_pending', error: ?string}
+     */
+    private function approveViaCoordinator(array $order, ?string $transactionId = null, array $extraPayload = []): array
+    {
+        if ($this->approvalCoordinator === null) {
+            throw new \RuntimeException('commerce: PaymentApprovalCoordinator/core.events indisponível; aprovação de pagamento recusada.');
+        }
+        return $this->approvalCoordinator->approve($order, $transactionId, $extraPayload);
     }
 
     private function isDemoModeEnabled(): bool
@@ -775,24 +791,8 @@ class CheckoutController
                 ],
             ];
 
-            $fulfillmentPending = false;
-            if ($this->approvalCoordinator !== null) {
-                $approvalRes = $this->approvalCoordinator->approve($orderSnapshot, $paymentResult->transactionId);
-                $fulfillmentPending = ($approvalRes['outcome'] === 'fulfillment_pending');
-            } else {
-                $transitioned = $this->orderRepo->markPaidIfPending($orderId, $paymentResult->transactionId);
-                if ($transitioned && $this->dispatcher !== null) {
-                    $approvalPayload = OrderApprovalPayloadBuilder::fromOrder($orderSnapshot);
-                    try {
-                        $this->dispatcher->dispatch('payment.approved', $approvalPayload);
-                        $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);
-                    } catch (\Throwable $e) {
-                        $fulfillmentPending = true;
-                        $this->orderRepo->incrementFulfillmentAttempt($orderId, $e->getMessage());
-                        error_log("[Commerce] Falha no listener payment.approved após aprovação imediata de cartão (order_ref={$orderRef}): " . $e->getMessage());
-                    }
-                }
-            }
+            $approvalRes = $this->approveViaCoordinator($orderSnapshot, $paymentResult->transactionId);
+            $fulfillmentPending = ($approvalRes['outcome'] === 'fulfillment_pending');
 
             $message = $isPhysicalOrDropship
                 ? ($fulfillmentPending
@@ -905,9 +905,8 @@ class CheckoutController
         $status = (string)($order['status'] ?? 'pending');
         $isPaid = $status === 'paid';
 
-        // Confirmação ativa (fallback de webhook): se o pedido PIX ainda estiver pendente e já possuir transaction_id,
-        // consulta diretamente a API oficial do gateway, dispara fulfillment ANTES de marcar `paid` (retry-safe)
-        // e executa transição atômica `pending -> paid`.
+        // Confirmação ativa (fallback de webhook): consulta a API oficial do gateway e delega ao
+        // PaymentApprovalCoordinator (transição atômica pending -> paid + lease + fulfillment recuperável).
         if (!$isPaid && $status === 'pending' && !empty($order['transaction_id'])) {
             $gwId = (string)($order['gateway'] ?? '');
             $gateway = $gwId !== '' ? $this->gatewayRegistry->get($gwId) : null;
@@ -917,23 +916,17 @@ class CheckoutController
                     $paidAmt = round((float)($remote['total'] ?? 0.0), 2);
                     $expectedAmt = round((float)($order['total'] ?? 0.0), 2);
                     if ($expectedAmt <= 0.0 || $paidAmt + 0.01 >= $expectedAmt) {
-                        $fulfillmentOk = true;
-                        if ($this->dispatcher !== null) {
-                            try {
-                                $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, [
-                                    'order_ref' => $orderRef,
-                                ]);
-                                $this->dispatcher->dispatch('payment.approved', $eventPayload);
-                            } catch (\Throwable $e) {
-                                $fulfillmentOk = false;
-                                error_log('[CheckoutController::checkStatus] Falha ao disparar payment.approved (mantendo pending para retry) order=' . $orderRef . ': ' . $e->getMessage());
-                            }
-                        }
-
-                        if ($fulfillmentOk) {
-                            $updated = $this->orderRepo->markPaidIfPending((int)$order['id'], (string)$order['transaction_id']);
-                            if ($updated) {
-                                $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
+                        $approvalRes = $this->approveViaCoordinator(
+                            $order,
+                            (string)$order['transaction_id'],
+                            ['order_ref' => $orderRef]
+                        );
+                        if (in_array($approvalRes['outcome'], ['approved', 'fulfillment_pending'], true)) {
+                            $status = 'paid';
+                            $isPaid = true;
+                        } else {
+                            $freshOrder = $this->orderRepo->findById((int)$order['id']);
+                            if (is_array($freshOrder) && ($freshOrder['status'] ?? '') === 'paid') {
                                 $status = 'paid';
                                 $isPaid = true;
                             }
@@ -1005,23 +998,7 @@ class CheckoutController
                 }
 
                 $txId = (string)($verified['transaction_id'] ?? $sessionId);
-                if ($this->approvalCoordinator !== null) {
-                    $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
-                } else {
-                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
-                    if ($transitioned && $this->dispatcher !== null) {
-                        try {
-                            $this->dispatcher->dispatch(
-                                'payment.approved',
-                                OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                            );
-                            $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
-                        } catch (\Throwable $e) {
-                            $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
-                            error_log('[commerce] Falha ao disparar payment.approved no retorno Stripe order=' . $orderRef . ': ' . $e->getMessage());
-                        }
-                    }
-                }
+                $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
 
                 return Response::redirect($approvedRedirect);
             }
@@ -1029,23 +1006,7 @@ class CheckoutController
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($sessionId) && $this->isDemoModeEnabled()) {
             $txId = 'STRIPE_DEMO_' . time();
-            if ($this->approvalCoordinator !== null) {
-                $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
-            } else {
-                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
-                if ($transitioned && $this->dispatcher !== null) {
-                    try {
-                        $this->dispatcher->dispatch(
-                            'payment.approved',
-                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                        );
-                        $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
-                    } catch (\Throwable $e) {
-                        $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
-                        error_log('[commerce] Falha ao disparar payment.approved no Stripe Demo order=' . $orderRef . ': ' . $e->getMessage());
-                    }
-                }
-            }
+            $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
             return Response::redirect($approvedRedirect);
         }
 
@@ -1100,23 +1061,7 @@ class CheckoutController
                 }
 
                 $txId = (string)($captured['transaction_id'] ?? $token);
-                if ($this->approvalCoordinator !== null) {
-                    $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
-                } else {
-                    $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
-                    if ($transitioned && $this->dispatcher !== null) {
-                        try {
-                            $this->dispatcher->dispatch(
-                                'payment.approved',
-                                OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                            );
-                            $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
-                        } catch (\Throwable $e) {
-                            $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
-                            error_log('[commerce] Falha ao disparar payment.approved no retorno PayPal order=' . $orderRef . ': ' . $e->getMessage());
-                        }
-                    }
-                }
+                $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
 
                 return Response::redirect($approvedRedirect);
             }
@@ -1124,23 +1069,7 @@ class CheckoutController
 
         if ((!$gateway || !$gateway->isConfigured()) && !empty($token) && $this->isDemoModeEnabled()) {
             $txId = 'PAYPAL_DEMO_' . time();
-            if ($this->approvalCoordinator !== null) {
-                $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
-            } else {
-                $transitioned = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
-                if ($transitioned && $this->dispatcher !== null) {
-                    try {
-                        $this->dispatcher->dispatch(
-                            'payment.approved',
-                            OrderApprovalPayloadBuilder::fromOrder($order, ['order_ref' => $orderRef])
-                        );
-                        $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
-                    } catch (\Throwable $e) {
-                        $this->orderRepo->incrementFulfillmentAttempt((int)$order['id'], $e->getMessage());
-                        error_log('[commerce] Falha ao disparar payment.approved no PayPal Demo order=' . $orderRef . ': ' . $e->getMessage());
-                    }
-                }
-            }
+            $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
             return Response::redirect($approvedRedirect);
         }
 

@@ -65,13 +65,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new PdoOrderRepository($runtime->getLink('core.db'));
         });
 
-        // 2.2 Coordenador de Aprovação Financeira + Reconciliador de Fulfillment (SRP / DIP)
+        // 2.2 Coordenador de Aprovação Financeira + Reconciliador de Fulfillment (SRP / DIP — N2: falha ruidosa sem core.events)
         $runtime->singleton(PaymentApprovalCoordinator::class, function () use ($runtime) {
-            $dispatcher = null;
-            try {
-                $dispatcher = $runtime->getLink('core.events');
-            } catch (\Throwable $e) {
-                $dispatcher = null;
+            $dispatcher = $runtime->getLink('core.events');
+            if (!$dispatcher instanceof EventDispatcherInterface) {
+                throw new \RuntimeException('commerce: core.events indisponível; aprovação de pagamento não pode operar.');
             }
             return new PaymentApprovalCoordinator(
                 orderRepo: $runtime->make(OrderRepositoryInterface::class),
@@ -80,11 +78,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         });
 
         $runtime->singleton(FulfillmentReconciler::class, function () use ($runtime) {
-            $dispatcher = null;
-            try {
-                $dispatcher = $runtime->getLink('core.events');
-            } catch (\Throwable $e) {
-                $dispatcher = null;
+            $dispatcher = $runtime->getLink('core.events');
+            if (!$dispatcher instanceof EventDispatcherInterface) {
+                throw new \RuntimeException('commerce: core.events indisponível; reconciliação de fulfillment não pode operar.');
             }
             return new FulfillmentReconciler(
                 orderRepo: $runtime->make(OrderRepositoryInterface::class),
@@ -261,17 +257,35 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         });
 
         $runtime->singleton(WebhookController::class, function () use ($runtime) {
-            $dispatcher = null;
-            try {
-                $dispatcher = $runtime->getLink('core.events');
-            } catch (\Throwable $e) {}
+            $dispatcher = $runtime->getLink('core.events');
+            if (!$dispatcher instanceof EventDispatcherInterface) {
+                throw new \RuntimeException('commerce: core.events indisponível; webhooks de pagamento não podem operar.');
+            }
 
             return new WebhookController(
                 orderRepo: $runtime->make(OrderRepositoryInterface::class),
                 gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
                 dispatcher: $dispatcher,
                 db: $runtime->getLink('core.db'),
-                settings: $runtime->make(CommerceSettingsInterface::class)
+                settings: $runtime->make(CommerceSettingsInterface::class),
+                approvalCoordinator: $runtime->make(PaymentApprovalCoordinator::class)
+            );
+        });
+
+        $runtime->singleton(OrdersAdminController::class, function () use ($runtime) {
+            $dispatcher = $runtime->getLink('core.events');
+            if (!$dispatcher instanceof EventDispatcherInterface) {
+                throw new \RuntimeException('commerce: core.events indisponível; painel administrativo de pedidos não pode operar.');
+            }
+
+            return new OrdersAdminController(
+                session: $runtime->getLink('core.session'),
+                orderRepo: $runtime->make(OrderRepositoryInterface::class),
+                gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
+                settings: $runtime->make(CommerceSettingsInterface::class),
+                dispatcher: $dispatcher,
+                alertService: $runtime->make(MerchantEmailAlertService::class),
+                reconciler: $runtime->make(FulfillmentReconciler::class)
             );
         });
 

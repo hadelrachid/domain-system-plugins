@@ -56,6 +56,8 @@ class PdoOrderRepository implements OrderRepositoryInterface
                 fulfillment_status VARCHAR(20) NOT NULL DEFAULT 'pending',
                 fulfillment_attempts INTEGER NOT NULL DEFAULT 0,
                 fulfillment_error VARCHAR(500) NULL,
+                fulfillment_locked_until DATETIME NULL,
+                fulfillment_next_attempt_at DATETIME NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
@@ -79,11 +81,14 @@ class PdoOrderRepository implements OrderRepositoryInterface
                     fulfillment_status VARCHAR(20) NOT NULL DEFAULT 'pending',
                     fulfillment_attempts INT NOT NULL DEFAULT 0,
                     fulfillment_error VARCHAR(500) NULL,
+                    fulfillment_locked_until DATETIME NULL,
+                    fulfillment_next_attempt_at DATETIME NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     INDEX idx_commerce_user (user_id),
                     INDEX idx_commerce_status (status),
-                    INDEX idx_commerce_created (created_at)
+                    INDEX idx_commerce_created (created_at),
+                    INDEX idx_commerce_fulfillment (status, fulfillment_status, fulfillment_locked_until)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             ";
         }
@@ -96,19 +101,60 @@ class PdoOrderRepository implements OrderRepositoryInterface
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_commerce_status ON commerce_orders(status)");
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_commerce_created ON commerce_orders(created_at)");
             }
-            // Migração idempotente para bases existentes adicionando metadata_json e colunas de fulfillment
+            // Migração idempotente para bases existentes adicionando metadata_json e colunas de fulfillment/lease
+            $existingCols = [];
+            try {
+                if ($driver === 'mysql') {
+                    $colStmt = $this->pdo->query('SHOW COLUMNS FROM commerce_orders');
+                    $existingCols = $colStmt ? array_column($colStmt->fetchAll(PDO::FETCH_ASSOC), 'Field') : [];
+                } else {
+                    $colStmt = $this->pdo->query('PRAGMA table_info(commerce_orders)');
+                    $existingCols = $colStmt ? array_column($colStmt->fetchAll(PDO::FETCH_ASSOC), 'name') : [];
+                }
+            } catch (Throwable $e) {
+                $existingCols = [];
+            }
+
+            $hadFulfillmentStatus = in_array('fulfillment_status', $existingCols, true);
+
             $alterColumns = [
-                'metadata_json'        => $driver === 'mysql' ? 'LONGTEXT NULL' : 'TEXT NULL',
-                'fulfillment_status'   => "VARCHAR(20) NOT NULL DEFAULT 'pending'",
-                'fulfillment_attempts' => ($driver === 'mysql' ? 'INT' : 'INTEGER') . ' NOT NULL DEFAULT 0',
-                'fulfillment_error'    => 'VARCHAR(500) NULL',
+                'metadata_json'               => $driver === 'mysql' ? 'LONGTEXT NULL' : 'TEXT NULL',
+                'fulfillment_status'          => "VARCHAR(20) NOT NULL DEFAULT 'pending'",
+                'fulfillment_attempts'        => ($driver === 'mysql' ? 'INT' : 'INTEGER') . ' NOT NULL DEFAULT 0',
+                'fulfillment_error'           => 'VARCHAR(500) NULL',
+                'fulfillment_locked_until'    => 'DATETIME NULL',
+                'fulfillment_next_attempt_at' => 'DATETIME NULL',
             ];
             foreach ($alterColumns as $colName => $colDef) {
+                if ($existingCols !== [] && in_array($colName, $existingCols, true)) {
+                    continue;
+                }
                 try {
                     $this->pdo->exec("ALTER TABLE commerce_orders ADD COLUMN {$colName} {$colDef}");
                 } catch (Throwable $e) {
                     // Coluna já existe
                 }
+            }
+
+            // N1: se a tabela já existia sem `fulfillment_status`, marca todo histórico já pago como `done`
+            // para evitar que o reconciliador reenvie pedidos antigos.
+            if ($existingCols !== [] && !$hadFulfillmentStatus) {
+                $this->pdo->exec("UPDATE commerce_orders SET fulfillment_status = 'done' WHERE status = 'paid'");
+            }
+
+            // Índice composto para acelerar o reconciliador (status, fulfillment_status, fulfillment_locked_until)
+            try {
+                if ($driver === 'mysql') {
+                    $idxStmt = $this->pdo->query('SHOW INDEX FROM commerce_orders');
+                    $existingIdx = $idxStmt ? array_column($idxStmt->fetchAll(PDO::FETCH_ASSOC), 'Key_name') : [];
+                    if (!in_array('idx_commerce_fulfillment', $existingIdx, true)) {
+                        $this->pdo->exec('ALTER TABLE commerce_orders ADD INDEX idx_commerce_fulfillment (status, fulfillment_status, fulfillment_locked_until)');
+                    }
+                } else {
+                    $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_commerce_fulfillment ON commerce_orders (status, fulfillment_status, fulfillment_locked_until)');
+                }
+            } catch (Throwable $e) {
+                // Índice já existe ou banco sem suporte
             }
             self::$ensuredConnections[$this->pdo] = true;
         } catch (Throwable $e) {
@@ -222,52 +268,130 @@ class PdoOrderRepository implements OrderRepositoryInterface
     public function setFulfillmentStatus(int $orderId, string $status, ?string $error = null): bool
     {
         $this->ensureTable();
-        $allowed = in_array($status, ['pending', 'done', 'failed'], true) ? $status : 'failed';
+        $allowed = in_array($status, ['pending', 'done', 'failed', 'dead'], true) ? $status : 'failed';
         $cleanError = $error !== null ? mb_substr(trim($error), 0, 500) : null;
         $now = date('Y-m-d H:i:s');
 
         $stmt = $this->pdo->prepare("
             UPDATE commerce_orders
-            SET fulfillment_status = ?, fulfillment_error = ?, updated_at = ?
+            SET fulfillment_status = ?,
+                fulfillment_error = ?,
+                fulfillment_locked_until = NULL,
+                fulfillment_next_attempt_at = NULL,
+                updated_at = ?
             WHERE id = ?
         ");
 
         return $stmt->execute([$allowed, $cleanError, $now, $orderId]);
     }
 
-    public function incrementFulfillmentAttempt(int $orderId, ?string $error = null): bool
+    public function claimFulfillment(int $orderId, int $leaseSeconds = 120): bool
     {
         $this->ensureTable();
-        $cleanError = $error !== null ? mb_substr(trim($error), 0, 500) : null;
-        $now = date('Y-m-d H:i:s');
+        $safeLease = max(10, $leaseSeconds);
+        $nowTs = time();
+        $now = date('Y-m-d H:i:s', $nowTs);
+        $until = date('Y-m-d H:i:s', $nowTs + $safeLease);
 
         $stmt = $this->pdo->prepare("
             UPDATE commerce_orders
-            SET fulfillment_status = 'failed',
-                fulfillment_attempts = COALESCE(fulfillment_attempts, 0) + 1,
-                fulfillment_error = ?,
-                updated_at = ?
+            SET fulfillment_locked_until = ?
             WHERE id = ?
+              AND status = 'paid'
+              AND COALESCE(fulfillment_status, 'pending') IN ('pending', 'failed')
+              AND (fulfillment_locked_until IS NULL OR fulfillment_locked_until < ?)
         ");
+        $stmt->execute([$until, $orderId, $now]);
 
-        return $stmt->execute([$cleanError, $now, $orderId]);
+        return $stmt->rowCount() === 1;
     }
 
-    public function findPaidWithPendingOrFailedFulfillment(int $limit = 50, int $maxAttempts = 10): array
-    {
+    public function incrementFulfillmentAttempt(
+        int $orderId,
+        ?string $error = null,
+        int $maxAttempts = 10,
+        int $backoffSeconds = 0
+    ): bool {
+        $this->ensureTable();
+        $cleanError = $error !== null ? mb_substr(trim($error), 0, 500) : null;
+        $safeMax = max(1, $maxAttempts);
+        $nowTs = time();
+        $now = date('Y-m-d H:i:s', $nowTs);
+        $nextAttemptAt = $backoffSeconds > 0
+            ? date('Y-m-d H:i:s', $nowTs + $backoffSeconds)
+            : null;
+
+        $stmt = $this->pdo->prepare("
+            UPDATE commerce_orders
+            SET fulfillment_status = CASE
+                    WHEN COALESCE(fulfillment_attempts, 0) + 1 >= :max_attempts_status THEN 'dead'
+                    ELSE 'failed'
+                END,
+                fulfillment_attempts = COALESCE(fulfillment_attempts, 0) + 1,
+                fulfillment_error = :error,
+                fulfillment_locked_until = NULL,
+                fulfillment_next_attempt_at = CASE
+                    WHEN COALESCE(fulfillment_attempts, 0) + 1 >= :max_attempts_next THEN NULL
+                    ELSE :next_attempt_at
+                END,
+                updated_at = :updated_at
+            WHERE id = :id
+        ");
+        $stmt->bindValue(':max_attempts_status', $safeMax, PDO::PARAM_INT);
+        $stmt->bindValue(':max_attempts_next', $safeMax, PDO::PARAM_INT);
+        $stmt->bindValue(':error', $cleanError, $cleanError === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(':next_attempt_at', $nextAttemptAt, $nextAttemptAt === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(':updated_at', $now, PDO::PARAM_STR);
+        $stmt->bindValue(':id', $orderId, PDO::PARAM_INT);
+
+        return $stmt->execute();
+    }
+
+    public function findPaidWithPendingOrFailedFulfillment(
+        int $limit = 50,
+        int $maxAttempts = 10,
+        int $minPendingAgeSeconds = 0,
+        bool $respectBackoff = false
+    ): array {
         $this->ensureTable();
         $safeLimit = max(1, min(200, $limit));
         $safeMax = max(1, $maxAttempts);
+        $nowTs = time();
+        $now = date('Y-m-d H:i:s', $nowTs);
 
+        $clauses = [
+            "status = 'paid'",
+            "COALESCE(fulfillment_status, 'pending') IN ('pending', 'failed')",
+            "COALESCE(fulfillment_attempts, 0) < :max_attempts",
+            "(fulfillment_locked_until IS NULL OR fulfillment_locked_until < :now_lock)",
+        ];
+
+        $cutoff = null;
+        if ($minPendingAgeSeconds > 0) {
+            $cutoff = date('Y-m-d H:i:s', $nowTs - $minPendingAgeSeconds);
+            $clauses[] = "(COALESCE(fulfillment_status, 'pending') <> 'pending' OR updated_at <= :min_pending_cutoff)";
+        }
+
+        if ($respectBackoff) {
+            $clauses[] = "(fulfillment_next_attempt_at IS NULL OR fulfillment_next_attempt_at <= :now_backoff)";
+        }
+
+        $whereSql = implode("\n              AND ", $clauses);
         $stmt = $this->pdo->prepare("
             SELECT * FROM commerce_orders
-            WHERE status = 'paid'
-              AND COALESCE(fulfillment_status, 'pending') IN ('pending', 'failed')
-              AND COALESCE(fulfillment_attempts, 0) < ?
+            WHERE {$whereSql}
             ORDER BY id ASC
             LIMIT {$safeLimit}
         ");
-        $stmt->execute([$safeMax]);
+        $stmt->bindValue(':max_attempts', $safeMax, PDO::PARAM_INT);
+        $stmt->bindValue(':now_lock', $now, PDO::PARAM_STR);
+        if ($cutoff !== null) {
+            $stmt->bindValue(':min_pending_cutoff', $cutoff, PDO::PARAM_STR);
+        }
+        if ($respectBackoff) {
+            $stmt->bindValue(':now_backoff', $now, PDO::PARAM_STR);
+        }
+        $stmt->execute();
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
@@ -370,7 +494,7 @@ class PdoOrderRepository implements OrderRepositoryInterface
             $stmt = $this->pdo->query("
                 SELECT DISTINCT SUBSTR(created_at, 1, 7) AS period 
                 FROM commerce_orders 
-                WHERE created_at IS NOT NULL AND created_at != ''
+                WHERE created_at IS NOT NULL
                 ORDER BY period DESC
             ");
             $results = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
@@ -449,7 +573,7 @@ class PdoOrderRepository implements OrderRepositoryInterface
                         SUM(CASE WHEN status = 'paid' THEN total ELSE 0 END) as month_total,
                         COUNT(CASE WHEN status = 'paid' THEN 1 END) as month_count
                     FROM commerce_orders
-                    WHERE created_at IS NOT NULL AND created_at != ''
+                    WHERE created_at IS NOT NULL
                     GROUP BY month_key
                     ORDER BY month_key DESC
                     LIMIT 12
@@ -458,7 +582,10 @@ class PdoOrderRepository implements OrderRepositoryInterface
             ");
             if ($stmt) {
                 while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                    $k = (string)($row['month_key'] ?? '');
+                    $k = trim((string)($row['month_key'] ?? ''));
+                    if ($k === '') {
+                        continue;
+                    }
                     $parts = explode('-', $k);
                     $label = (count($parts) === 2 && isset($monthNamesMap[$parts[1]]))
                         ? ($monthNamesMap[$parts[1]] . '/' . substr($parts[0], 2))

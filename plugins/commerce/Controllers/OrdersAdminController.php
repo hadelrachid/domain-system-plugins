@@ -346,6 +346,15 @@ class OrdersAdminController
             return Response::redirect($baseUrl . '/admin/commerce');
         }
 
+        if ($this->reconciler === null && !$this->dispatcher instanceof EventDispatcherInterface) {
+            $errMsg = 'Serviço de eventos indisponível; reconciliação de fulfillment não pode operar.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $errMsg], 500);
+            }
+            $this->session->setFlash('error', $errMsg);
+            return Response::redirect($baseUrl . '/admin/commerce');
+        }
+
         $reconciler = $this->reconciler ?? new FulfillmentReconciler($this->orderRepo, $this->dispatcher);
         $summary = $reconciler->run(50, 10);
 
@@ -392,13 +401,46 @@ class OrdersAdminController
         }
 
         $previousStatus = (string)($order['status'] ?? 'pending');
-        $updated = $this->orderRepo->updateStatus($orderId, $status);
         $orderItemType = (string)($order['item_type'] ?? 'course');
-        if ($updated && $previousStatus !== $status && $status === 'paid' && $this->dispatcher !== null) {
-            $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order);
-            $this->dispatcher->dispatch('payment.approved', $eventPayload);
-            $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);
-        } elseif ($updated && $previousStatus !== $status && $status === 'refunded' && $this->dispatcher !== null) {
+
+        if ($previousStatus !== $status && $status === 'paid') {
+            if (!$this->dispatcher instanceof EventDispatcherInterface) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Serviço de eventos indisponível; aprovação manual recusada.',
+                ], 500);
+            }
+
+            $coordinator = new \DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator(
+                $this->orderRepo,
+                $this->dispatcher
+            );
+            // Se o pedido não estava `pending` (ex.: reativando de `cancelled`), atualiza status antes de acionar o coordenador.
+            if ($previousStatus !== 'pending') {
+                $updated = $this->orderRepo->updateStatus($orderId, 'paid');
+                if (!$updated) {
+                    return new JsonResponse(['success' => false, 'message' => 'Falha ao atualizar status do pedido.'], 500);
+                }
+                $order = $this->orderRepo->findById($orderId) ?? array_merge($order, ['status' => 'paid']);
+            }
+
+            $approvalRes = $coordinator->approve($order);
+            $updated = true;
+            $msg = $approvalRes['outcome'] === 'fulfillment_pending'
+                ? 'Pedido marcado como pago, mas o fulfillment falhou e foi enfileirado para reconciliação.'
+                : 'Status do pedido alterado para paid';
+
+            return new JsonResponse([
+                'success'  => $updated,
+                'message'  => $msg,
+                'order_id' => $orderId,
+                'status'   => 'paid',
+                'outcome'  => $approvalRes['outcome'],
+            ]);
+        }
+
+        $updated = $this->orderRepo->updateStatus($orderId, $status);
+        if ($updated && $previousStatus !== $status && $status === 'refunded' && $this->dispatcher !== null) {
             $eventPayload = [
                 'user_id'   => (int)$order['user_id'],
                 'course_id' => (int)$order['item_id'],

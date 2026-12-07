@@ -19,7 +19,8 @@ final class PaymentApprovalCoordinator
 {
     public function __construct(
         private readonly OrderRepositoryInterface $orderRepo,
-        private readonly ?EventDispatcherInterface $dispatcher = null
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly int $leaseSeconds = 120
     ) {
     }
 
@@ -42,7 +43,6 @@ final class PaymentApprovalCoordinator
 
         // 1) Fato financeiro: transição atômica pending -> paid
         $transitioned = $this->orderRepo->markPaidIfPending($orderId, $transactionId);
-        $currentFulfillment = strtolower(trim((string)($order['fulfillment_status'] ?? 'pending')));
 
         if (!$transitioned) {
             // Se não transicionou pending -> paid, verifica o status real no banco.
@@ -54,18 +54,19 @@ final class PaymentApprovalCoordinator
             if (strtolower(trim((string)($fresh['status'] ?? ''))) !== 'paid') {
                 return ['outcome' => 'already_paid', 'error' => null];
             }
-            if (strtolower(trim((string)($fresh['fulfillment_status'] ?? 'pending'))) === 'done') {
+            $freshFulfillment = strtolower(trim((string)($fresh['fulfillment_status'] ?? 'pending')));
+            if ($freshFulfillment === 'done' || $freshFulfillment === 'dead') {
                 return ['outcome' => 'already_paid', 'error' => null];
             }
             $order = array_merge($order, $fresh);
         }
 
-        // 2) Fato operacional: entrega ao fulfillment (DomainDrop / Academy / Alertas).
-        if ($this->dispatcher === null) {
-            $this->orderRepo->setFulfillmentStatus($orderId, 'done', null);
-            return ['outcome' => 'approved', 'error' => null];
+        // 2) Reserva atômica (lease): garante que aprovação e reconciliador nunca despachem o mesmo pedido juntos.
+        if (!$this->orderRepo->claimFulfillment($orderId, $this->leaseSeconds)) {
+            return ['outcome' => 'already_paid', 'error' => null];
         }
 
+        // 3) Fato operacional: entrega ao fulfillment (DomainDrop / Academy / Alertas).
         try {
             $payload = OrderApprovalPayloadBuilder::fromOrder($order, $extraPayload);
             $this->dispatcher->dispatch('payment.approved', $payload);

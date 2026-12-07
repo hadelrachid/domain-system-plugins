@@ -12,6 +12,7 @@ use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
+use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -28,6 +29,7 @@ class WebhookController
     private ?EventDispatcherInterface $dispatcher;
     private ?PDO $pdo;
     private ?CommerceSettingsInterface $settings;
+    private ?PaymentApprovalCoordinator $approvalCoordinator;
 
     public function __construct(
         OrderRepositoryInterface $orderRepo,
@@ -36,7 +38,8 @@ class WebhookController
         DatabaseConnectionInterface|PDO|null $db = null,
         mixed $param5 = null,
         mixed $param6 = null,
-        ?CommerceSettingsInterface $settings = null
+        ?CommerceSettingsInterface $settings = null,
+        ?PaymentApprovalCoordinator $approvalCoordinator = null
     ) {
         $this->orderRepo = $orderRepo;
         $this->gatewayRegistry = $gatewayRegistry;
@@ -49,6 +52,8 @@ class WebhookController
         } else {
             $this->settings = null;
         }
+        $this->approvalCoordinator = $approvalCoordinator
+            ?? ($dispatcher !== null ? new PaymentApprovalCoordinator($orderRepo, $dispatcher) : null);
     }
 
     /**
@@ -111,10 +116,13 @@ class WebhookController
 
         // Cenário 1: Pedido pré-existente (ex: criado no checkout interno do DomainCommerce)
         if ($order && ($order['status'] ?? '') === 'paid') {
-            return new JsonResponse(['received' => true, 'action' => 'duplicate'], 200);
+            $fulfillmentStatus = strtolower(trim((string)($order['fulfillment_status'] ?? 'done')));
+            if ($fulfillmentStatus !== 'failed') {
+                return new JsonResponse(['received' => true, 'action' => 'duplicate'], 200);
+            }
         }
 
-        if ($order && ($order['status'] ?? '') === 'pending' && ($result['status'] ?? '') === 'approved') {
+        if ($order && in_array((string)($order['status'] ?? ''), ['pending', 'paid'], true) && ($result['status'] ?? '') === 'approved') {
             $paid = round((float)($result['total'] ?? 0.0), 2);
             $expected = round((float)($order['total'] ?? 0.0), 2);
             if (array_key_exists('total', $result) && $expected > 0.0 && ($paid <= 0.0 || $paid + 0.01 < $expected)) {
@@ -122,40 +130,30 @@ class WebhookController
                 return new JsonResponse(['received' => true, 'action' => 'amount_mismatch'], 200);
             }
 
-            // Dispara fulfillment ANTES de marcar como `paid` para preservar idempotência em retry caso o downstream falhe
-            if ($this->dispatcher !== null) {
-                try {
-                    $eventPayload = \DomainSystem\Plugins\commerce\Services\OrderApprovalPayloadBuilder::fromOrder($order, [
-                        'order_ref' => $orderRef,
-                    ]);
-                    $this->dispatcher->dispatch('payment.approved', $eventPayload);
-                } catch (Throwable $e) {
-                    error_log('[commerce] Falha ao disparar fulfillment (payment.approved) order=' . $orderRef . ': ' . $e->getMessage());
-                    return new JsonResponse(['received' => false, 'error' => 'fulfillment_dispatch_failed'], 500);
-                }
+            if ($this->approvalCoordinator === null) {
+                error_log('[commerce] EventDispatcher/PaymentApprovalCoordinator indisponível no webhook order=' . $orderRef);
+                return new JsonResponse(['received' => false, 'error' => 'dispatcher_unavailable'], 500);
             }
 
             $txId = (string)($result['transaction_id'] ?? '');
             try {
-                $updated = $this->orderRepo->markPaidIfPending((int)$order['id'], $txId);
+                $approvalRes = $this->approvalCoordinator->approve($order, $txId, ['order_ref' => $orderRef]);
             } catch (Throwable $e) {
-                error_log('[commerce] Erro ao atualizar pedido pendente para pago order=' . $orderRef . ': ' . $e->getMessage());
+                error_log('[commerce] Erro ao aprovar pedido pendente no webhook order=' . $orderRef . ': ' . $e->getMessage());
                 return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
             }
-            if (!$updated) {
-                // Outro fluxo (ex: polling PIX) pode ter marcado como pago simultaneamente
+
+            if ($approvalRes['outcome'] === 'fulfillment_pending') {
+                return new JsonResponse(['received' => false, 'error' => 'fulfillment_dispatch_failed'], 500);
+            }
+
+            if ($approvalRes['outcome'] === 'already_paid') {
                 $rechecked = $this->orderRepo->findByOrderRef($orderRef);
                 if ($rechecked && ($rechecked['status'] ?? '') === 'paid') {
                     return new JsonResponse(['received' => true, 'action' => 'duplicate'], 200);
                 }
                 error_log('[commerce] Falha ao atualizar pedido pendente para pago order=' . $orderRef);
                 return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
-            }
-
-            try {
-                $this->orderRepo->setFulfillmentStatus((int)$order['id'], 'done', null);
-            } catch (Throwable $e) {
-                // Não bloqueia confirmação do webhook se falha auxiliar
             }
 
             return new JsonResponse([
@@ -237,30 +235,35 @@ class WebhookController
                 return new JsonResponse(['received' => false, 'error' => 'order_persist_failed'], 500);
             }
 
-            if ($this->dispatcher !== null) {
-                try {
-                    $this->dispatcher->dispatch('payment.approved', [
-                        'user_id'   => $userId,
-                        'course_id' => $courseId,
-                        'order_ref' => $orderRef,
-                    ]);
-                } catch (Throwable $e) {
-                    error_log('[commerce] Falha ao disparar fulfillment de afiliado order=' . $orderRef . ': ' . $e->getMessage());
-                    return new JsonResponse(['received' => false, 'error' => 'fulfillment_dispatch_failed'], 500);
-                }
+            if ($this->approvalCoordinator === null) {
+                error_log('[commerce] EventDispatcher/PaymentApprovalCoordinator indisponível no webhook afiliado order=' . $orderRef);
+                return new JsonResponse(['received' => false, 'error' => 'dispatcher_unavailable'], 500);
             }
 
-            if ($createdOrderId > 0) {
-                try {
-                    $updated = $this->orderRepo->updateStatus($createdOrderId, 'paid', $txId);
-                } catch (Throwable $e) {
-                    error_log('[commerce] Erro ao concluir status pago de pedido afiliado order=' . $orderRef . ': ' . $e->getMessage());
-                    return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
-                }
-                if (!$updated) {
-                    error_log('[commerce] Falha ao concluir status pago de pedido afiliado order=' . $orderRef);
-                    return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
-                }
+            $createdOrder = $createdOrderId > 0 ? $this->orderRepo->findById($createdOrderId) : null;
+            $affiliateSnapshot = is_array($createdOrder) ? $createdOrder : [
+                'id'        => $createdOrderId,
+                'order_ref' => $orderRef,
+                'user_id'   => $userId,
+                'item_type' => 'course',
+                'item_id'   => $courseId,
+                'total'     => (float)($result['total'] ?? 0.0),
+                'gateway'   => $gatewayId,
+            ];
+
+            try {
+                $approvalRes = $this->approvalCoordinator->approve($affiliateSnapshot, $txId, [
+                    'order_ref' => $orderRef,
+                    'user_id'   => $userId,
+                    'course_id' => $courseId,
+                ]);
+            } catch (Throwable $e) {
+                error_log('[commerce] Erro ao concluir aprovação de pedido afiliado order=' . $orderRef . ': ' . $e->getMessage());
+                return new JsonResponse(['received' => false, 'error' => 'order_update_failed'], 500);
+            }
+
+            if ($approvalRes['outcome'] === 'fulfillment_pending') {
+                return new JsonResponse(['received' => false, 'error' => 'fulfillment_dispatch_failed'], 500);
             }
 
             return new JsonResponse([
