@@ -27,6 +27,9 @@ use Throwable;
  */
 class DropshipOrderAdminController
 {
+    /** @var callable|null */
+    private $refundExecutor;
+
     public function __construct(
         private readonly SessionManagerInterface $session,
         private readonly ?DropshipOrderRepositoryInterface $orderRepo = null,
@@ -38,8 +41,10 @@ class DropshipOrderAdminController
         private readonly ?DemandMetricsRepositoryInterface $metricsRepo = null,
         private readonly ?DemandLogStorageInterface $logStorage = null,
         private readonly ?DropshipCustomerNotificationService $notificationService = null,
-        private readonly ?AliExpressOrderDispatchServiceInterface $orderDispatcher = null
+        private readonly ?AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
+        ?callable $refundExecutor = null
     ) {
+        $this->refundExecutor = $refundExecutor;
     }
 
     public function orders(Request $request): ResponseInterface
@@ -378,6 +383,102 @@ class DropshipOrderAdminController
         }
 
         $this->session->setFlash('success', $msg);
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
+     * Estorno 1-Clique na API do Mercado Pago (Total ou Parcial) direto da disputa:
+     * POST /admin/dropship/disputes/{id}/refund-mercadopago
+     */
+    public function refundDisputeViaGateway(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $disputeId = (int)$id;
+        $dispute = ($disputeId > 0 && $this->disputeRepo !== null) ? $this->disputeRepo->findById($disputeId) : null;
+        if ($dispute === null) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Disputa não encontrada.'], 404);
+            }
+            $this->session->setFlash('error', 'Disputa não encontrada.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        if ($this->refundExecutor === null) {
+            $msg = 'Serviço de estorno automático do DomainCommerce não está ativo.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 503);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = trim((string)($dispute['order_ref'] ?? $request->input('order_ref', '')));
+        $rawAmount = str_replace(',', '.', trim((string)$request->input('refund_amount_brl', '')));
+        $amount = ($rawAmount !== '' && is_numeric($rawAmount) && (float)$rawAmount > 0.0)
+            ? round((float)$rawAmount, 2)
+            : null;
+        $reason = trim((string)($dispute['reason'] ?? 'disputa_cliente'));
+
+        $res = ($this->refundExecutor)($orderRef, $amount, $reason);
+        if (empty($res['success'])) {
+            $errMsg = (string)($res['message'] ?? 'Não foi possível concluir o estorno no Mercado Pago.');
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $errMsg], 422);
+            }
+            $this->session->setFlash('error', $errMsg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $isPartial = !empty($res['is_partial']);
+        $refundedAmt = round((float)($res['amount'] ?? ($amount ?? 0.0)), 2);
+        $refundId = trim((string)($res['refund_id'] ?? ''));
+
+        $existingNotes = trim((string)($dispute['resolution_notes'] ?? ''));
+        $protocolLine = sprintf(
+            'Estorno %s realizado automaticamente via Mercado Pago (Protocolo #%s — R$ %s).',
+            $isPartial ? 'parcial' : 'integral',
+            $refundId !== '' ? $refundId : 'OK',
+            number_format($refundedAmt, 2, ',', '.')
+        );
+        $newNotes = $existingNotes !== '' ? ($existingNotes . "\n" . $protocolLine) : $protocolLine;
+
+        $this->disputeRepo->updateResolutionLegs($disputeId, [
+            'customer_leg_status'   => $isPartial ? 'partial_refunded' : 'refunded',
+            'customer_refund_brl'   => $refundedAmt,
+            'supplier_leg_status'   => (string)($dispute['supplier_leg_status'] ?? 'pending'),
+            'supplier_recovery_brl' => $dispute['supplier_recovery_brl'] ?? null,
+            'resolution_notes'      => $newNotes,
+        ]);
+
+        if (!$isPartial && $this->orderRepo !== null && $orderRef !== '') {
+            try {
+                $this->orderRepo->updateFulfillment($orderRef, 'refunded', null, null);
+            } catch (Throwable $ignored) {
+            }
+        }
+
+        $okMsg = '💸 ' . $protocolLine;
+        if ($isAjax) {
+            return new JsonResponse([
+                'success'    => true,
+                'refund_id'  => $refundId,
+                'amount'     => $refundedAmt,
+                'is_partial' => $isPartial,
+                'message'    => $okMsg,
+            ]);
+        }
+
+        $this->session->setFlash('success', $okMsg);
         return Response::redirect($baseUrl . '/admin/dropship/orders');
     }
 

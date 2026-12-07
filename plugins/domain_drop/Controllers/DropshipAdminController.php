@@ -29,6 +29,9 @@ class DropshipAdminController
 {
     private string $configFile;
     private ?string $basePathRoot = null;
+    /** @var callable|null */
+    private $refundExecutor;
+
     private ?DropshipOAuthAdminController $oauthController = null;
     private ?DropshipMediaAdminController $mediaController = null;
     private ?DropshipOrderAdminController $orderController = null;
@@ -53,8 +56,10 @@ class DropshipAdminController
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TokenExchangeServiceInterface $tokenExchangeService = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater $pricingUpdater = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService $expiryService = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService $expiryService = null,
+        ?callable $refundExecutor = null
     ) {
+        $this->refundExecutor = $refundExecutor;
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
         $this->basePathRoot = $root;
         $this->configFile = $root . '/config/plugins/domain_drop.json';
@@ -94,7 +99,8 @@ class DropshipAdminController
             metricsRepo: $this->metricsRepo,
             logStorage: $this->logStorage,
             notificationService: $this->notificationService,
-            orderDispatcher: $this->orderDispatcher
+            orderDispatcher: $this->orderDispatcher,
+            refundExecutor: $this->refundExecutor
         );
     }
 
@@ -446,6 +452,11 @@ class DropshipAdminController
     public function updateDisputeLegs(Request $request, string $id): ResponseInterface
     {
         return $this->getOrderController()->updateDisputeLegs($request, $id);
+    }
+
+    public function refundDisputeViaGateway(Request $request, string $id): ResponseInterface
+    {
+        return $this->getOrderController()->refundDisputeViaGateway($request, $id);
     }
 
     public function syncImages(Request $request, string $id): ResponseInterface

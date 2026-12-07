@@ -440,6 +440,22 @@ foreach ($orders as $ordItem) {
                                                     </button>
                                                 </div>
                                             </form>
+
+                                            <?php if (!in_array($leg1St, ['refunded'], true)): ?>
+                                                <form action="<?= $e($baseUrl) ?>/admin/dropship/disputes/<?= (int)($latestDispute['id'] ?? 0) ?>/refund-mercadopago" method="POST"
+                                                      onsubmit="return confirm('Confirmar estorno REAL no Mercado Pago para o pedido <?= $e($o['order_ref'] ?? '') ?>? (Deixe o valor em branco para estorno TOTAL de R$ <?= number_format($orderPaidVal, 2, ',', '.') ?>)');"
+                                                      style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(239,68,68,0.35); display: grid; grid-template-columns: 95px 1fr; gap: 6px; align-items: center;">
+                                                    <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                                                    <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">
+                                                    <input type="number" step="0.01" min="0.01" max="<?= number_format($orderPaidVal, 2, '.', '') ?>" name="refund_amount_brl"
+                                                           placeholder="Total (<?= number_format($orderPaidVal, 2, '.', '') ?>)"
+                                                           title="Deixe em branco para estorno TOTAL ou digite o valor parcial em R$"
+                                                           style="background: #090d14; border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                    <button type="submit" style="padding: 6px 10px; border: none; border-radius: 5px; background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; font-size: 11px; font-weight: 800; cursor: pointer;">
+                                                        💸 Estornar no Mercado Pago (1-Clique)
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
                                         </details>
                                     </div>
                                 <?php endif; ?>

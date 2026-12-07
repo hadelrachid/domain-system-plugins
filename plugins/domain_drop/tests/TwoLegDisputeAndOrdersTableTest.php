@@ -226,4 +226,62 @@ final class TwoLegDisputeAndOrdersTableTest extends TestCase
         $this->assertSame('pending', $saved['customer_leg_status']);
         $this->assertSame('pending', $saved['supplier_leg_status']);
     }
+
+    public function testOneClickMercadoPagoRefundUpdatesLegOneAndOrderStatus(): void
+    {
+        $this->orderRepo->create([
+            'order_ref'      => 'ORD_1CLICK_REFUND_01',
+            'customer_name'  => 'Rachid Cliente',
+            'customer_email' => 'cliente@rachidd.com',
+            'product_title'  => 'Carregador Turbo',
+            'total_paid_brl' => 45.00,
+            'status'         => 'paid',
+        ]);
+
+        $disputeId = $this->disputeRepo->create([
+            'order_ref'          => 'ORD_1CLICK_REFUND_01',
+            'customer_email'     => 'cliente@rachidd.com',
+            'reason'             => 'produto_danificado',
+            'desired_resolution' => 'full_refund',
+            'description'        => 'Produto não liga.',
+        ]);
+
+        $adminCtrl = new DropshipOrderAdminController(
+            session: $this->session,
+            orderRepo: $this->orderRepo,
+            disputeRepo: $this->disputeRepo,
+            refundExecutor: static function (string $orderRef, ?float $amount, string $reason): array {
+                return [
+                    'success'    => true,
+                    'order_ref'  => $orderRef,
+                    'gateway'    => 'mercadopago',
+                    'refund_id'  => 'MP_RFND_777',
+                    'status'     => 'approved',
+                    'amount'     => $amount ?? 45.00,
+                    'is_partial' => $amount !== null && $amount < 45.00,
+                    'message'    => 'Estorno confirmado.',
+                ];
+            }
+        );
+
+        $req = new Request(
+            request: [
+                'csrf_token'        => 'csrf_test_token_123',
+                'order_ref'         => 'ORD_1CLICK_REFUND_01',
+                'refund_amount_brl' => '',
+            ],
+            server: ['REQUEST_METHOD' => 'POST', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']
+        );
+
+        $resp = $adminCtrl->refundDisputeViaGateway($req, (string)$disputeId);
+        $this->assertSame(200, $resp->getStatusCode());
+
+        $updatedDispute = $this->disputeRepo->findById($disputeId);
+        $this->assertSame('refunded', $updatedDispute['customer_leg_status']);
+        $this->assertEqualsWithDelta(45.00, (float)$updatedDispute['customer_refund_brl'], 0.001);
+        $this->assertStringContainsString('MP_RFND_777', (string)$updatedDispute['resolution_notes']);
+
+        $updatedOrder = $this->orderRepo->findByOrderRef('ORD_1CLICK_REFUND_01');
+        $this->assertSame('refunded', $updatedOrder['status']);
+    }
 }

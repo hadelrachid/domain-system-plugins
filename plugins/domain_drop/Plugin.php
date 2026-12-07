@@ -478,7 +478,27 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
-        $runtime->singleton(DropshipAdminController::class, function () use ($runtime, $root) {
+        $runtime->singleton(DropshipAdminController::class, function ($c = null) use ($runtime, $root) {
+            $refundExecutor = null;
+            if (interface_exists(\DomainSystem\Plugins\commerce\Contracts\PaymentRefundServiceInterface::class)) {
+                $refundExecutor = static function (string $orderRef, ?float $amount = null, string $reason = '') use ($c, $runtime): array {
+                    $iface = \DomainSystem\Plugins\commerce\Contracts\PaymentRefundServiceInterface::class;
+                    $svc = null;
+                    if (is_object($c) && method_exists($c, 'has') && $c->has($iface)) {
+                        $svc = $c->make($iface);
+                    } elseif ($runtime->has($iface)) {
+                        $svc = $runtime->make($iface);
+                    }
+                    if ($svc === null) {
+                        return [
+                            'success' => false,
+                            'message' => 'Serviço de estorno do DomainCommerce indisponível.',
+                        ];
+                    }
+                    return $svc->refundOrder($orderRef, $amount, $reason);
+                };
+            }
+
             return new DropshipAdminController(
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
                 miningService: $runtime->make(ProductMiningServiceInterface::class),
@@ -499,7 +519,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 tokenExchangeService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TokenExchangeServiceInterface::class),
                 pricingUpdater: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater::class),
                 orderDispatcher: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class),
-                expiryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class)
+                expiryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class),
+                refundExecutor: $refundExecutor
             );
         });
 
@@ -579,6 +600,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/orders/{id}/check-sdk', [DropshipAdminController::class, 'checkOrderSdk'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/mediate', [DropshipAdminController::class, 'mediateDispute'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/disputes/{id}/legs', [DropshipAdminController::class, 'updateDisputeLegs'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/disputes/{id}/refund-mercadopago', [DropshipAdminController::class, 'refundDisputeViaGateway'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/customers', [DropshipAdminController::class, 'customers'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/customers/{id}/status', [DropshipAdminController::class, 'updateCustomerStatus'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/demand', [DropshipAdminController::class, 'demandLedger'], 'domain_drop', ['admin']);

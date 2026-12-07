@@ -436,6 +436,99 @@ class MercadoPagoGateway implements PaymentGatewayInterface
         }
     }
 
+    private ?string $nextIdempotencyKey = null;
+
+    /**
+     * Executa estorno total ($amount === null) ou parcial ($amount > 0) na API oficial do Mercado Pago:
+     * POST /v1/payments/{id}/refunds
+     *
+     * Funciona para PIX (devolução instantânea), Cartão de Crédito/Débito (estorno na fatura/conta)
+     * e Boleto Bancário (saldo na conta Mercado Pago do comprador).
+     *
+     * @return array{success: bool, refund_id: string, status: string, amount: float, message: string, raw: array<string, mixed>}
+     */
+    public function refundPayment(string $transactionId, ?float $amount = null, ?string $idempotencyKey = null): array
+    {
+        $txId = trim($transactionId);
+        if ($txId === '' || !$this->isConfigured()) {
+            return [
+                'success'   => false,
+                'refund_id' => '',
+                'status'    => 'error',
+                'amount'    => 0.0,
+                'message'   => 'Mercado Pago não configurado ou ID de transação ausente para estorno.',
+                'raw'       => [],
+            ];
+        }
+
+        if (str_starts_with($txId, 'MP_DEMO_') || str_starts_with($txId, 'MP_PIX_STATIC_')) {
+            return [
+                'success'   => false,
+                'refund_id' => '',
+                'status'    => 'error',
+                'amount'    => 0.0,
+                'message'   => 'Transações de demonstração/PIX estático não podem ser estornadas via API.',
+                'raw'       => [],
+            ];
+        }
+
+        $payload = [];
+        if ($amount !== null && $amount > 0.0) {
+            $payload['amount'] = round($amount, 2);
+        }
+
+        try {
+            $endpoint = $this->apiBaseUrl . '/v1/payments/' . urlencode($txId) . '/refunds';
+            $this->nextIdempotencyKey = $idempotencyKey;
+            try {
+                $response = $this->sendHttpRequest('POST', $endpoint, $payload);
+            } finally {
+                $this->nextIdempotencyKey = null;
+            }
+
+            $refundId = isset($response['id']) ? (string)$response['id'] : '';
+            $status = strtolower((string)($response['status'] ?? ''));
+            $refundedAmount = isset($response['amount']) ? round((float)$response['amount'], 2) : ($amount !== null ? round($amount, 2) : 0.0);
+
+            if ($refundId !== '' && in_array($status, ['approved', 'in_process', 'pending'], true)) {
+                return [
+                    'success'   => true,
+                    'refund_id' => $refundId,
+                    'status'    => $status,
+                    'amount'    => $refundedAmount,
+                    'message'   => sprintf('Estorno #%s confirmado pelo Mercado Pago (%s).', $refundId, $status),
+                    'raw'       => $response,
+                ];
+            }
+
+            $detail = trim((string)($response['message'] ?? ($response['error'] ?? 'Resposta inesperada do Mercado Pago.')));
+            if (!empty($response['cause']) && is_array($response['cause'])) {
+                $firstCause = $response['cause'][0] ?? null;
+                if (is_array($firstCause) && !empty($firstCause['description'])) {
+                    $detail .= ' (' . (string)$firstCause['description'] . ')';
+                }
+            }
+
+            return [
+                'success'   => false,
+                'refund_id' => $refundId,
+                'status'    => $status ?: 'rejected',
+                'amount'    => 0.0,
+                'message'   => 'Mercado Pago recusou o estorno: ' . $detail,
+                'raw'       => $response,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'success'   => false,
+                'refund_id' => '',
+                'status'    => 'error',
+                'amount'    => 0.0,
+                'message'   => 'Erro de comunicação ao solicitar estorno no Mercado Pago: ' . $e->getMessage(),
+                'raw'       => [],
+            ];
+        }
+    }
+
     /**
      * Valida as credenciais do Mercado Pago diretamente contra a API oficial.
      * Retorna status individual para Access Token e Public Key com ícones e mensagens.
@@ -625,11 +718,14 @@ class MercadoPagoGateway implements PaymentGatewayInterface
     protected function sendHttpRequest(string $method, string $url, array $data = []): array
     {
         $ch = curl_init($url);
+        $idem = ($this->nextIdempotencyKey !== null && trim($this->nextIdempotencyKey) !== '')
+            ? trim($this->nextIdempotencyKey)
+            : bin2hex(random_bytes(16));
         $headers = [
             'Authorization: Bearer ' . $this->accessToken,
             'Content-Type: application/json',
             'Accept: application/json',
-            'X-Idempotency-Key: ' . bin2hex(random_bytes(16)),
+            'X-Idempotency-Key: ' . $idem,
         ];
 
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -640,7 +736,8 @@ class MercadoPagoGateway implements PaymentGatewayInterface
 
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, (string)json_encode($data));
+            $body = $data === [] ? '{}' : (string)json_encode($data);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         }
 
         $res = curl_exec($ch);

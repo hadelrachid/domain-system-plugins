@@ -16,6 +16,7 @@ use DomainSystem\Plugins\commerce\Contracts\CartRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
 use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
+use DomainSystem\Plugins\commerce\Contracts\PaymentRefundServiceInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
 use DomainSystem\Plugins\commerce\Contracts\ShoppingCartServiceInterface;
 use DomainSystem\Plugins\commerce\Controllers\CartController;
@@ -39,6 +40,7 @@ use DomainSystem\Plugins\commerce\Services\JsonCommerceSettings;
 use DomainSystem\Plugins\commerce\Services\MerchantEmailAlertService;
 use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
 use DomainSystem\Plugins\commerce\Services\PaymentGatewayRegistry;
+use DomainSystem\Plugins\commerce\Services\PaymentRefundService;
 use DomainSystem\Plugins\commerce\Services\PurchasableItemResolver;
 use DomainSystem\Plugins\commerce\Services\ShoppingCartService;
 
@@ -197,6 +199,24 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
 
             return $registry;
+        });
+
+        // 3.5 Serviço Desacoplado de Estornos / Reembolsos via Gateway (Mercado Pago Refunds API)
+        $runtime->singleton(PaymentRefundServiceInterface::class, function () use ($runtime) {
+            $dispatcher = null;
+            try {
+                $link = $runtime->getLink('core.events');
+                if ($link instanceof EventDispatcherInterface) {
+                    $dispatcher = $link;
+                }
+            } catch (\Throwable $e) {
+            }
+
+            return new PaymentRefundService(
+                orderRepo: $runtime->make(OrderRepositoryInterface::class),
+                gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
+                dispatcher: $dispatcher
+            );
         });
 
         // 4. Resolvedor Desacoplado de Itens Vendíveis (SOLID / DIP)
