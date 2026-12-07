@@ -1,7 +1,7 @@
 {
     "name": "dropship_sandbox",
     "display_name": "Dropship Sandbox & Disjuntor AliExpress",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "author": "Rachid",
     "description": "Plugin paralelo de homologação e simulação ponta a ponta com Disjuntor ON/OFF da API AliExpress (Porteira Fechada/Aberta), geração de códigos de rastreio de teste e avanço progressivo de etapas com envio real de e-mails.",
     "admin_url": "/admin/dropship-sandbox",

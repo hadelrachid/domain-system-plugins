@@ -437,6 +437,28 @@ final class CartController
         $validatedItems = $validation['items'];
         $firstItem = $validatedItems[0];
         $total = round((float)($validation['total'] ?? $validation['subtotal']), 2);
+
+        // Trava extensível pré-cobrança (ex.: teto de segurança do dropship_sandbox em modo simulação)
+        if ($this->dispatcher !== null) {
+            $guardDecision = $this->dispatcher->applyFilters(
+                'commerce.checkout.before_process',
+                ['allowed' => true, 'message' => ''],
+                [
+                    'total'          => $total,
+                    'items'          => $validatedItems,
+                    'gateway'        => $gatewayId,
+                    'payment_method' => $paymentMethod,
+                ]
+            );
+            if (is_array($guardDecision) && array_key_exists('allowed', $guardDecision) && $guardDecision['allowed'] === false) {
+                return new JsonResponse([
+                    'success' => false,
+                    'code'    => 'checkout_guard_blocked',
+                    'message' => (string)($guardDecision['message'] ?? 'Checkout bloqueado por trava de segurança.'),
+                ], 409);
+            }
+        }
+
         $userId = $authUserId;
         $orderRef = 'ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3));
         $summaryTitle = count($validatedItems) > 1

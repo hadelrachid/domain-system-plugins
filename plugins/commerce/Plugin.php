@@ -56,6 +56,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('commerce.register_gateways');
         $os->provideHook('commerce.register_stock_guards');
         $os->provideHook('commerce.cart.activity');
+        $os->provideHook('commerce.checkout.before_process');
         $os->provideHook('payment.approved');
         $os->provideHook('payment.refunded');
         $os->provideHook('dropship.order_created');

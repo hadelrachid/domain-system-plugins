@@ -27,6 +27,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->requireLink('core.db');
         $os->requireLink('core.session');
         $os->listenHook('domain_drop.resolve_api_client');
+        $os->listenHook('commerce.checkout.before_process');
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
     }
@@ -104,6 +105,28 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 return $runtime->make(SandboxAliExpressApiClient::class);
             }
             return $current;
+        });
+
+        // Trava de Segurança em Modo Simulação: bloqueia cobranças reais acima de R$ 5,00 enquanto o Disjuntor estiver ON
+        $runtime->onHook('commerce.checkout.before_process', static function ($decision, $context = []) use ($runtime) {
+            /** @var SandboxGateStorage $storage */
+            $storage = $runtime->make(SandboxGateStorage::class);
+            if (!$storage->isBreakerOn()) {
+                return $decision;
+            }
+            $total = is_array($context) ? (float)($context['total'] ?? 0.0) : 0.0;
+            $maxSandboxBrl = 5.00;
+            if ($total > $maxSandboxBrl) {
+                return [
+                    'allowed' => false,
+                    'message' => sprintf(
+                        '🛑 TRAVA DE SEGURANÇA (Modo Simulação ATIVO): o total de R$ %s excede o teto de teste (R$ %s). Abra /carrinho, limpe os produtos reais e deixe apenas o item de teste (ex.: R$ 1,00)!',
+                        number_format($total, 2, ',', '.'),
+                        number_format($maxSandboxBrl, 2, ',', '.')
+                    ),
+                ];
+            }
+            return $decision;
         });
 
         $runtime->onHook('admin.menu', static function ($menus, $role = 'guest') {
