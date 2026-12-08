@@ -366,6 +366,11 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             $where[] = $this->buildSearchClause((string)$criteria['search'], $params);
         }
 
+        // Isolamento de vitrine pública: nunca expõe produtos de homologação SANDBOX_* em listagens públicas
+        if (empty($criteria['include_sandbox']) && (($criteria['status'] ?? '') === 'published')) {
+            $where[] = "(aliexpress_id IS NULL OR aliexpress_id NOT LIKE 'SANDBOX_%')";
+        }
+
         $sql = "SELECT * FROM domain_drop_catalog";
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
@@ -419,6 +424,10 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
         if (!empty($criteria['search'])) {
             $where[] = $this->buildSearchClause((string)$criteria['search'], $params);
+        }
+
+        if (empty($criteria['include_sandbox']) && (($criteria['status'] ?? '') === 'published')) {
+            $where[] = "(aliexpress_id IS NULL OR aliexpress_id NOT LIKE 'SANDBOX_%')";
         }
 
         $sql = "SELECT COUNT(*) FROM domain_drop_catalog";

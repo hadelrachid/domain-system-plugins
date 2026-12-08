@@ -284,4 +284,55 @@ final class TwoLegDisputeAndOrdersTableTest extends TestCase
         $updatedOrder = $this->orderRepo->findByOrderRef('ORD_1CLICK_REFUND_01');
         $this->assertSame('refunded', $updatedOrder['status']);
     }
+
+    public function testPendingMercadoPagoRefundKeepsLegOneAndOrderPending(): void
+    {
+        $this->orderRepo->create([
+            'order_ref'      => 'ORD_1CLICK_PENDING_01',
+            'customer_name'  => 'Rachid Cliente',
+            'customer_email' => 'cliente@rachidd.com',
+            'product_title'  => 'Fone Gamer',
+            'total_paid_brl' => 80.00,
+            'status'         => 'paid',
+        ]);
+
+        $disputeId = $this->disputeRepo->create([
+            'order_ref'          => 'ORD_1CLICK_PENDING_01',
+            'customer_email'     => 'cliente@rachidd.com',
+            'reason'             => 'arrependimento',
+            'desired_resolution' => 'full_refund',
+            'description'        => 'Solicito devolução em 7 dias.',
+        ]);
+
+        $adminCtrl = new DropshipOrderAdminController(
+            session: $this->session,
+            orderRepo: $this->orderRepo,
+            disputeRepo: $this->disputeRepo,
+            refundExecutor: static function (string $orderRef, ?float $amount, string $reason): array {
+                return [
+                    'success'    => true,
+                    'order_ref'  => $orderRef,
+                    'gateway'    => 'mercadopago',
+                    'refund_id'  => 'MP_PEND_888',
+                    'status'     => 'pending',
+                    'amount'     => 80.00,
+                    'is_partial' => false,
+                    'message'    => 'Estorno pendente.',
+                ];
+            }
+        );
+
+        $req = new Request(
+            request: ['csrf_token' => 'csrf_test_token_123', 'order_ref' => 'ORD_1CLICK_PENDING_01'],
+            server: ['REQUEST_METHOD' => 'POST', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']
+        );
+
+        $resp = $adminCtrl->refundDisputeViaGateway($req, (string)$disputeId);
+        $this->assertSame(200, $resp->getStatusCode());
+
+        $updatedDispute = $this->disputeRepo->findById($disputeId);
+        $this->assertSame('pending', $updatedDispute['customer_leg_status']);
+        $this->assertStringContainsString('PENDENTE', (string)$updatedDispute['resolution_notes']);
+        $this->assertSame('paid', $this->orderRepo->findByOrderRef('ORD_1CLICK_PENDING_01')['status']);
+    }
 }

@@ -18,6 +18,7 @@ use DomainSystem\Plugins\commerce\Contracts\OrderRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayRegistryInterface;
 use DomainSystem\Plugins\commerce\Contracts\PaymentRefundServiceInterface;
 use DomainSystem\Plugins\commerce\Contracts\PurchasableItemResolverInterface;
+use DomainSystem\Plugins\commerce\Contracts\RefundRepositoryInterface;
 use DomainSystem\Plugins\commerce\Contracts\ShoppingCartServiceInterface;
 use DomainSystem\Plugins\commerce\Controllers\CartController;
 use DomainSystem\Plugins\commerce\Controllers\CheckoutController;
@@ -26,6 +27,7 @@ use DomainSystem\Plugins\commerce\Controllers\WebhookController;
 use DomainSystem\Plugins\commerce\Repositories\PdoCartEventRepository;
 use DomainSystem\Plugins\commerce\Repositories\PdoCartRepository;
 use DomainSystem\Plugins\commerce\Repositories\PdoOrderRepository;
+use DomainSystem\Plugins\commerce\Repositories\PdoRefundRepository;
 use DomainSystem\Plugins\commerce\Services\CartCheckoutValidator;
 use DomainSystem\Plugins\commerce\Services\Gateways\ClickBankGateway;
 use DomainSystem\Plugins\commerce\Services\Gateways\EduzzGateway;
@@ -59,6 +61,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('commerce.register_stock_guards');
         $os->provideHook('commerce.cart.activity');
         $os->provideHook('commerce.checkout.before_process');
+        $os->provideHook('commerce.resolve_gateway');
         $os->provideHook('payment.approved');
         $os->provideHook('payment.refunded');
         $os->provideHook('dropship.order_created');
@@ -201,7 +204,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return $registry;
         });
 
-        // 3.5 Serviço Desacoplado de Estornos / Reembolsos via Gateway (Mercado Pago Refunds API)
+        // 3.5 Livro-Razão e Serviço Desacoplado de Estornos / Reembolsos via Gateway (Mercado Pago Refunds API)
+        $runtime->singleton(RefundRepositoryInterface::class, function () use ($runtime) {
+            return new PdoRefundRepository($runtime->getLink('core.db'));
+        });
+
         $runtime->singleton(PaymentRefundServiceInterface::class, function () use ($runtime) {
             $dispatcher = null;
             try {
@@ -215,7 +222,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new PaymentRefundService(
                 orderRepo: $runtime->make(OrderRepositoryInterface::class),
                 gatewayRegistry: $runtime->make(PaymentGatewayRegistryInterface::class),
-                dispatcher: $dispatcher
+                dispatcher: $dispatcher,
+                refundRepo: $runtime->make(RefundRepositoryInterface::class)
             );
         });
 

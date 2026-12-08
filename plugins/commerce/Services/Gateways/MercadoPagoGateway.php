@@ -6,14 +6,14 @@ namespace DomainSystem\Plugins\commerce\Services\Gateways;
 
 use DomainSystem\Core\Contracts\RequestInterface;
 use DomainSystem\Plugins\commerce\Contracts\CommerceSettingsInterface;
-use DomainSystem\Plugins\commerce\Contracts\PaymentGatewayInterface;
+use DomainSystem\Plugins\commerce\Contracts\RefundablePaymentGatewayInterface;
 use DomainSystem\Plugins\commerce\DTO\PaymentResult;
 use Throwable;
 
 /**
  * Driver de Integração com o Mercado Pago (Mercado Livre) - Pix, Cartão e Boleto (SRP / DIP).
  */
-class MercadoPagoGateway implements PaymentGatewayInterface
+class MercadoPagoGateway implements RefundablePaymentGatewayInterface
 {
     private ?string $accessToken;
     private ?string $publicKey;
@@ -526,6 +526,44 @@ class MercadoPagoGateway implements PaymentGatewayInterface
                 'message'   => 'Erro de comunicação ao solicitar estorno no Mercado Pago: ' . $e->getMessage(),
                 'raw'       => [],
             ];
+        }
+    }
+
+    /**
+     * Consulta o status atualizado de um estorno pendente na API oficial do Mercado Pago:
+     * GET /v1/payments/{id}/refunds/{refund_id}
+     */
+    public function checkRefundStatus(string $transactionId, string $refundId): ?array
+    {
+        $txId = trim($transactionId);
+        $rfId = trim($refundId);
+        if ($txId === '' || $rfId === '' || !$this->isConfigured()) {
+            return null;
+        }
+
+        try {
+            $endpoint = $this->apiBaseUrl . '/v1/payments/' . urlencode($txId) . '/refunds/' . urlencode($rfId);
+            $response = $this->sendHttpRequest('GET', $endpoint);
+            $rawStatus = strtolower((string)($response['status'] ?? ''));
+            if ($rawStatus === '') {
+                return null;
+            }
+
+            $normalized = match ($rawStatus) {
+                'approved'              => 'approved',
+                'pending', 'in_process' => 'pending',
+                'rejected', 'cancelled' => 'rejected',
+                default                 => 'failed',
+            };
+
+            return [
+                'refund_id' => (string)($response['id'] ?? $rfId),
+                'status'    => $normalized,
+                'amount'    => round((float)($response['amount'] ?? 0.0), 2),
+                'raw'       => $response,
+            ];
+        } catch (Throwable $e) {
+            return null;
         }
     }
 

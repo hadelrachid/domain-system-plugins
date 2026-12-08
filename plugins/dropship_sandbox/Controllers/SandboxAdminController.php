@@ -35,6 +35,7 @@ final class SandboxAdminController
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
         $state = $this->storage->read();
         $breakerOn = (bool)$state['breaker_on'];
+        $sandboxMode = (string)($state['sandbox_mode'] ?? SandboxGateStorage::MODE_SANDBOX_FULL);
         $shipments = [];
         $sandboxProducts = [];
 
@@ -47,7 +48,7 @@ final class SandboxAdminController
 
         if ($this->catalogRepo !== null) {
             try {
-                foreach ($this->catalogRepo->list(['sort' => 'updated_desc'], 100, 0) as $prod) {
+                foreach ($this->catalogRepo->list(['sort' => 'updated_desc', 'include_sandbox' => true], 100, 0) as $prod) {
                     if ($prod instanceof DropshipProductDto && str_starts_with($prod->aliexpressId, 'SANDBOX_')) {
                         $sandboxProducts[] = $prod;
                     }
@@ -78,16 +79,30 @@ final class SandboxAdminController
         $nextOn = $raw !== null
             ? filter_var($raw, FILTER_VALIDATE_BOOLEAN)
             : !$this->storage->isBreakerOn();
+        $reqMode = $request->input('sandbox_mode');
+        $modeArg = is_string($reqMode) && trim($reqMode) !== '' ? trim($reqMode) : null;
 
-        $state = $this->storage->setBreakerOn($nextOn);
+        try {
+            $state = $this->storage->setBreakerOn($nextOn, $modeArg);
+        } catch (Throwable $e) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => 'Falha ao persistir estado do Disjuntor: ' . $e->getMessage(),
+            ], 500);
+        }
+
+        $modeLabel = $state['sandbox_mode'] === SandboxGateStorage::MODE_LIVE_PAYMENT_TEST
+            ? 'LIVE_PAYMENT_TEST (Cobrança real até R$ 5,00 + Fornecedor Simulado)'
+            : 'SANDBOX_FULL (Zero cobrança real + Fornecedor Simulado)';
 
         return new JsonResponse([
             'success'       => true,
             'breaker_on'    => $state['breaker_on'],
+            'sandbox_mode'  => $state['sandbox_mode'],
             'updated_at'    => $state['updated_at'],
             'toast_type'    => $state['breaker_on'] ? 'danger' : 'success',
             'toast_message' => $state['breaker_on']
-                ? '🔴 AliExpress está OFFLINE (Disjuntor de Teste LIGADO — Porteira Fechada para API Genérica)'
+                ? "🔴 AliExpress OFFLINE — Modo {$modeLabel}"
                 : '🟢 AliExpress está ONLINE (Disjuntor de Teste DESLIGADO — Porteira Aberta para API Oficial)',
         ]);
     }
@@ -219,8 +234,8 @@ final class SandboxAdminController
             images: [$imageUrl],
             category: $category,
             description: $description,
-            rating: 5.0,
-            ordersCount: 1,
+            rating: 0.0,
+            ordersCount: 0,
             attributes: [
                 'ship_from'          => 'BR',
                 'origem_brasil'      => true,

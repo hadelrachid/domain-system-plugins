@@ -181,4 +181,60 @@ final class DropshipSandboxTest extends TestCase
         ]));
         $this->assertSame(200, $delRes->getStatusCode());
     }
+
+    public function testSandboxFullVsLivePaymentModesAndPublicCatalogExclusion(): void
+    {
+        $storage = new SandboxGateStorage($this->tempDir);
+        // Padrão seguro: SANDBOX_FULL (zero cobrança real)
+        $this->assertSame(SandboxGateStorage::MODE_SANDBOX_FULL, $storage->getSandboxMode());
+
+        // Alterna explicitamente para LIVE_PAYMENT_TEST e volta para SANDBOX_FULL via gravação atômica
+        $s1 = $storage->setBreakerOn(true, SandboxGateStorage::MODE_LIVE_PAYMENT_TEST);
+        $this->assertTrue($s1['breaker_on']);
+        $this->assertSame(SandboxGateStorage::MODE_LIVE_PAYMENT_TEST, $s1['sandbox_mode']);
+
+        $s2 = $storage->setSandboxMode(SandboxGateStorage::MODE_SANDBOX_FULL);
+        $this->assertSame(SandboxGateStorage::MODE_SANDBOX_FULL, $s2['sandbox_mode']);
+
+        // SandboxPaymentGateway aprova sem cobrança real
+        $simGw = new \DomainSystem\Plugins\dropship_sandbox\Services\SandboxPaymentGateway();
+        $payRes = $simGw->processPayment(['order_ref' => 'ORD_SIM_999', 'total' => 250.00], ['method' => 'pix']);
+        $this->assertTrue($payRes->success);
+        $this->assertSame('approved', $payRes->status);
+        $this->assertStringStartsWith('SANDBOX_SIM_', (string)$payRes->transactionId);
+
+        // Produtos SANDBOX_* NÃO aparecem em listagens públicas (`status => published`), mas aparecem com `include_sandbox => true`
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        \DomainSystem\Plugins\domain_drop\Repositories\DomainDropSchemaEnsurer::resetCache();
+        $catalogRepo = new \DomainSystem\Plugins\domain_drop\Repositories\PdoDropshipCatalogRepository($pdo);
+        $catalogRepo->save(new \DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto(
+            aliexpressId: '1005001111111',
+            title: 'Produto Real Vitrine',
+            slug: 'produto-real-vitrine',
+            costPriceUsd: 10.0,
+            salePriceBrl: 99.90,
+            mainImageUrl: 'https://img.test/real.jpg',
+            status: 'published'
+        ));
+        $catalogRepo->save(new \DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto(
+            aliexpressId: 'SANDBOX_20261207_TEST',
+            title: 'Item Homologação Sandbox',
+            slug: 'item-homologacao-sandbox',
+            costPriceUsd: 0.18,
+            salePriceBrl: 1.00,
+            mainImageUrl: 'https://img.test/sb.jpg',
+            rating: 0.0,
+            ordersCount: 0,
+            status: 'published'
+        ));
+
+        $publicItems = $catalogRepo->list(['status' => 'published'], 50, 0);
+        $this->assertCount(1, $publicItems);
+        $this->assertSame('1005001111111', $publicItems[0]->aliexpressId);
+        $this->assertSame(1, $catalogRepo->count(['status' => 'published']));
+
+        $allWithSandbox = $catalogRepo->list(['status' => 'published', 'include_sandbox' => true], 50, 0);
+        $this->assertCount(2, $allWithSandbox);
+    }
 }

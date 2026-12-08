@@ -442,35 +442,49 @@ class DropshipOrderAdminController
         $isPartial = !empty($res['is_partial']);
         $refundedAmt = round((float)($res['amount'] ?? ($amount ?? 0.0)), 2);
         $refundId = trim((string)($res['refund_id'] ?? ''));
+        $refundStatus = strtolower(trim((string)($res['status'] ?? 'pending')));
+        $isApproved = ($refundStatus === 'approved');
 
         $existingNotes = trim((string)($dispute['resolution_notes'] ?? ''));
-        $protocolLine = sprintf(
-            'Estorno %s realizado automaticamente via Mercado Pago (Protocolo #%s — R$ %s).',
-            $isPartial ? 'parcial' : 'integral',
-            $refundId !== '' ? $refundId : 'OK',
-            number_format($refundedAmt, 2, ',', '.')
-        );
+        if ($isApproved) {
+            $protocolLine = sprintf(
+                'Estorno %s aprovado via Mercado Pago (Protocolo #%s — R$ %s).',
+                $isPartial ? 'parcial' : 'integral',
+                $refundId !== '' ? $refundId : 'OK',
+                number_format($refundedAmt, 2, ',', '.')
+            );
+        } else {
+            $protocolLine = sprintf(
+                'Estorno %s solicitado ao Mercado Pago e PENDENTE de confirmação (Protocolo #%s — R$ %s).',
+                $isPartial ? 'parcial' : 'integral',
+                $refundId !== '' ? $refundId : 'PENDENTE',
+                number_format($refundedAmt, 2, ',', '.')
+            );
+        }
         $newNotes = $existingNotes !== '' ? ($existingNotes . "\n" . $protocolLine) : $protocolLine;
 
+        // Só marca Perna 1 como concluída (`refunded` / `partial_refunded`) se o gateway já confirmou `approved`.
+        // Se `pending`, mantém Perna 1 como `pending` até a reconciliação confirmar a liquidação do estorno.
         $this->disputeRepo->updateResolutionLegs($disputeId, [
-            'customer_leg_status'   => $isPartial ? 'partial_refunded' : 'refunded',
-            'customer_refund_brl'   => $refundedAmt,
+            'customer_leg_status'   => $isApproved ? ($isPartial ? 'partial_refunded' : 'refunded') : 'pending',
+            'customer_refund_brl'   => $isApproved ? $refundedAmt : ($dispute['customer_refund_brl'] ?? null),
             'supplier_leg_status'   => (string)($dispute['supplier_leg_status'] ?? 'pending'),
             'supplier_recovery_brl' => $dispute['supplier_recovery_brl'] ?? null,
             'resolution_notes'      => $newNotes,
         ]);
 
-        if (!$isPartial && $this->orderRepo !== null && $orderRef !== '') {
+        if ($isApproved && !$isPartial && $this->orderRepo !== null && $orderRef !== '') {
             try {
                 $this->orderRepo->updateFulfillment($orderRef, 'refunded', null, null);
             } catch (Throwable $ignored) {
             }
         }
 
-        $okMsg = '💸 ' . $protocolLine;
+        $okMsg = ($isApproved ? '💸 ' : '⏳ ') . $protocolLine;
         if ($isAjax) {
             return new JsonResponse([
                 'success'    => true,
+                'status'     => $refundStatus,
                 'refund_id'  => $refundId,
                 'amount'     => $refundedAmt,
                 'is_partial' => $isPartial,

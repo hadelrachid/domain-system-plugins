@@ -12,6 +12,7 @@ use DomainSystem\Core\Routing\Router;
 use DomainSystem\Plugins\dropship_sandbox\Controllers\SandboxAdminController;
 use DomainSystem\Plugins\dropship_sandbox\Services\SandboxAliExpressApiClient;
 use DomainSystem\Plugins\dropship_sandbox\Services\SandboxGateStorage;
+use DomainSystem\Plugins\dropship_sandbox\Services\SandboxPaymentGateway;
 use Throwable;
 
 /**
@@ -28,6 +29,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->requireLink('core.session');
         $os->listenHook('domain_drop.resolve_api_client');
         $os->listenHook('commerce.checkout.before_process');
+        $os->listenHook('commerce.resolve_gateway');
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
     }
@@ -107,11 +109,27 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return $current;
         });
 
-        // Trava de Segurança em Modo Simulação: bloqueia cobranças reais acima de R$ 5,00 enquanto o Disjuntor estiver ON
+        // Porteira Financeira: no modo SANDBOX_FULL substitui o gateway por SandboxPaymentGateway (ZERO cobrança real!)
+        $runtime->onHook('commerce.resolve_gateway', static function ($currentGateway) use ($runtime) {
+            /** @var SandboxGateStorage $storage */
+            $storage = $runtime->make(SandboxGateStorage::class);
+            if ($storage->isBreakerOn() && $storage->getSandboxMode() === SandboxGateStorage::MODE_SANDBOX_FULL) {
+                if (interface_exists(\DomainSystem\Plugins\commerce\Contracts\PaymentGatewayInterface::class)) {
+                    return new SandboxPaymentGateway();
+                }
+            }
+            return $currentGateway;
+        });
+
+        // Trava de Segurança em Modo LIVE_PAYMENT_TEST: bloqueia cobranças reais acima de R$ 5,00 enquanto o Disjuntor estiver ON
         $runtime->onHook('commerce.checkout.before_process', static function ($decision, $context = []) use ($runtime) {
             /** @var SandboxGateStorage $storage */
             $storage = $runtime->make(SandboxGateStorage::class);
             if (!$storage->isBreakerOn()) {
+                return $decision;
+            }
+            // No modo SANDBOX_FULL não há cobrança real (gateway simulado), então libera o fluxo de homologação
+            if ($storage->getSandboxMode() === SandboxGateStorage::MODE_SANDBOX_FULL) {
                 return $decision;
             }
             $total = is_array($context) ? (float)($context['total'] ?? 0.0) : 0.0;
@@ -120,7 +138,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 return [
                     'allowed' => false,
                     'message' => sprintf(
-                        '🛑 TRAVA DE SEGURANÇA (Modo Simulação ATIVO): o total de R$ %s excede o teto de teste (R$ %s). Abra /carrinho, limpe os produtos reais e deixe apenas o item de teste (ex.: R$ 1,00)!',
+                        '🛑 TRAVA DE SEGURANÇA (LIVE_PAYMENT_TEST ATIVO): o total de R$ %s excede o teto de teste real (R$ %s). Abra /carrinho, limpe os produtos reais e deixe apenas o item de teste (ex.: R$ 1,00) ou mude para SANDBOX_FULL!',
                         number_format($total, 2, ',', '.'),
                         number_format($maxSandboxBrl, 2, ',', '.')
                     ),

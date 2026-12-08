@@ -29,7 +29,12 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'U
                     <strong>DESLIGAR (OFF):</strong> Abre a porteira e restaura imediatamente a comunicação real com a API oficial do AliExpress (sinal verde).
                 </p>
             </div>
-            <div style="display: flex; gap: 10px;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <?php $curMode = (string)($sandboxMode ?? ($state['sandbox_mode'] ?? 'sandbox_full')); ?>
+                <select id="sandbox-mode-select" style="padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.22); background: #0b0f17; color: #F0D060; font-weight: 700; font-size: 13px;">
+                    <option value="sandbox_full" <?= $curMode === 'sandbox_full' ? 'selected' : '' ?>>🛡️ SANDBOX_FULL (Zero Cobrança Real)</option>
+                    <option value="live_payment_test" <?= $curMode === 'live_payment_test' ? 'selected' : '' ?>>💳 LIVE_PAYMENT_TEST (Cobrança Real ≤ R$ 5,00)</option>
+                </select>
                 <button type="button" onclick="setSandboxBreaker(true)" style="padding: 12px 20px; border-radius: 10px; border: 1.5px solid #ef4444; background: <?= $breakerOn ? '#ef4444' : 'rgba(239,68,68,0.12)' ?>; color: <?= $breakerOn ? '#fff' : '#fca5a5' ?>; font-weight: 800; cursor: pointer; font-size: 14px;">
                     🔴 LIGAR (AliExpress Offline)
                 </button>
@@ -159,6 +164,8 @@ async function setSandboxBreaker(turnOn) {
     const fd = new FormData();
     fd.append('csrf_token', SANDBOX_CSRF);
     fd.append('breaker_on', turnOn ? '1' : '0');
+    const modeSel = document.getElementById('sandbox-mode-select');
+    if (modeSel) fd.append('sandbox_mode', modeSel.value);
     try {
         const res = await fetch(SANDBOX_BASE + '/admin/dropship-sandbox/toggle', {
             method: 'POST',

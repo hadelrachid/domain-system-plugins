@@ -388,6 +388,18 @@ final class CartController
             return new JsonResponse(['success' => false, 'message' => 'Este gateway não suporta checkout direto pelo carrinho.'], 422);
         }
         $gateway = $this->gatewayRegistry->get($gatewayId);
+        if ($this->dispatcher !== null && method_exists($this->dispatcher, 'applyFilters')) {
+            try {
+                $filteredGateway = $this->dispatcher->applyFilters('commerce.resolve_gateway', $gateway, [
+                    'gateway_id'     => $gatewayId,
+                    'payment_method' => $paymentMethod,
+                ]);
+                if ($filteredGateway instanceof \DomainSystem\Plugins\commerce\Contracts\PaymentGatewayInterface) {
+                    $gateway = $filteredGateway;
+                }
+            } catch (Throwable $ignored) {
+            }
+        }
         if ($gateway === null || !$gateway->isConfigured()) {
             return new JsonResponse(['success' => false, 'message' => 'Gateway de pagamento inválido ou não configurado.'], 422);
         }
