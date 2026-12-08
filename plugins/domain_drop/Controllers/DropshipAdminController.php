@@ -466,6 +466,53 @@ class DropshipAdminController
         return $this->getOrderController()->saveReturnRma($request, $id);
     }
 
+    /**
+     * Retorna a fila JSON de produtos publicados para atualização de preços via API oficial:
+     * GET /admin/dropship/price-sync-queue
+     */
+    public function priceSyncQueue(Request $request): ResponseInterface
+    {
+        $limit = max(1, min(500, (int)$request->input('limit', 200)));
+        $svc = new \DomainSystem\Plugins\domain_drop\Services\ProductPriceSyncService(
+            catalogRepo: $this->catalogRepo,
+            apiClient: $this->apiClient,
+            currencyConverter: $this->currencyConverter
+        );
+        $queue = $svc->getPublishedQueue($limit);
+
+        return new JsonResponse([
+            'success' => true,
+            'total'   => count($queue),
+            'queue'   => $queue,
+        ]);
+    }
+
+    /**
+     * Atualiza o preço e estoque de 1 produto da fila via API oficial do AliExpress (ZERO scraping):
+     * POST /admin/dropship/product/{id}/sync-price
+     */
+    public function syncProductPrice(Request $request, string $id): ResponseInterface
+    {
+        $token = (string)($request->input('csrf_token') ?? ($request->server['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $expected = (string)$this->session->getCsrfToken();
+        if ($token === '' || !hash_equals($expected, $token)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+        }
+
+        $config = is_file($this->configFile)
+            ? (json_decode((string)@file_get_contents($this->configFile), true) ?: [])
+            : [];
+
+        $svc = new \DomainSystem\Plugins\domain_drop\Services\ProductPriceSyncService(
+            catalogRepo: $this->catalogRepo,
+            apiClient: $this->apiClient,
+            currencyConverter: $this->currencyConverter
+        );
+
+        $res = $svc->syncSingleProduct((int)$id, is_array($config) ? $config : []);
+        return new JsonResponse($res, $res['success'] ? 200 : 422);
+    }
+
     public function syncImages(Request $request, string $id): ResponseInterface
     {
         return $this->getMediaController()->syncImages($request, $id);

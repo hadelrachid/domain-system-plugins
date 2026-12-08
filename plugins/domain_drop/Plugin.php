@@ -643,6 +643,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/save-pricing', [DropshipAdminController::class, 'savePricing'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/download-video', [DropshipAdminController::class, 'downloadVideo'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/sync-queue', [DropshipAdminController::class, 'syncQueue'], 'domain_drop', ['admin']);
+            $router->addRoute('GET', '/admin/dropship/price-sync-queue', [DropshipAdminController::class, 'priceSyncQueue'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/product/{id}/sync-price', [DropshipAdminController::class, 'syncProductPrice'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/sync-all-images', [DropshipAdminController::class, 'syncAllImages'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/delete/{id}', [DropshipAdminController::class, 'delete'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/product/{id}/delete', [DropshipAdminController::class, 'delete'], 'domain_drop', ['admin']);

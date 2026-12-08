@@ -44,6 +44,9 @@
                     <i class="fas fa-bullhorn"></i> Publicar Todos (Ativar em Venda)
                 </button>
             </form>
+            <button type="button" id="btnStartPriceQueue" onclick="startPriceSyncQueue()" style="background: linear-gradient(135deg, #10b981, #059669); border: 1px solid rgba(16,185,129,0.6); color: #fff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(16,185,129,0.28);" title="Coloca todos os produtos publicados em fila e verifica preço/estoque ao vivo pela API oficial do AliExpress (zero scraping)">
+                <i class="fas fa-sync-alt"></i> 🔄 Update Preços
+            </button>
             <button type="button" onclick="openCatalogAuditModal()" style="background: rgba(69, 243, 255, 0.12); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(69, 243, 255, 0.2); transition: all 0.2s ease;" title="Auditoria completa de estoque: produtos nacionais, importados e saúde do link">
                 <i class="fas fa-file-medical-alt"></i> Relatório do Catálogo
             </button>
@@ -57,6 +60,139 @@
     </div>
 
     <!-- Flash Alerts -->
+    <!-- Painel de Fila ao Vivo: Update Preços via API Oficial (Zero Scraping) -->
+    <div id="priceSyncQueuePanel" style="display: none; background: linear-gradient(135deg, rgba(16,185,129,0.09) 0%, rgba(15,23,36,0.96) 100%); border: 1px solid rgba(16,185,129,0.45); border-radius: 10px; padding: 18px 20px; margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
+            <div>
+                <strong style="color: #6ee7b7; font-size: 14.5px;">🔄 Fila de Atualização de Preços &amp; Estoque (API Oficial AliExpress)</strong>
+                <div id="priceSyncSummary" style="font-size: 12.5px; color: #cbd5e1; margin-top: 3px;">Preparando fila de produtos publicados...</div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <button type="button" id="btnStopPriceQueue" onclick="stopPriceSyncQueue()" style="background: rgba(239,68,68,0.16); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                    ⏹ Parar Fila
+                </button>
+                <button type="button" onclick="document.getElementById('priceSyncQueuePanel').style.display='none'" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #cbd5e1; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">
+                    ✕
+                </button>
+            </div>
+        </div>
+        <div style="width: 100%; height: 10px; background: rgba(255,255,255,0.09); border-radius: 99px; overflow: hidden; margin-bottom: 10px;">
+            <div id="priceSyncProgressBar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.25s ease;"></div>
+        </div>
+        <div id="priceSyncLog" style="max-height: 170px; overflow-y: auto; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px 12px; font-family: monospace; font-size: 12px; color: #e2e8f0; display: flex; flex-direction: column; gap: 4px;"></div>
+    </div>
+    <script>
+    (function(){
+        var abortFlag = false;
+        var running = false;
+        var csrfToken = <?= json_encode($csrfToken) ?>;
+        var baseAdmin = <?= json_encode($baseUrl . '/admin/dropship') ?>;
+
+        function appendPriceLog(text, color) {
+            var box = document.getElementById('priceSyncLog');
+            if (!box) return;
+            var line = document.createElement('div');
+            line.style.color = color || '#e2e8f0';
+            line.textContent = text;
+            box.appendChild(line);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        window.stopPriceSyncQueue = function () {
+            abortFlag = true;
+            appendPriceLog('⏹ Interrupção solicitada pelo administrador...', '#fca5a5');
+        };
+
+        window.startPriceSyncQueue = async function () {
+            if (running) return;
+            running = true;
+            abortFlag = false;
+
+            var panel = document.getElementById('priceSyncQueuePanel');
+            var summary = document.getElementById('priceSyncSummary');
+            var bar = document.getElementById('priceSyncProgressBar');
+            var logBox = document.getElementById('priceSyncLog');
+            var btn = document.getElementById('btnStartPriceQueue');
+            var stopBtn = document.getElementById('btnStopPriceQueue');
+
+            if (panel) panel.style.display = 'block';
+            if (logBox) logBox.innerHTML = '';
+            if (bar) bar.style.width = '0%';
+            if (btn) { btn.disabled = true; btn.style.opacity = '0.65'; }
+            if (stopBtn) stopBtn.style.display = 'inline-block';
+            if (summary) summary.textContent = 'Carregando fila de produtos publicados na loja...';
+
+            try {
+                var qRes = await fetch(baseAdmin + '/price-sync-queue', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                var qData = await qRes.json();
+                var queue = (qData && Array.isArray(qData.queue)) ? qData.queue : [];
+
+                if (queue.length === 0) {
+                    if (summary) summary.textContent = 'Nenhum produto publicado (não-sandbox) encontrado na fila.';
+                    appendPriceLog('ℹ️ Catálogo sem produtos publicados elegíveis para sincronização.', '#94a3b8');
+                    return;
+                }
+
+                var updated = 0, unchanged = 0, paused = 0, errors = 0;
+                appendPriceLog('📋 Fila iniciada: ' + queue.length + ' produto(s) publicados serão consultados na API oficial.', '#38bdf8');
+
+                for (var i = 0; i < queue.length; i++) {
+                    if (abortFlag) break;
+                    var item = queue[i];
+                    var idx = i + 1;
+                    if (summary) {
+                        summary.textContent = 'Processando ' + idx + ' / ' + queue.length + ' — Atualizados: ' + updated + ' | Iguais: ' + unchanged + ' | Pausados: ' + paused + ' | Erros: ' + errors;
+                    }
+                    if (bar) bar.style.width = Math.round((idx / queue.length) * 100) + '%';
+
+                    try {
+                        var fd = new FormData();
+                        fd.append('csrf_token', csrfToken);
+                        var r = await fetch(baseAdmin + '/product/' + encodeURIComponent(item.id) + '/sync-price', {
+                            method: 'POST',
+                            body: fd,
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        var d = await r.json();
+                        var act = (d && d.action) ? d.action : 'error';
+                        var shortTitle = String(item.title || '').slice(0, 46);
+                        if (act === 'updated') {
+                            updated++;
+                            appendPriceLog('[' + idx + '/' + queue.length + '] ✅ #' + item.id + ' ' + shortTitle + ' — ' + (d.message || 'Atualizado'), '#6ee7b7');
+                        } else if (act === 'paused') {
+                            paused++;
+                            appendPriceLog('[' + idx + '/' + queue.length + '] ⚠️ #' + item.id + ' ' + shortTitle + ' — ' + (d.message || 'Pausado'), '#fcd34d');
+                        } else if (act === 'unchanged' || act === 'skipped') {
+                            unchanged++;
+                            appendPriceLog('[' + idx + '/' + queue.length + '] • #' + item.id + ' ' + shortTitle + ' — ' + (d.message || 'Sem alteração'), '#94a3b8');
+                        } else {
+                            errors++;
+                            appendPriceLog('[' + idx + '/' + queue.length + '] ❌ #' + item.id + ' ' + shortTitle + ' — ' + ((d && d.message) || 'Erro na API'), '#fca5a5');
+                        }
+                    } catch (errItem) {
+                        errors++;
+                        appendPriceLog('[' + idx + '/' + queue.length + '] ❌ #' + item.id + ' Erro de rede ao consultar produto.', '#fca5a5');
+                    }
+                }
+
+                if (summary) {
+                    summary.textContent = (abortFlag ? 'Fila interrompida: ' : '✅ Fila concluída! ') +
+                        'Atualizados: ' + updated + ' | Sem alteração: ' + unchanged + ' | Pausados (esgotados): ' + paused + ' | Erros: ' + errors;
+                }
+                if (updated > 0 || paused > 0) {
+                    appendPriceLog('🔄 Recarregue a página (F5) para ver os novos preços/status nos cards do catálogo.', '#F0D060');
+                }
+            } catch (err) {
+                if (summary) summary.textContent = 'Erro ao carregar a fila de preços.';
+                appendPriceLog('❌ Falha ao obter fila de produtos.', '#fca5a5');
+            } finally {
+                running = false;
+                if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+                if (stopBtn) stopBtn.style.display = 'none';
+            }
+        };
+    })();
+    </script>
     <?php if (!empty($flashMsg) && $flashType === 'error'): ?>
         <div style="background: rgba(220,50,50,0.15); border: 1px solid #dc3232; color: #ff8080; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; display: flex; align-items: center; gap: 10px;">
             <i class="fas fa-exclamation-circle" style="font-size: 18px;"></i> <?= htmlspecialchars((string)$flashMsg) ?>
