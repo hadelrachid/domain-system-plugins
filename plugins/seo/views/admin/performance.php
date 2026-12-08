@@ -140,6 +140,18 @@ $renderScoreGauge = function (?int $score, string $color): string {
                         <div><strong>URL:</strong> <?= htmlspecialchars($latestMobile['url'], ENT_QUOTES, 'UTF-8') ?></div>
                         <div><strong>Data:</strong> <?= date('d/m/Y H:i', strtotime($latestMobile['created_at'])) ?></div>
                         <div style="color: #cbd5e1;"><strong>Fonte:</strong> <?= $latestMobile['source'] === 'google_pagespeed_api' ? 'Google PageSpeed Oficial' : 'Profiler Nativo Local' ?></div>
+                        <?php
+                        $mMetrics = is_array($latestMobile['metrics'] ?? null) ? $latestMobile['metrics'] : [];
+                        $mLhVer = trim((string)($mMetrics['lighthouse_version'] ?? ''));
+                        $mFinalUrl = trim((string)($mMetrics['final_url'] ?? ''));
+                        if ($mLhVer !== '' || $mFinalUrl !== ''):
+                        ?>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">
+                                <?= $mLhVer !== '' ? 'Lighthouse ' . htmlspecialchars($mLhVer, ENT_QUOTES, 'UTF-8') : '' ?>
+                                <?= ($mLhVer !== '' && $mFinalUrl !== '') ? ' • ' : '' ?>
+                                <?= $mFinalUrl !== '' ? 'URL final: ' . htmlspecialchars($mFinalUrl, ENT_QUOTES, 'UTF-8') : '' ?>
+                            </div>
+                        <?php endif; ?>
                     <?php else: ?>
                         <div>Nenhuma auditoria móvel realizada ainda. Clique em "Executar Auditoria" para analisar.</div>
                     <?php endif; ?>
@@ -207,6 +219,18 @@ $renderScoreGauge = function (?int $score, string $color): string {
                         <div><strong>URL:</strong> <?= htmlspecialchars($latestDesktop['url'], ENT_QUOTES, 'UTF-8') ?></div>
                         <div><strong>Data:</strong> <?= date('d/m/Y H:i', strtotime($latestDesktop['created_at'])) ?></div>
                         <div style="color: #cbd5e1;"><strong>Fonte:</strong> <?= $latestDesktop['source'] === 'google_pagespeed_api' ? 'Google PageSpeed Oficial' : 'Profiler Nativo Local' ?></div>
+                        <?php
+                        $dMetrics = is_array($latestDesktop['metrics'] ?? null) ? $latestDesktop['metrics'] : [];
+                        $dLhVer = trim((string)($dMetrics['lighthouse_version'] ?? ''));
+                        $dFinalUrl = trim((string)($dMetrics['final_url'] ?? ''));
+                        if ($dLhVer !== '' || $dFinalUrl !== ''):
+                        ?>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">
+                                <?= $dLhVer !== '' ? 'Lighthouse ' . htmlspecialchars($dLhVer, ENT_QUOTES, 'UTF-8') : '' ?>
+                                <?= ($dLhVer !== '' && $dFinalUrl !== '') ? ' • ' : '' ?>
+                                <?= $dFinalUrl !== '' ? 'URL final: ' . htmlspecialchars($dFinalUrl, ENT_QUOTES, 'UTF-8') : '' ?>
+                            </div>
+                        <?php endif; ?>
                     <?php else: ?>
                         <div>Nenhuma auditoria desktop realizada ainda. Clique em "Executar Auditoria" para analisar.</div>
                     <?php endif; ?>
@@ -270,10 +294,24 @@ $renderScoreGauge = function (?int $score, string $color): string {
 
             <?php if (!empty($opportunities)): ?>
                 <div style="display: flex; flex-direction: column; gap: 12px;">
-                    <?php foreach ($opportunities as $op): ?>
+                    <?php
+                    $catBadges = [
+                        'seo'            => ['label' => 'SEO', 'bg' => 'rgba(245,158,11,0.16)', 'color' => '#fbbf24'],
+                        'accessibility'  => ['label' => 'ACESS.', 'bg' => 'rgba(56,189,248,0.16)', 'color' => '#38bdf8'],
+                        'best-practices' => ['label' => 'PRÁTICAS', 'bg' => 'rgba(168,85,247,0.16)', 'color' => '#c084fc'],
+                        'cls'            => ['label' => 'CLS', 'bg' => 'rgba(239,68,68,0.16)', 'color' => '#f87171'],
+                        'performance'    => ['label' => 'PERF.', 'bg' => 'rgba(16,185,129,0.16)', 'color' => '#34d399'],
+                    ];
+                    foreach ($opportunities as $op):
+                        $opCat = strtolower((string)($op['category'] ?? 'performance'));
+                        $cStyle = $catBadges[$opCat] ?? $catBadges['performance'];
+                    ?>
                         <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 14px 16px;">
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
-                                <strong style="color: #f8fafc; font-size: 14px;"><?= htmlspecialchars((string)$op['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="background: <?= $cStyle['bg'] ?>; color: <?= $cStyle['color'] ?>; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.4px;"><?= $cStyle['label'] ?></span>
+                                    <strong style="color: #f8fafc; font-size: 14px;"><?= htmlspecialchars((string)$op['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                </div>
                                 <?php if (!empty($op['savings'])): ?>
                                     <span style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; white-space: nowrap;">
                                         <?= htmlspecialchars((string)$op['savings'], ENT_QUOTES, 'UTF-8') ?>

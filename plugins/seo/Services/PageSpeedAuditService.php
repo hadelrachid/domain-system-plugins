@@ -215,8 +215,9 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
         $fcp = (string)($audits['first-contentful-paint']['displayValue'] ?? 'N/A');
         $ttfb = (string)($audits['server-response-time']['displayValue'] ?? 'N/A');
 
-        // 3. Oportunidades de Otimização (Audits com nota baixa)
+        // 3. Oportunidades de Otimização (Performance + CLS + Auditorias reprovadas em SEO, Acessibilidade e Práticas)
         $opportunities = [];
+        $seenAuditKeys = [];
         $targetAudits = [
             'render-blocking-resources' => 'Recursos bloqueadores de renderização (CSS/JS)',
             'unused-css-rules'          => 'CSS não utilizado',
@@ -230,6 +231,9 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             'uses-text-compression'     => 'Compressão GZIP / Brotli',
             'total-byte-weight'         => 'Peso total da página excessivo',
             'dom-size'                  => 'Tamanho excessivo da árvore do DOM',
+            'unsized-images'            => 'Imagens sem largura e altura definidas (CLS)',
+            'layout-shifts'             => 'Elementos causando troca de layout (CLS)',
+            'cumulative-layout-shift'   => 'Cumulative Layout Shift (CLS)',
         ];
 
         foreach ($targetAudits as $auditKey => $label) {
@@ -249,23 +253,80 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
                     foreach (array_slice($detailsItems, 0, 5) as $detail) {
                         if (is_array($detail) && !empty($detail['url'])) {
                             $sampleUrls[] = (string)$detail['url'];
+                        } elseif (is_array($detail) && !empty($detail['node']['snippet'])) {
+                            $sampleUrls[] = (string)$detail['node']['snippet'];
                         }
                     }
                 }
 
                 $opportunities[] = [
                     'key'         => $auditKey,
+                    'category'    => in_array($auditKey, ['unsized-images', 'layout-shifts', 'cumulative-layout-shift'], true) ? 'cls' : 'performance',
                     'title'       => $label,
                     'description' => (string)($item['description'] ?? ''),
                     'savings'     => $savings,
                     'score'       => (int)round($itemScore * 100),
                     'files'       => $sampleUrls,
                 ];
+                $seenAuditKeys[$auditKey] = true;
+            }
+        }
+
+        // 3.1. Auditorias reprovadas nos pilares SEO, Acessibilidade e Práticas Recomendadas
+        foreach (['seo', 'accessibility', 'best-practices'] as $pillarKey) {
+            $auditRefs = $categories[$pillarKey]['auditRefs'] ?? [];
+            if (!is_array($auditRefs)) {
+                continue;
+            }
+            foreach ($auditRefs as $ref) {
+                if (!is_array($ref) || empty($ref['id'])) {
+                    continue;
+                }
+                $auditId = (string)$ref['id'];
+                if (isset($seenAuditKeys[$auditId]) || !isset($audits[$auditId]) || !is_array($audits[$auditId])) {
+                    continue;
+                }
+                $item = $audits[$auditId];
+                if (!isset($item['score']) || !is_numeric($item['score'])) {
+                    continue;
+                }
+                $itemScore = (float)$item['score'];
+                if ($itemScore >= 0.90) {
+                    continue;
+                }
+                $sampleUrls = [];
+                if (is_array($item['details']['items'] ?? null)) {
+                    foreach (array_slice($item['details']['items'], 0, 5) as $detail) {
+                        if (!is_array($detail)) {
+                            continue;
+                        }
+                        if (!empty($detail['url'])) {
+                            $sampleUrls[] = (string)$detail['url'];
+                        } elseif (!empty($detail['node']['snippet'])) {
+                            $sampleUrls[] = (string)$detail['node']['snippet'];
+                        } elseif (!empty($detail['source']['url'])) {
+                            $sampleUrls[] = (string)$detail['source']['url'];
+                        }
+                    }
+                }
+                $opportunities[] = [
+                    'key'         => $auditId,
+                    'category'    => $pillarKey,
+                    'title'       => (string)($item['title'] ?? $auditId),
+                    'description' => (string)($item['description'] ?? ''),
+                    'savings'     => (string)($item['displayValue'] ?? ''),
+                    'score'       => (int)round($itemScore * 100),
+                    'files'       => $sampleUrls,
+                ];
+                $seenAuditKeys[$auditId] = true;
             }
         }
 
         // 4. Feed de Diagnóstico Cirúrgico para I.A.
         $aiDiagnostics = $this->buildAiDiagnostics($url, $strategy, $score, $lcp, $cls, $inp, $fcp, $ttfb, $opportunities);
+
+        $lighthouseVersion = trim((string)($lh['lighthouseVersion'] ?? ''));
+        $finalDisplayedUrl = trim((string)($lh['finalDisplayedUrl'] ?? ($lh['finalUrl'] ?? $url)));
 
         return [
             'url'                  => $url,
@@ -283,8 +344,11 @@ class PageSpeedAuditService implements PageSpeedAuditInterface
             'fcp'            => $fcp,
             'ttfb'           => $ttfb,
             'metrics'        => [
-                'speed_index'       => (string)($audits['speed-index']['displayValue'] ?? 'N/A'),
-                'total_blocking_ms' => (string)($audits['total-blocking-time']['displayValue'] ?? 'N/A'),
+                'speed_index'        => (string)($audits['speed-index']['displayValue'] ?? 'N/A'),
+                'total_blocking_ms'  => (string)($audits['total-blocking-time']['displayValue'] ?? 'N/A'),
+                'lighthouse_version' => $lighthouseVersion,
+                'final_url'          => $finalDisplayedUrl,
+                'fetch_time'         => (string)($lh['fetchTime'] ?? ''),
             ],
             'opportunities'  => $opportunities,
             'ai_diagnostics' => $aiDiagnostics,
