@@ -122,9 +122,14 @@ class ThemeMarketplaceCatalog implements MarketplaceCatalogInterface
 
     public function clearCache(): void
     {
-        $cacheFile = $this->getCacheFilePath();
-        if (is_file($cacheFile)) {
-            @unlink($cacheFile);
+        $root = rtrim(str_replace('\\', '/', $this->basePath), '/');
+        foreach ([
+            $this->getCacheFilePath(),
+            $root . '/temp/cache/marketplace_themes.json',
+        ] as $cacheFile) {
+            if (is_file($cacheFile)) {
+                @unlink($cacheFile);
+            }
         }
     }
 
@@ -154,7 +159,9 @@ class ThemeMarketplaceCatalog implements MarketplaceCatalogInterface
                         $version = (string)$meta['version'];
                     }
                 }
-                $found[$folder] = $version;
+                if (!isset($found[$folder]) || version_compare($version, $found[$folder], '>')) {
+                    $found[$folder] = $version;
+                }
             }
         }
 

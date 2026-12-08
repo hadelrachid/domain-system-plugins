@@ -156,12 +156,32 @@ class MarketplaceController
         }
 
         $root = rtrim(str_replace('\\', '/', $this->basePath), '/');
+        $rootThemesDir = $root . '/themes';
         $flexThemesDir = $root . '/src/Plugins/flextheme/themes';
-        $targetDir = is_dir($flexThemesDir) ? $flexThemesDir : ($root . '/themes');
+        $hasRootCopy = is_dir($rootThemesDir . '/' . $slug);
+        $hasFlexCopy = is_dir($flexThemesDir . '/' . $slug);
+
+        // Prioriza o diretório canônico já existente em /themes (lido primeiro pelo ThemeUpdateChecker)
+        if ($hasRootCopy) {
+            $targetDir = $rootThemesDir;
+        } elseif ($hasFlexCopy || is_dir($flexThemesDir)) {
+            $targetDir = $flexThemesDir;
+        } else {
+            $targetDir = $rootThemesDir;
+        }
 
         $res = $this->installer->install($item, $targetDir, 'theme');
         if (!$res->success) {
             return $this->respondError($request, $baseUrl . '/admin/themes/store', $res->message, 422);
+        }
+
+        // Se existir uma segunda cópia (ex: /themes/{slug} e /src/Plugins/flextheme/themes/{slug}), sincroniza ambas
+        $primaryPath = $targetDir . '/' . $slug;
+        $secondaryPath = ($targetDir === $rootThemesDir)
+            ? ($flexThemesDir . '/' . $slug)
+            : ($rootThemesDir . '/' . $slug);
+        if (is_dir($primaryPath) && is_dir($secondaryPath)) {
+            $this->syncDirectoryCopy($primaryPath, $secondaryPath);
         }
 
         $this->themeCatalog->clearCache();
@@ -263,5 +283,48 @@ class MarketplaceController
         extract($data, EXTR_SKIP);
         include $viewFile;
         return (string)ob_get_clean();
+    }
+
+    private function syncDirectoryCopy(string $srcDir, string $dstDir): void
+    {
+        if (!is_dir($srcDir)) {
+            return;
+        }
+        $this->deleteDirectory($dstDir);
+        @mkdir($dstDir, 0775, true);
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($srcDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST
+        );
+        foreach ($iterator as $item) {
+            $relPath = substr($item->getPathname(), strlen($srcDir) + 1);
+            $dest = $dstDir . DIRECTORY_SEPARATOR . $relPath;
+            if ($item->isDir()) {
+                if (!is_dir($dest)) {
+                    @mkdir($dest, 0775, true);
+                }
+            } else {
+                @copy($item->getPathname(), $dest);
+            }
+        }
+    }
+
+    private function deleteDirectory(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($iterator as $item) {
+            if ($item->isDir()) {
+                @rmdir($item->getPathname());
+            } else {
+                @unlink($item->getPathname());
+            }
+        }
+        @rmdir($dir);
     }
 }

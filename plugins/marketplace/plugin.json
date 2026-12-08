@@ -1,7 +1,7 @@
 {
     "slug": "marketplace",
     "name": "DomainMarketplace — Loja de Plugins & Temas",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "Loja oficial de Plugins e Temas integrada ao CockPit com instalação em 1 clique, verificação estrita SHA-256, resolução de dependências e suporte a catálogo comunitário.",
     "author": "Hadel Rachid",
     "repository": "https://github.com/hadelrachid/marketplace",
