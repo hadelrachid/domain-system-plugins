@@ -457,6 +457,44 @@ foreach ($orders as $ordItem) {
                                                 </form>
                                             <?php endif; ?>
                                         </details>
+
+                                        <!-- Logística Reversa / RMA (Devolução Física) -->
+                                        <?php
+                                        $rma = is_array($latestDispute['rma'] ?? null) ? $latestDispute['rma'] : null;
+                                        $rmaSt = (string)($rma['status'] ?? 'requested');
+                                        $rmaCodeLabel = $rma !== null ? (string)($rma['rma_code'] ?? 'RMA') . ' • ' . $rmaSt : 'Abrir RMA';
+                                        ?>
+                                        <details style="margin-top: 8px; background: rgba(0,0,0,0.32); border: 1px solid rgba(168,85,247,0.32); border-radius: 6px; padding: 8px 10px;">
+                                            <summary style="cursor: pointer; font-size: 11px; color: #d8b4fe; font-weight: 700;">
+                                                📦 Logística Reversa (RMA) — <?= $e($rmaCodeLabel) ?>
+                                            </summary>
+                                            <form action="<?= $e($baseUrl) ?>/admin/dropship/disputes/<?= (int)($latestDispute['id'] ?? 0) ?>/rma" method="POST" style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+                                                <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                                                <select name="rma_status" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                    <option value="requested" <?= $rmaSt === 'requested' ? 'selected' : '' ?>>RMA: Solicitado</option>
+                                                    <option value="authorized" <?= $rmaSt === 'authorized' ? 'selected' : '' ?>>RMA: Autorizado (Aguardando Postagem)</option>
+                                                    <option value="in_transit" <?= $rmaSt === 'in_transit' ? 'selected' : '' ?>>RMA: Em Trânsito de Volta</option>
+                                                    <option value="received" <?= $rmaSt === 'received' ? 'selected' : '' ?>>RMA: Recebido no Endereço</option>
+                                                    <option value="inspected_approved" <?= $rmaSt === 'inspected_approved' ? 'selected' : '' ?>>RMA: Conferido &amp; Aprovado p/ Reembolso</option>
+                                                    <option value="inspected_rejected" <?= $rmaSt === 'inspected_rejected' ? 'selected' : '' ?>>RMA: Conferido &amp; Rejeitado</option>
+                                                    <option value="cancelled" <?= $rmaSt === 'cancelled' ? 'selected' : '' ?>>RMA: Cancelado</option>
+                                                </select>
+                                                <textarea name="return_address" rows="2" placeholder="Endereço de devolução (Brasil / Loja ou Fornecedor)..." style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px 7px; border-radius: 4px; font-size: 11px; resize: vertical;"><?= $e($rma['return_address'] ?? '') ?></textarea>
+                                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                                                    <input type="text" name="return_carrier" value="<?= $e($rma['return_carrier'] ?? '') ?>" placeholder="Transportadora (ex.: Correios)" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                    <input type="text" name="return_tracking" value="<?= $e($rma['return_tracking'] ?? '') ?>" placeholder="Rastreio Reverso (ex.: BR...)" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #45f3ff; padding: 5px; border-radius: 4px; font-size: 11px; font-family: monospace;">
+                                                </div>
+                                                <input type="url" name="label_url" value="<?= $e($rma['label_url'] ?? '') ?>" placeholder="URL da etiqueta/código de postagem (https://...)" style="background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 5px; border-radius: 4px; font-size: 11px;">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                                                    <span style="font-size: 10.5px; color: #94a3b8;">
+                                                        <?= !empty($rma['received_at']) ? 'Recebido em: ' . $e($rma['received_at']) : 'Separa devolução física da entrega original' ?>
+                                                    </span>
+                                                    <button type="submit" style="padding: 5px 10px; border: none; border-radius: 5px; background: #a855f7; color: #fff; font-size: 11px; font-weight: 800; cursor: pointer;">
+                                                        📦 Salvar RMA
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        </details>
                                     </div>
                                 <?php endif; ?>
                             </td>

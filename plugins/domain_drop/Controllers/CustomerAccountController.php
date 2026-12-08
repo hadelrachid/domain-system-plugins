@@ -38,7 +38,8 @@ class CustomerAccountController
         private readonly ?AliExpressApiClientInterface $apiClient = null,
         private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface $demandTracker = null,
-        ?callable $commerceOrdersFinder = null
+        ?callable $commerceOrdersFinder = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null
     ) {
         $this->commerceOrdersFinder = $commerceOrdersFinder;
     }
@@ -429,6 +430,14 @@ class CustomerAccountController
         }
 
         $disputes = $this->disputeRepo->findByOrderRef((string)$order['order_ref']);
+        if ($this->returnRepo !== null && $disputes !== []) {
+            $dIds = array_values(array_filter(array_map(static fn (array $d): int => (int)($d['id'] ?? 0), $disputes)));
+            $rmaMap = $this->returnRepo->mapByDisputeIds($dIds);
+            foreach ($disputes as &$dItem) {
+                $dItem['rma'] = $rmaMap[(int)($dItem['id'] ?? 0)] ?? null;
+            }
+            unset($dItem);
+        }
         $csrfToken = (string)$this->session->getCsrfToken();
         $flash = $this->session->getFlash();
 
@@ -437,6 +446,51 @@ class CustomerAccountController
         $content = (string)ob_get_clean();
 
         return $this->wrapWithThemeOrRaw($content, 'Disputa & Resolução do Pedido ' . $order['order_ref'] . ' - RachidD.com');
+    }
+
+    /**
+     * Cliente informa o código de rastreio de postagem da devolução física (RMA):
+     * POST /meus-pedidos/disputa/{orderRef}/rma-rastreio
+     */
+    public function submitReturnTracking(Request $request, string $orderRef): ResponseInterface
+    {
+        $baseUrl = $this->baseUrl();
+        $cleanRef = trim(urldecode($orderRef));
+        if (!$this->isLoggedIn()) {
+            return Response::redirect($baseUrl . '/entrar?redirect=' . rawurlencode($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($cleanRef)));
+        }
+
+        if (!$this->verifyCsrf($request)) {
+            $this->session->setFlash('error', 'Token de segurança expirado. Tente novamente.');
+            return Response::redirect($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($cleanRef));
+        }
+
+        $customerId = (int)$this->session->get('customer_id', 0);
+        $customerEmail = strtolower(trim((string)$this->session->get('customer_email', '')));
+        $order = $this->findOwnedOrderForCustomer($cleanRef, $customerId, $customerEmail);
+        if ($order === null || $this->returnRepo === null) {
+            $this->session->setFlash('error', 'Pedido ou autorização de devolução (RMA) não localizado.');
+            return Response::redirect($baseUrl . '/meus-pedidos');
+        }
+
+        $disputeId = (int)$request->input('dispute_id', 0);
+        $trackingCode = strtoupper(trim((string)$request->input('return_tracking', '')));
+        $carrier = trim((string)$request->input('return_carrier', 'Correios'));
+
+        if ($trackingCode === '' || strlen($trackingCode) < 5) {
+            $this->session->setFlash('error', 'Informe um código de rastreio de devolução válido.');
+            return Response::redirect($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($cleanRef));
+        }
+
+        $rma = $disputeId > 0 ? $this->returnRepo->findByDisputeId($disputeId) : null;
+        if ($rma === null || strcasecmp((string)($rma['order_ref'] ?? ''), (string)$order['order_ref']) !== 0) {
+            $this->session->setFlash('error', 'Autorização de devolução (RMA) não encontrada para este pedido.');
+            return Response::redirect($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($cleanRef));
+        }
+
+        $this->returnRepo->attachCustomerReturnTracking((int)$rma['id'], $trackingCode, $carrier);
+        $this->session->setFlash('success', "📦 Código de devolução {$trackingCode} registrado! Assim que o pacote chegar e for conferido, liberaremos a conclusão da disputa.");
+        return Response::redirect($baseUrl . '/meus-pedidos/disputa/' . rawurlencode($cleanRef));
     }
 
     /**

@@ -208,6 +208,49 @@ $leg1Labels = [
                             </div>
                         <?php endif; ?>
 
+                        <?php if (!empty($disp['rma']) && is_array($disp['rma'])): ?>
+                            <?php
+                            $rma = $disp['rma'];
+                            $rmaSt = (string)($rma['status'] ?? 'authorized');
+                            $rmaLabels = [
+                                'requested'          => 'Solicitado',
+                                'authorized'         => 'Autorizado — Aguardando Postagem',
+                                'in_transit'         => 'Em Trânsito de Devolução',
+                                'received'           => 'Recebido pela Loja',
+                                'inspected_approved' => 'Conferido & Aprovado',
+                                'inspected_rejected' => 'Conferido & Rejeitado',
+                                'cancelled'          => 'Cancelado',
+                            ];
+                            ?>
+                            <div style="margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: rgba(168,85,247,0.09); border: 1px solid rgba(168,85,247,0.35); font-size: 12.5px; color: #f3e8ff;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+                                    <strong>📦 Devolução Física (<?= $e($rma['rma_code'] ?? 'RMA') ?>)</strong>
+                                    <span style="font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: rgba(168,85,247,0.22); color: #e9d5ff;">
+                                        <?= $e($rmaLabels[$rmaSt] ?? $rmaSt) ?>
+                                    </span>
+                                </div>
+                                <?php if (!empty($rma['return_address'])): ?>
+                                    <div style="margin-bottom: 6px; color: #cbd5e1;"><strong>Endereço para Devolução:</strong> <?= nl2br($e($rma['return_address'])) ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($rma['label_url'])): ?>
+                                    <div style="margin-bottom: 6px;">
+                                        <a href="<?= $e($rma['label_url']) ?>" target="_blank" rel="noopener noreferrer" style="color: #F0D060; font-weight: 700; text-decoration: underline;">🏷️ Baixar Etiqueta / Código de Postagem ↗</a>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($rma['return_tracking'])): ?>
+                                    <div style="color: #45f3ff; font-family: monospace;">Rastreio da Devolução: <strong><?= $e($rma['return_tracking']) ?></strong><?= !empty($rma['return_carrier']) ? ' (' . $e($rma['return_carrier']) . ')' : '' ?></div>
+                                <?php elseif ($rmaSt === 'authorized'): ?>
+                                    <form method="POST" action="<?= $e($baseUrl) ?>/meus-pedidos/disputa/<?= $e(rawurlencode($oRef)) ?>/rma-rastreio" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                                        <input type="hidden" name="csrf_token" value="<?= $e($csrfToken ?? '') ?>">
+                                        <input type="hidden" name="dispute_id" value="<?= (int)($disp['id'] ?? 0) ?>">
+                                        <input type="text" name="return_carrier" value="<?= $e($rma['return_carrier'] ?? 'Correios') ?>" placeholder="Transportadora" style="width: 130px; padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: #090d14; color: #fff; font-size: 12px;">
+                                        <input type="text" name="return_tracking" required placeholder="Informe o código de rastreio postado" style="flex: 1; min-width: 180px; padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(69,243,255,0.4); background: #090d14; color: #45f3ff; font-size: 12px; font-family: monospace;">
+                                        <button type="submit" style="padding: 7px 14px; border: none; border-radius: 6px; background: #a855f7; color: #fff; font-weight: 700; font-size: 12px; cursor: pointer;">Enviar Rastreio</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+
                         <?php if (!empty($disp['attachments'])): ?>
                             <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
                                 <?php foreach ($disp['attachments'] as $att): ?>

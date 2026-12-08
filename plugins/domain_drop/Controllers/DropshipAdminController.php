@@ -57,7 +57,8 @@ class DropshipAdminController
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater $pricingUpdater = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService $expiryService = null,
-        ?callable $refundExecutor = null
+        ?callable $refundExecutor = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null
     ) {
         $this->refundExecutor = $refundExecutor;
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
@@ -100,7 +101,8 @@ class DropshipAdminController
             logStorage: $this->logStorage,
             notificationService: $this->notificationService,
             orderDispatcher: $this->orderDispatcher,
-            refundExecutor: $this->refundExecutor
+            refundExecutor: $this->refundExecutor,
+            returnRepo: $this->returnRepo
         );
     }
 
@@ -457,6 +459,11 @@ class DropshipAdminController
     public function refundDisputeViaGateway(Request $request, string $id): ResponseInterface
     {
         return $this->getOrderController()->refundDisputeViaGateway($request, $id);
+    }
+
+    public function saveReturnRma(Request $request, string $id): ResponseInterface
+    {
+        return $this->getOrderController()->saveReturnRma($request, $id);
     }
 
     public function syncImages(Request $request, string $id): ResponseInterface

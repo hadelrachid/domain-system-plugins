@@ -42,7 +42,8 @@ class DropshipOrderAdminController
         private readonly ?DemandLogStorageInterface $logStorage = null,
         private readonly ?DropshipCustomerNotificationService $notificationService = null,
         private readonly ?AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
-        ?callable $refundExecutor = null
+        ?callable $refundExecutor = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null
     ) {
         $this->refundExecutor = $refundExecutor;
     }
@@ -74,12 +75,28 @@ class DropshipOrderAdminController
 
         $orderRefs = array_values(array_filter(array_map(static fn (array $o): string => (string)($o['order_ref'] ?? ''), $orders)));
         $disputesByOrder = $this->disputeRepo !== null ? $this->disputeRepo->mapByOrderRefs($orderRefs) : [];
+        $allDisputeIds = [];
+        foreach ($disputesByOrder as $dList) {
+            foreach ($dList as $dRow) {
+                if (!empty($dRow['id'])) {
+                    $allDisputeIds[] = (int)$dRow['id'];
+                }
+            }
+        }
+        $returnsByDispute = ($this->returnRepo !== null && $allDisputeIds !== [])
+            ? $this->returnRepo->mapByDisputeIds($allDisputeIds)
+            : [];
         $slaCalc = $this->slaService ?? new OrderSlaProgressService();
 
         foreach ($orders as &$ord) {
             $ref = (string)($ord['order_ref'] ?? '');
             $em = strtolower(trim((string)($ord['customer_email'] ?? '')));
             $ordDisputes = $disputesByOrder[$ref] ?? [];
+            foreach ($ordDisputes as &$dItem) {
+                $dId = (int)($dItem['id'] ?? 0);
+                $dItem['rma'] = $returnsByDispute[$dId] ?? null;
+            }
+            unset($dItem);
             $ord['disputes'] = $ordDisputes;
             $ord['is_registered_customer'] = isset($customersByEmail[$em]);
             $ord['sla'] = $slaCalc->calculate($ord, $ordDisputes);
@@ -325,19 +342,32 @@ class DropshipOrderAdminController
         $langLabel = ($result['seller_language'] ?? '') === 'zh-CN'
             ? 'Chinês Simplificado (zh-CN)'
             : 'Português (pt-BR)';
+        $deliveryStatus = (string)($result['delivery_status'] ?? SellerMediationService::STATUS_LOGGED_ONLY);
 
-        $msg = "Intermediação enviada ao fornecedor em {$langLabel}!";
+        if ($deliveryStatus === SellerMediationService::STATUS_EMAIL_SENT) {
+            $msg = "✅ E-mail de intermediação enviado ao fornecedor em {$langLabel}!";
+            $flashType = 'success';
+        } elseif ($deliveryStatus === SellerMediationService::STATUS_FAILED) {
+            $errDetail = trim((string)($result['error'] ?? 'erro SMTP'));
+            $msg = "⚠️ Falha ao enviar e-mail ao fornecedor ({$errDetail}). A mensagem traduzida em {$langLabel} foi salva no painel para envio manual.";
+            $flashType = 'error';
+        } else {
+            $msg = "📋 Mensagem em {$langLabel} gerada e registrada no painel (sem e-mail de fornecedor cadastrado — copie e cole na disputa oficial do AliExpress).";
+            $flashType = 'info';
+        }
+
         if ($isAjax) {
             return new JsonResponse([
-                'success'            => true,
+                'success'            => $deliveryStatus !== SellerMediationService::STATUS_FAILED,
+                'delivery_status'    => $deliveryStatus,
                 'message'            => $msg,
                 'seller_language'    => $result['seller_language'] ?? 'zh-CN',
                 'channel'            => $result['channel'] ?? 'aliexpress_mediation_log',
                 'translated_message' => $result['translated_message'] ?? '',
-            ]);
+            ], $deliveryStatus === SellerMediationService::STATUS_FAILED ? 502 : 200);
         }
 
-        $this->session->setFlash('success', $msg);
+        $this->session->setFlash($flashType, $msg);
         return Response::redirect($baseUrl . '/admin/dropship/orders');
     }
 
@@ -493,6 +523,52 @@ class DropshipOrderAdminController
         }
 
         $this->session->setFlash('success', $okMsg);
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
+     * Cria ou atualiza o fluxo de Logística Reversa / RMA de uma disputa:
+     * POST /admin/dropship/disputes/{id}/rma
+     */
+    public function saveReturnRma(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $disputeId = (int)$id;
+        $dispute = ($disputeId > 0 && $this->disputeRepo !== null) ? $this->disputeRepo->findById($disputeId) : null;
+        if ($dispute === null || $this->returnRepo === null) {
+            $msg = 'Disputa ou repositório de Logística Reversa (RMA) indisponível.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 404);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $rma = $this->returnRepo->upsertForDispute($disputeId, (string)($dispute['order_ref'] ?? ''), [
+            'status'          => trim((string)$request->input('rma_status', 'authorized')),
+            'return_address'  => trim((string)$request->input('return_address', '')),
+            'return_carrier'  => trim((string)$request->input('return_carrier', '')),
+            'return_tracking' => trim((string)$request->input('return_tracking', '')),
+            'label_url'       => trim((string)$request->input('label_url', '')),
+            'notes'           => trim((string)$request->input('rma_notes', '')),
+        ]);
+
+        $msg = '📦 Logística Reversa (' . ($rma['rma_code'] ?? 'RMA') . ') atualizada com sucesso!';
+        if ($isAjax) {
+            return new JsonResponse(['success' => true, 'rma' => $rma, 'message' => $msg]);
+        }
+
+        $this->session->setFlash('success', $msg);
         return Response::redirect($baseUrl . '/admin/dropship/orders');
     }
 

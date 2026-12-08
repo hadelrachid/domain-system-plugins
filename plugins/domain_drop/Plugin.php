@@ -333,8 +333,13 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 apiClient: $runtime->make(AliExpressApiClientInterface::class),
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
                 demandTracker: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface::class),
-                commerceOrdersFinder: $commerceOrdersFinder
+                commerceOrdersFinder: $commerceOrdersFinder,
+                returnRepo: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface::class)
             );
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface::class, function () use ($runtime) {
+            return new \DomainSystem\Plugins\domain_drop\Repositories\PdoDropshipReturnRepository($runtime->getLink('core.db'));
         });
 
         $runtime->singleton(ProductLinkScraperInterface::class, function () use ($runtime) {
@@ -520,7 +525,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 pricingUpdater: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\PricingConfigUpdater::class),
                 orderDispatcher: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class),
                 expiryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class),
-                refundExecutor: $refundExecutor
+                refundExecutor: $refundExecutor,
+                returnRepo: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface::class)
             );
         });
 
@@ -601,6 +607,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/orders/{id}/mediate', [DropshipAdminController::class, 'mediateDispute'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/disputes/{id}/legs', [DropshipAdminController::class, 'updateDisputeLegs'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/disputes/{id}/refund-mercadopago', [DropshipAdminController::class, 'refundDisputeViaGateway'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/disputes/{id}/rma', [DropshipAdminController::class, 'saveReturnRma'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/customers', [DropshipAdminController::class, 'customers'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/customers/{id}/status', [DropshipAdminController::class, 'updateCustomerStatus'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/demand', [DropshipAdminController::class, 'demandLedger'], 'domain_drop', ['admin']);
@@ -666,6 +673,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/meus-pedidos', [CustomerAccountController::class, 'account'], 'domain_drop');
             $router->addRoute('GET', '/meus-pedidos/disputa/{orderRef}', [CustomerAccountController::class, 'orderDispute'], 'domain_drop');
             $router->addRoute('GET', '/minha-conta/disputa/{orderRef}', [CustomerAccountController::class, 'orderDispute'], 'domain_drop');
+            $router->addRoute('POST', '/meus-pedidos/disputa/{orderRef}/rma-rastreio', [CustomerAccountController::class, 'submitReturnTracking'], 'domain_drop');
             $router->addRoute('POST', '/minha-conta/endereco', [CustomerAccountController::class, 'updateAddress'], 'domain_drop');
             $router->addRoute('POST', '/minha-conta/reclamar', [CustomerAccountController::class, 'submitComplaint'], 'domain_drop');
             $router->addRoute('GET', '/dropship/disputes/attachment/{id}/{file}', [CustomerAccountController::class, 'serveAttachment'], 'domain_drop');

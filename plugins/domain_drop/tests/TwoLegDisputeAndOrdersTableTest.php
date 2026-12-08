@@ -335,4 +335,123 @@ final class TwoLegDisputeAndOrdersTableTest extends TestCase
         $this->assertStringContainsString('PENDENTE', (string)$updatedDispute['resolution_notes']);
         $this->assertSame('paid', $this->orderRepo->findByOrderRef('ORD_1CLICK_PENDING_01')['status']);
     }
+
+    public function testSellerMediationDistinguishesEmailSentLoggedOnlyAndFailed(): void
+    {
+        $disputeId = $this->disputeRepo->create([
+            'order_ref'      => 'ORD_MED_01',
+            'customer_email' => 'cliente@rachidd.com',
+            'reason'         => 'produto_danificado',
+            'description'    => 'Produto danificado.',
+            'seller_origin'  => 'CN',
+        ]);
+        $dispute = $this->disputeRepo->findById($disputeId);
+
+        // 1. Sem e-mail de fornecedor -> logged_only
+        $svcNoEmail = new \DomainSystem\Plugins\domain_drop\Services\SellerMediationService($this->disputeRepo, null);
+        $rLogged = $svcNoEmail->sendMediation(['order_ref' => 'ORD_MED_01', 'seller_origin' => 'CN'], $dispute);
+        $this->assertTrue($rLogged['success']);
+        $this->assertSame('logged_only', $rLogged['delivery_status']);
+        $this->assertFalse($rLogged['email_dispatched']);
+
+        // 2. Com e-mail válido + mailer OK -> email_sent
+        $okMailer = $this->createMock(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class);
+        $okMailer->expects($this->once())->method('send');
+        $svcOk = new \DomainSystem\Plugins\domain_drop\Services\SellerMediationService($this->disputeRepo, $okMailer);
+        $rSent = $svcOk->sendMediation(['order_ref' => 'ORD_MED_01', 'seller_origin' => 'BR', 'seller_email' => 'fornecedor@loja.com.br'], $dispute);
+        $this->assertTrue($rSent['success']);
+        $this->assertSame('email_sent', $rSent['delivery_status']);
+        $this->assertTrue($rSent['email_dispatched']);
+
+        // 3. Mailer lança exceção SMTP -> failed (success = false)
+        $failMailer = $this->createMock(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class);
+        $failMailer->method('send')->willThrowException(new \RuntimeException('SMTP Auth Failed'));
+        $svcFail = new \DomainSystem\Plugins\domain_drop\Services\SellerMediationService($this->disputeRepo, $failMailer);
+        $rFail = $svcFail->sendMediation(['order_ref' => 'ORD_MED_01', 'seller_origin' => 'BR', 'seller_email' => 'fornecedor@loja.com.br'], $dispute);
+        $this->assertFalse($rFail['success']);
+        $this->assertSame('failed', $rFail['delivery_status']);
+        $this->assertStringContainsString('SMTP Auth Failed', (string)$rFail['error']);
+    }
+
+    public function testReverseLogisticsRmaLifecycleFromAuthorizedToInspectedApproved(): void
+    {
+        $returnRepo = new \DomainSystem\Plugins\domain_drop\Repositories\PdoDropshipReturnRepository($this->pdo);
+        $this->orderRepo->create([
+            'order_ref'      => 'ORD_RMA_01',
+            'customer_name'  => 'Rachid Cliente',
+            'customer_email' => 'cliente@rachidd.com',
+            'product_title'  => 'Teclado Mecânico',
+            'total_paid_brl' => 150.00,
+            'status'         => 'delivered',
+        ]);
+        $disputeId = $this->disputeRepo->create([
+            'order_ref'          => 'ORD_RMA_01',
+            'customer_email'     => 'cliente@rachidd.com',
+            'reason'             => 'arrependimento',
+            'desired_resolution' => 'full_refund',
+            'description'        => 'Quero devolver dentro de 7 dias.',
+        ]);
+
+        // 1. Admin autoriza RMA com endereço de devolução
+        $adminCtrl = new DropshipOrderAdminController(
+            session: $this->session,
+            orderRepo: $this->orderRepo,
+            disputeRepo: $this->disputeRepo,
+            returnRepo: $returnRepo
+        );
+        $authResp = $adminCtrl->saveReturnRma(new Request(
+            request: [
+                'csrf_token'     => 'csrf_test_token_123',
+                'rma_status'     => 'authorized',
+                'return_address' => 'Rua Exemplo, 100 - São José dos Campos/SP',
+                'return_carrier' => 'Correios',
+            ],
+            server: ['REQUEST_METHOD' => 'POST', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']
+        ), (string)$disputeId);
+        $this->assertSame(200, $authResp->getStatusCode());
+
+        $rma = $returnRepo->findByDisputeId($disputeId);
+        $this->assertNotNull($rma);
+        $this->assertStringStartsWith('RMA-', (string)$rma['rma_code']);
+        $this->assertSame('authorized', $rma['status']);
+        $this->assertNull($rma['received_at']);
+
+        // 2. Cliente informa código de rastreio da devolução -> transita automaticamente para in_transit
+        $custCtrl = new CustomerAccountController(
+            customerRepo: $this->customerRepo,
+            orderRepo: $this->orderRepo,
+            disputeRepo: $this->disputeRepo,
+            session: $this->session,
+            attachmentService: new DisputeAttachmentService(),
+            slaService: new OrderSlaProgressService(),
+            returnRepo: $returnRepo
+        );
+        $trackResp = $custCtrl->submitReturnTracking(new Request(
+            request: [
+                'csrf_token'      => 'csrf_test_token_123',
+                'dispute_id'      => $disputeId,
+                'return_carrier'  => 'Correios',
+                'return_tracking' => 'BR987654321BR',
+            ],
+            server: ['REQUEST_METHOD' => 'POST']
+        ), 'ORD_RMA_01');
+        $this->assertSame(302, $trackResp->getStatusCode());
+
+        $inTransit = $returnRepo->findByDisputeId($disputeId);
+        $this->assertSame('in_transit', $inTransit['status']);
+        $this->assertSame('BR987654321BR', $inTransit['return_tracking']);
+
+        // 3. Admin confirma recebimento & inspeção aprovada -> preenche received_at automaticamente
+        $adminCtrl->saveReturnRma(new Request(
+            request: [
+                'csrf_token' => 'csrf_test_token_123',
+                'rma_status' => 'inspected_approved',
+            ],
+            server: ['REQUEST_METHOD' => 'POST', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']
+        ), (string)$disputeId);
+
+        $done = $returnRepo->findByDisputeId($disputeId);
+        $this->assertSame('inspected_approved', $done['status']);
+        $this->assertNotEmpty($done['received_at']);
+    }
 }

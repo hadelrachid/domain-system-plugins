@@ -15,6 +15,10 @@ use Throwable;
  */
 class SellerMediationService
 {
+    public const STATUS_EMAIL_SENT  = 'email_sent';
+    public const STATUS_LOGGED_ONLY = 'logged_only';
+    public const STATUS_FAILED      = 'failed';
+
     /** @var callable|null */
     private $translatorCallback;
 
@@ -47,6 +51,8 @@ class SellerMediationService
         $sellerEmail = trim((string)(($dispute['seller_email'] ?? '') ?: ($order['seller_email'] ?? '')));
         $channel = 'aliexpress_mediation_log';
         $emailDispatched = false;
+        $deliveryStatus = self::STATUS_LOGGED_ONLY;
+        $errorMessage = null;
 
         if ($sellerEmail !== '' && filter_var($sellerEmail, FILTER_VALIDATE_EMAIL) !== false && $this->mailer !== null) {
             $subject = $language === 'zh-CN'
@@ -56,9 +62,11 @@ class SellerMediationService
                 $this->mailer->send($sellerEmail, $subject, $message);
                 $channel = 'email';
                 $emailDispatched = true;
+                $deliveryStatus = self::STATUS_EMAIL_SENT;
             } catch (Throwable $e) {
-                // Registra como disponível no painel sem interromper a operação do administrador.
-                $channel = 'email_fallback_log';
+                $channel = 'email_failed';
+                $deliveryStatus = self::STATUS_FAILED;
+                $errorMessage = $e->getMessage();
             }
         }
 
@@ -68,13 +76,15 @@ class SellerMediationService
         }
 
         return [
-            'success'           => true,
-            'dispute_id'        => $disputeId,
-            'seller_origin'     => $sellerOrigin,
-            'seller_language'   => $language,
-            'channel'           => $channel,
-            'email_dispatched'  => $emailDispatched,
-            'translated_message'=> $message,
+            'success'            => $deliveryStatus !== self::STATUS_FAILED,
+            'delivery_status'    => $deliveryStatus,
+            'error'              => $errorMessage,
+            'dispute_id'         => $disputeId,
+            'seller_origin'      => $sellerOrigin,
+            'seller_language'    => $language,
+            'channel'            => $channel,
+            'email_dispatched'   => $emailDispatched,
+            'translated_message' => $message,
         ];
     }
 
