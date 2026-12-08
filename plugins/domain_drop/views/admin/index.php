@@ -1255,7 +1255,7 @@
                 </div>
 
                 <!-- Input Preço de Venda Final (BRL) -->
-                <div style="margin-bottom: 20px;">
+                <div style="margin-bottom: 16px;">
                     <label style="display: block; font-size: 13px; font-weight: 600; color: #5cd67d; margin-bottom: 6px;">
                         Preço de Venda na Loja RachidD.com (R$):
                     </label>
@@ -1265,6 +1265,31 @@
                         </span>
                         <input type="text" inputmode="decimal" id="modalSaleBrl" name="sale_price_brl" oninput="recalcMargin()" required placeholder="Ex: 299,90 ou 4.243,80" style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #5cd67d; font-size: 18px; font-weight: 800; outline: none; box-sizing: border-box; font-family: monospace;">
                     </div>
+                </div>
+
+                <!-- Desconto Promocional (Preço Riscado "De / Por" + Selo % OFF na Vitrine) -->
+                <div style="margin-bottom: 18px; padding: 12px 14px; border-radius: 8px; background: rgba(240,208,96,0.07); border: 1px solid rgba(240,208,96,0.32);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                        <span style="font-size: 12px; font-weight: 800; color: #F0D060;">🏷️ Desconto Promocional (De / Por na Vitrine)</span>
+                        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                            <button type="button" onclick="applyPromoDiscount(0)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; cursor: pointer;">Sem Promo</button>
+                            <button type="button" onclick="applyPromoDiscount(10)" style="background: rgba(240,208,96,0.15); border: 1px solid rgba(240,208,96,0.4); color: #F0D060; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; cursor: pointer;">-10%</button>
+                            <button type="button" onclick="applyPromoDiscount(12)" style="background: rgba(240,208,96,0.15); border: 1px solid rgba(240,208,96,0.4); color: #F0D060; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; cursor: pointer;">-12%</button>
+                            <button type="button" onclick="applyPromoDiscount(15)" style="background: rgba(240,208,96,0.15); border: 1px solid rgba(240,208,96,0.4); color: #F0D060; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; cursor: pointer;">-15%</button>
+                            <button type="button" onclick="applyPromoDiscount(20)" style="background: rgba(240,208,96,0.15); border: 1px solid rgba(240,208,96,0.4); color: #F0D060; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; cursor: pointer;">-20%</button>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 90px; gap: 8px; align-items: center;">
+                        <div>
+                            <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 3px;">Preço Riscado "De:" (R$)</label>
+                            <input type="text" inputmode="decimal" id="modalCompareAtBrl" name="compare_at_price_brl" oninput="recalcMargin()" placeholder="Opcional (ex: 100,00)" style="width: 100%; box-sizing: border-box; background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 7px 10px; border-radius: 6px; font-size: 13px; font-family: monospace;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 3px;">Desconto (%)</label>
+                            <input type="number" min="0" max="80" step="1" id="modalPromoPct" name="promo_discount_percent" oninput="recalcPromoFromPct()" placeholder="0" style="width: 100%; box-sizing: border-box; background: #090d14; border: 1px solid rgba(240,208,96,0.4); color: #F0D060; padding: 7px 8px; border-radius: 6px; font-size: 13px; font-weight: 700; text-align: center; font-family: monospace;">
+                        </div>
+                    </div>
+                    <div id="modalPromoPreview" style="margin-top: 7px; font-size: 11.5px; color: #94a3b8;">Sem desconto promocional ativo.</div>
                 </div>
 
                 <!-- Painel de Lucratividade em Tempo Real -->
@@ -1985,18 +2010,57 @@
         window.MessageToast = MessageToast;
         window.showToastFeedback = function(message, type) { MessageToast.show(message, type); };
 
-        function openPriceModal(id, title, costUsd, costBrl, saleBrl) {
+        function openPriceModal(id, title, costUsd, costBrl, saleBrl, compareAtBrl, promoPct) {
+            var cached = (window.dropshipProductsMedia && window.dropshipProductsMedia[String(id)]) ? window.dropshipProductsMedia[String(id)] : null;
+            var effCostBrl = (cached && typeof cached.costBrl === 'number' && cached.costBrl > 0) ? cached.costBrl : parseFloat(costBrl || 0);
+            var effSaleBrl = (cached && typeof cached.saleBrl === 'number' && cached.saleBrl > 0) ? cached.saleBrl : parseFloat(saleBrl || 0);
+            var effCompare = (cached && typeof cached.compareAtBrl === 'number') ? cached.compareAtBrl : parseFloat(compareAtBrl || 0);
+            var effPromoPct = (cached && typeof cached.promoDiscountPct === 'number') ? cached.promoDiscountPct : parseInt(promoPct || 0, 10);
+
             document.getElementById('modalProductId').value = id;
             document.getElementById('modalProductTitle').innerText = title;
             document.getElementById('modalProductTitle').title = title;
             document.getElementById('priceEditForm').action = baseAdminUrl + '/product/' + id + '/price';
 
-            document.getElementById('modalCostBrl').value = parseFloat(costBrl).toFixed(2);
-            document.getElementById('modalSaleBrl').value = parseFloat(saleBrl).toFixed(2);
+            document.getElementById('modalCostBrl').value = effCostBrl.toFixed(2);
+            document.getElementById('modalSaleBrl').value = effSaleBrl.toFixed(2);
+            var cmpEl = document.getElementById('modalCompareAtBrl');
+            var pctEl = document.getElementById('modalPromoPct');
+            if (cmpEl) cmpEl.value = (effCompare > effSaleBrl + 0.01) ? effCompare.toFixed(2) : '';
+            if (pctEl) pctEl.value = (effPromoPct > 0 && effCompare > effSaleBrl + 0.01) ? effPromoPct : 0;
 
             recalcMargin();
             var modal = document.getElementById('priceEditModal');
             modal.style.display = 'flex';
+        }
+
+        function applyPromoDiscount(pct) {
+            var saleEl = document.getElementById('modalSaleBrl');
+            var cmpEl = document.getElementById('modalCompareAtBrl');
+            var pctEl = document.getElementById('modalPromoPct');
+            var curCompare = parseBrlNumber(cmpEl ? cmpEl.value : '');
+            var curSale = parseBrlNumber(saleEl ? saleEl.value : '');
+            var nominal = curCompare > curSale ? curCompare : curSale;
+            if (pct <= 0) {
+                if (nominal > 0 && saleEl && curCompare > curSale) saleEl.value = nominal.toFixed(2);
+                if (cmpEl) cmpEl.value = '';
+                if (pctEl) pctEl.value = 0;
+                recalcMargin();
+                return;
+            }
+            if (nominal > 0) {
+                var discounted = nominal * (1 - (pct / 100));
+                if (cmpEl) cmpEl.value = nominal.toFixed(2);
+                if (saleEl) saleEl.value = discounted.toFixed(2);
+                if (pctEl) pctEl.value = pct;
+            }
+            recalcMargin();
+        }
+
+        function recalcPromoFromPct() {
+            var pctEl = document.getElementById('modalPromoPct');
+            var pct = Math.max(0, Math.min(80, parseInt((pctEl ? pctEl.value : 0) || 0, 10)));
+            applyPromoDiscount(pct);
         }
 
         function closePriceModal() {
@@ -2069,6 +2133,18 @@
 
             marginEl.innerText = margin + '%';
             marginEl.style.color = margin >= 0 ? '#45f3ff' : '#ef4444';
+
+            var prevEl = document.getElementById('modalPromoPreview');
+            var cmpVal = parseBrlNumber((document.getElementById('modalCompareAtBrl') || {}).value || '');
+            if (prevEl) {
+                if (cmpVal > saleBrl + 0.01 && saleBrl > 0) {
+                    var saveVal = cmpVal - saleBrl;
+                    var pctShow = Math.round((1 - (saleBrl / cmpVal)) * 100);
+                    prevEl.innerHTML = '<span style="color:#94a3b8;text-decoration:line-through;">De R$ ' + cmpVal.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) + '</span> → <strong style="color:#5cd67d;">Por R$ ' + saleBrl.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) + '</strong> <span style="color:#F0D060;font-weight:800;">(-' + pctShow + '% OFF • Poupe R$ ' + saveVal.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) + ')</span>';
+                } else {
+                    prevEl.textContent = 'Sem desconto promocional ativo.';
+                }
+            }
         }
 
         function applyMarkup(percent) {
@@ -2110,6 +2186,12 @@
             const formData = new FormData(form);
             formData.set('cost_price_brl', normCost.toFixed(2));
             formData.set('sale_price_brl', normSale.toFixed(2));
+            const cmpInput = document.getElementById('modalCompareAtBrl');
+            const pctInput = document.getElementById('modalPromoPct');
+            const normCmp = cmpInput ? parseBrlNumber(cmpInput.value) : 0;
+            const normPct = pctInput ? Math.max(0, Math.min(80, parseInt(pctInput.value || '0', 10) || 0)) : 0;
+            formData.set('compare_at_price_brl', normCmp > normSale + 0.01 ? normCmp.toFixed(2) : '0');
+            formData.set('promo_discount_percent', String(normCmp > normSale + 0.01 ? normPct : 0));
             formData.append('ajax', '1');
 
             fetch(form.action, {
@@ -2133,6 +2215,27 @@
                     if (costUsdEl) {
                         const costUsdText = '$' + parseFloat(data.cost_price_usd).toFixed(2);
                         costUsdEl.innerText = data.cost_formatted ? (costUsdText + ' (~' + data.cost_formatted + ')') : costUsdText;
+                    }
+
+                    const savedCompare = parseFloat(data.compare_at_price_brl || 0);
+                    const savedPct = parseInt(data.promo_discount_percent || 0, 10);
+                    const promoBadgeEl = document.getElementById('prod-promo-badge-' + id);
+                    if (promoBadgeEl) {
+                        if (savedCompare > parseFloat(data.sale_price_brl || 0) + 0.01 && savedPct > 0) {
+                            promoBadgeEl.style.display = 'flex';
+                            promoBadgeEl.innerHTML = '<span style="color: #94a3b8; text-decoration: line-through;">De ' + (data.compare_at_formatted || ('R$ ' + savedCompare.toFixed(2).replace('.', ','))) + '</span>'
+                                + '<span style="background: rgba(240,208,96,0.16); color: #F0D060; border: 1px solid rgba(240,208,96,0.35); padding: 1px 6px; border-radius: 999px; font-weight: 700;">-' + savedPct + '% OFF</span>';
+                        } else {
+                            promoBadgeEl.style.display = 'none';
+                            promoBadgeEl.innerHTML = '';
+                        }
+                    }
+
+                    if (window.dropshipProductsMedia && window.dropshipProductsMedia[String(id)]) {
+                        window.dropshipProductsMedia[String(id)].costBrl = parseFloat(data.cost_price_brl || normCost);
+                        window.dropshipProductsMedia[String(id)].saleBrl = parseFloat(data.sale_price_brl || normSale);
+                        window.dropshipProductsMedia[String(id)].compareAtBrl = savedCompare;
+                        window.dropshipProductsMedia[String(id)].promoDiscountPct = savedPct;
                     }
 
                     closePriceModal();
@@ -2294,6 +2397,8 @@
                 'costPriceUsd'       => $itemCostUsd,
                 'costBrl'            => $itemCostBrl,
                 'saleBrl'            => $itemSaleBrl,
+                'compareAtBrl'       => isset($p->attributes['preco_original_brl']) ? (float)$p->attributes['preco_original_brl'] : 0.0,
+                'promoDiscountPct'   => isset($p->attributes['promo_discount_percent']) ? (int)$p->attributes['promo_discount_percent'] : 0,
                 'profitBrl'          => $itemProfitBrl,
                 'salePriceBrl'       => $itemSaleBrl,
                 'saleFormatted'      => 'R$ ' . number_format($itemSaleBrl, 2, ',', '.'),
@@ -3035,6 +3140,8 @@
         window.closePriceModal = closePriceModal;
         window.recalcMargin = recalcMargin;
         window.applyMarkup = applyMarkup;
+        window.applyPromoDiscount = applyPromoDiscount;
+        window.recalcPromoFromPct = recalcPromoFromPct;
         window.roundTo90 = roundTo90;
         window.handlePriceSubmit = handlePriceSubmit;
         window.openImagesModal = openImagesModal;

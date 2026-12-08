@@ -256,8 +256,12 @@ abstract class AbstractProductCard implements ProductCardInterface
     {
         $rate = (float)($this->options['rate'] ?? 5.75);
         $costUsd = (float)$this->product->costPriceUsd;
-        $costBrl = $costUsd * $rate;
+        $storedCostBrl = (float)($this->product->attributes['cost_price_brl'] ?? 0.0);
+        $costBrl = $storedCostBrl > 0.0 ? round($storedCostBrl, 2) : round($costUsd * $rate, 2);
         $saleBrl = (float)$this->product->salePriceBrl;
+        $compareAtBrl = (float)($this->product->attributes['preco_original_brl'] ?? 0.0);
+        $hasPromo = $compareAtBrl > ($saleBrl + 0.01) && $saleBrl > 0.0;
+        $promoPct = $hasPromo ? (int)round((1.0 - ($saleBrl / $compareAtBrl)) * 100) : 0;
 
         $html = '<div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 8px 12px; margin-bottom: 4px;">';
         $html .= '<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px;">';
@@ -268,6 +272,11 @@ abstract class AbstractProductCard implements ProductCardInterface
         $html .= '<span style="font-size: 11.5px; font-weight: 600; color: #5cd67d;">Venda Sugerida:</span>';
         $html .= '<span id="prod-sale-brl-' . $id . '" style="font-size: 15px; font-weight: 800; color: #5cd67d; font-family: monospace;">R$ ' . number_format($saleBrl, 2, ',', '.') . '</span>';
         $html .= '</div>';
+        $promoDisplay = $hasPromo ? 'flex' : 'none';
+        $promoHtml = $hasPromo
+            ? '<span style="color: #94a3b8; text-decoration: line-through;">De R$ ' . number_format($compareAtBrl, 2, ',', '.') . '</span><span style="background: rgba(240,208,96,0.16); color: #F0D060; border: 1px solid rgba(240,208,96,0.35); padding: 1px 6px; border-radius: 999px; font-weight: 700;">-' . $promoPct . '% OFF</span>'
+            : '';
+        $html .= '<div id="prod-promo-badge-' . $id . '" style="display: ' . $promoDisplay . '; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 10.5px; font-family: monospace;">' . $promoHtml . '</div>';
         $html .= '</div>';
 
         return $html;
@@ -379,8 +388,15 @@ abstract class AbstractProductCard implements ProductCardInterface
         $html .= '<a href="' . htmlspecialchars($aeLink, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: #ff6b6b; background: rgba(255, 107, 107, 0.08); border: 1px solid rgba(255, 107, 107, 0.2); border-radius: 4px; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; box-sizing: border-box; line-height: 1;" title="Abrir fornecedor no AliExpress"><i class="fas fa-external-link-alt"></i> Fornecedor</a>';
         $html .= '</div>';
 
+        $storedCostBrlBtn = (float)($this->product->attributes['cost_price_brl'] ?? 0.0);
+        $btnCostBrl = $storedCostBrlBtn > 0.0 ? round($storedCostBrlBtn, 2) : (float)round((float)$this->product->costPriceUsd * $rate, 2);
+        $btnCompareAtBrl = (float)($this->product->attributes['preco_original_brl'] ?? 0.0);
+        $btnPromoPct = (int)($this->product->attributes['promo_discount_percent'] ?? 0);
+        if ($btnPromoPct <= 0 && $btnCompareAtBrl > ((float)$this->product->salePriceBrl + 0.01) && (float)$this->product->salePriceBrl > 0.0) {
+            $btnPromoPct = (int)round((1.0 - ((float)$this->product->salePriceBrl / $btnCompareAtBrl)) * 100);
+        }
         $html .= '<div style="display: flex; align-items: center; gap: 4px;">';
-        $html .= '<button type="button" onclick="openPriceModal(' . $id . ', ' . $titleJson . ', ' . (float)$this->product->costPriceUsd . ', ' . (float)round((float)$this->product->costPriceUsd * $rate, 2) . ', ' . (float)$this->product->salePriceBrl . ')" style="height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: #fbbf24; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 4px; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; box-sizing: border-box; line-height: 1;" title="Editar Custo e Preço"><i class="fas fa-dollar-sign"></i> Preço</button>';
+        $html .= '<button type="button" onclick="openPriceModal(' . $id . ', ' . $titleJson . ', ' . (float)$this->product->costPriceUsd . ', ' . $btnCostBrl . ', ' . (float)$this->product->salePriceBrl . ', ' . $btnCompareAtBrl . ', ' . $btnPromoPct . ')" style="height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: #fbbf24; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 4px; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; box-sizing: border-box; line-height: 1;" title="Editar Custo, Preço e Desconto Promocional"><i class="fas fa-dollar-sign"></i> Preço</button>';
         $html .= '<button type="button" onclick="openImagesModal(' . $id . ')" style="height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: #45f3ff; background: rgba(69, 243, 255, 0.08); border: 1px solid rgba(69, 243, 255, 0.2); border-radius: 4px; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; box-sizing: border-box; line-height: 1;" title="Gerenciar Fotos"><i class="fas fa-images"></i> Fotos</button>';
 
         $prodVideoUrl = !empty($this->product->attributes['video_url']) ? (string)$this->product->attributes['video_url'] : '';

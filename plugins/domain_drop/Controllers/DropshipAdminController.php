@@ -652,23 +652,67 @@ class DropshipAdminController
         $this->catalogRepo->updatePrice($productId, $salePriceBrl, $costPriceUsd);
 
         $finalCostUsd = $costPriceUsd ?? $product->costPriceUsd;
-        $finalCostBrl = $finalCostUsd * $rate;
+        $finalCostBrl = ($request->input('cost_price_brl') !== null && $request->input('cost_price_brl') !== '')
+            ? max(0.0, $this->parseCurrency($request->input('cost_price_brl')))
+            : round($finalCostUsd * $rate, 2);
+
+        // Desconto Promocional (De / Por) refletido automaticamente na Home (rachidd_store), /loja e /produto
+        $promoPct = max(0, min(80, (int)round((float)str_replace(',', '.', (string)$request->input('promo_discount_percent', '0')))));
+        $rawCompareAt = trim((string)$request->input('compare_at_price_brl', ''));
+        $compareAtBrl = $rawCompareAt !== '' ? round(max(0.0, $this->parseCurrency($rawCompareAt)), 2) : 0.0;
+        if ($promoPct > 0 && $compareAtBrl <= $salePriceBrl) {
+            $compareAtBrl = round($salePriceBrl / (1 - ($promoPct / 100)), 2);
+        }
+
+        $attrs = $product->attributes;
+        $attrs['cost_price_brl'] = round($finalCostBrl, 2);
+        if ($compareAtBrl > $salePriceBrl + 0.01) {
+            $attrs['preco_original_brl'] = $compareAtBrl;
+            $attrs['promo_discount_percent'] = $promoPct > 0
+                ? $promoPct
+                : (int)round((1 - ($salePriceBrl / $compareAtBrl)) * 100);
+        } else {
+            unset($attrs['preco_original_brl'], $attrs['original_price_brl'], $attrs['promo_discount_percent']);
+        }
+
+        $this->catalogRepo->save(new \DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto(
+            aliexpressId: $product->aliexpressId,
+            title: $product->title,
+            slug: $product->slug,
+            costPriceUsd: $finalCostUsd,
+            salePriceBrl: $salePriceBrl,
+            mainImageUrl: $product->mainImageUrl,
+            images: $product->images,
+            category: $product->category,
+            description: $product->description,
+            rating: $product->rating,
+            ordersCount: $product->ordersCount,
+            attributes: $attrs,
+            status: $product->status,
+            id: $product->id
+        ));
+
         $profitBrl = $salePriceBrl - $finalCostBrl;
         $marginPercent = ($salePriceBrl > 0) ? round(($profitBrl / $salePriceBrl) * 100, 1) : 0;
 
         $msg = "💰 Preço de '{$product->title}' atualizado com sucesso! Venda: R$ " . number_format($salePriceBrl, 2, ',', '.') . " (Margem: {$marginPercent}% / R$ " . number_format($profitBrl, 2, ',', '.') . ")";
+        if (!empty($attrs['preco_original_brl'])) {
+            $msg .= " • Promoção: De R$ " . number_format((float)$attrs['preco_original_brl'], 2, ',', '.') . " (-" . (int)$attrs['promo_discount_percent'] . "% OFF)";
+        }
 
         if ($this->isAjaxOrJson($request)) {
             return new JsonResponse([
-                'success'        => true,
-                'message'        => $msg,
-                'sale_price_brl' => $salePriceBrl,
-                'sale_formatted' => 'R$ ' . number_format($salePriceBrl, 2, ',', '.'),
-                'cost_price_usd' => $finalCostUsd,
-                'cost_price_brl' => round($finalCostBrl, 2),
-                'cost_formatted' => 'R$ ' . number_format($finalCostBrl, 2, ',', '.'),
-                'profit_brl'     => round($profitBrl, 2),
-                'margin_percent' => $marginPercent,
+                'success'                => true,
+                'message'                => $msg,
+                'sale_price_brl'         => $salePriceBrl,
+                'sale_formatted'         => 'R$ ' . number_format($salePriceBrl, 2, ',', '.'),
+                'compare_at_price_brl'   => isset($attrs['preco_original_brl']) ? (float)$attrs['preco_original_brl'] : null,
+                'promo_discount_percent' => isset($attrs['promo_discount_percent']) ? (int)$attrs['promo_discount_percent'] : 0,
+                'cost_price_usd'         => $finalCostUsd,
+                'cost_price_brl'         => round($finalCostBrl, 2),
+                'cost_formatted'         => 'R$ ' . number_format($finalCostBrl, 2, ',', '.'),
+                'profit_brl'             => round($profitBrl, 2),
+                'margin_percent'         => $marginPercent,
             ]);
         }
 

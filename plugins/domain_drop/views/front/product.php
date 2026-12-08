@@ -6,7 +6,11 @@
  * @var string $checkoutUrl
  * @var string $baseUrl
  */
-$refPrice = $product->salePriceBrl * 1.35;
+$storedCompareAt = (float)($product->attributes['preco_original_brl'] ?? ($product->attributes['original_price_brl'] ?? 0.0));
+$hasPromoDiscount = ($storedCompareAt > $product->salePriceBrl + 0.01 && $product->salePriceBrl > 0.0);
+$refPrice = $hasPromoDiscount ? $storedCompareAt : 0.0;
+$promoDiscountPct = $hasPromoDiscount ? (int)round((1 - ($product->salePriceBrl / $refPrice)) * 100) : 0;
+$promoSavingsBrl = $hasPromoDiscount ? round($refPrice - $product->salePriceBrl, 2) : 0.0;
 $sellerInfo = $product->getSellerInfo();
 $allImages = !empty($product->images) ? array_values(array_filter($product->images)) : [];
 if ($product->hasVariants()) {
@@ -227,9 +231,21 @@ $seoPluginActive = isset($GLOBALS['app'])
                 }
                 ?>
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px; margin-bottom: 16px;">
-                    <div id="product-ref-price" style="font-size: 13px; color: #94a3b8; text-decoration: line-through; margin-bottom: 4px;">
-                        De: R$ <?= number_format($refPrice, 2, ',', '.') ?>
-                    </div>
+                    <?php if ($hasPromoDiscount): ?>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
+                            <div id="product-ref-price" style="font-size: 14px; color: #94a3b8; text-decoration: line-through;">
+                                De: R$ <?= number_format($refPrice, 2, ',', '.') ?>
+                            </div>
+                            <span style="background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-size: 11.5px; font-weight: 900; padding: 3px 9px; border-radius: 6px;">
+                                -<?= $promoDiscountPct ?>% OFF
+                            </span>
+                            <span style="font-size: 12px; font-weight: 700; color: #f43f5e;">
+                                Poupe R$ <?= number_format($promoSavingsBrl, 2, ',', '.') ?>
+                            </span>
+                        </div>
+                    <?php else: ?>
+                        <div id="product-ref-price" style="display: none;"></div>
+                    <?php endif; ?>
                     <div style="display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                         <div id="product-display-price" style="font-size: 32px; font-weight: 800; color: #5cd67d; font-family: monospace;">
                             R$ <?= number_format($product->salePriceBrl, 2, ',', '.') ?>
@@ -1650,8 +1666,9 @@ function findAndApplyMatchingVariant() {
                 priceDisplayEl.textContent = 'R$ ' + productUnitPriceBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             }
             var refPriceEl = document.getElementById('product-ref-price');
-            if (refPriceEl) {
-                refPriceEl.textContent = 'De: R$ ' + (productUnitPriceBrl * 1.35).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            var promoRatio = <?= ($hasPromoDiscount && (float)$product->salePriceBrl > 0) ? json_encode(round($refPrice / (float)$product->salePriceBrl, 6)) : '0' ?>;
+            if (refPriceEl && promoRatio > 1.001) {
+                refPriceEl.textContent = 'De: R$ ' + (productUnitPriceBrl * promoRatio).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             }
         }
 

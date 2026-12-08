@@ -46,7 +46,10 @@
             <?php
             $productUrl = !empty($p->slug) ? $baseUrl . '/produto/' . urlencode($p->slug) : $baseUrl . '/produto/' . (int)$p->id;
             $checkoutUrl = $baseUrl . '/checkout/produto/' . (int)$p->id;
-            $refPrice = $p->salePriceBrl * 1.35;
+            $storedCompareAt = (float)($p->attributes['preco_original_brl'] ?? ($p->attributes['original_price_brl'] ?? 0.0));
+            $hasPromo = ($storedCompareAt > $p->salePriceBrl + 0.01 && $p->salePriceBrl > 0.0);
+            $refPrice = $hasPromo ? $storedCompareAt : 0.0;
+            $promoPct = $hasPromo ? (int)round((1 - ($p->salePriceBrl / $refPrice)) * 100) : 0;
             ?>
             <article class="store-card">
                 <!-- Image Box -->
@@ -76,9 +79,11 @@
                         </span>
                     <?php endif; ?>
 
-                    <span style="position: absolute; top: 10px; right: 10px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; padding: 3px 7px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: 0.5px;">
-                        PROMO
-                    </span>
+                    <?php if ($hasPromo && $promoPct > 0): ?>
+                        <span style="position: absolute; top: 10px; right: 10px; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; padding: 3px 8px; border-radius: 4px; font-size: 10.5px; font-weight: 900; letter-spacing: 0.4px;">
+                            -<?= $promoPct ?>% OFF
+                        </span>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Details -->
@@ -117,9 +122,16 @@
                         $cardSizes = $p->attributes['variation_axes']['Tamanho'] ?? ($p->attributes['tamanhos_disponiveis'] ?? []);
                         ?>
                         <div style="margin-bottom: 14px;">
-                            <div style="font-size: 11px; color: #94a3b8; text-decoration: line-through;">
-                                R$ <?= number_format($refPrice, 2, ',', '.') ?>
-                            </div>
+                            <?php if ($hasPromo): ?>
+                                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                    <span style="font-size: 11px; color: #94a3b8; text-decoration: line-through;">
+                                        De R$ <?= number_format($refPrice, 2, ',', '.') ?>
+                                    </span>
+                                    <span style="font-size: 10.5px; font-weight: 800; color: #f43f5e;">
+                                        Poupe R$ <?= number_format($refPrice - $p->salePriceBrl, 2, ',', '.') ?>
+                                    </span>
+                                </div>
+                            <?php endif; ?>
                             <div class="store-card-price" style="font-size: 20px; font-weight: 700; color: #5cd67d; font-family: monospace;">
                                 R$ <?= number_format($p->salePriceBrl, 2, ',', '.') ?>
                             </div>

@@ -156,4 +156,53 @@ final class ProductPriceSyncServiceTest extends TestCase
         $this->assertEqualsWithDelta(30.78, (float)$ctx->get('cost_price_usd'), 0.05);
         $this->assertGreaterThan(178.54, (float)$ctx->get('sale_price_brl'));
     }
+
+    public function testPromoDiscountReflectsInProductCardPresenterWithoutFakePrices(): void
+    {
+        $presenter = new \DomainSystem\Plugins\domain_drop\Services\Storefront\ProductCardPresenter();
+
+        // 1. Produto com desconto promocional configurado (De R$ 100,00 -> Por R$ 88,00 = -12% OFF)
+        $promoId = $this->catalogRepo->save(new DropshipProductDto(
+            aliexpressId: '1005004444444',
+            title: 'Leggings de Ioga Sem Costura',
+            slug: 'leggings-ioga-sem-costura',
+            costPriceUsd: 9.31,
+            salePriceBrl: 88.00,
+            mainImageUrl: 'https://img.test/legging.jpg',
+            attributes: [
+                'cost_price_brl'         => 54.00,
+                'preco_original_brl'     => 100.00,
+                'promo_discount_percent' => 12,
+            ],
+            status: 'published'
+        ));
+
+        $reloadedPromo = $this->catalogRepo->findById($promoId);
+        $this->assertNotNull($reloadedPromo);
+        $cardPromo = $presenter->present($reloadedPromo, 'https://rachidd.com');
+
+        $this->assertEqualsWithDelta(88.00, (float)$cardPromo['price_brl'], 0.01);
+        $this->assertEqualsWithDelta(100.00, (float)$cardPromo['was_price_brl'], 0.01);
+        $this->assertSame(12, $cardPromo['discount_pct']);
+
+        // 2. Produto sem desconto promocional: nunca inventa preço riscado
+        $plainId = $this->catalogRepo->save(new DropshipProductDto(
+            aliexpressId: '1005005555555',
+            title: 'Produto Sem Promoção',
+            slug: 'produto-sem-promocao',
+            costPriceUsd: 10.00,
+            salePriceBrl: 100.00,
+            mainImageUrl: 'https://img.test/plain.jpg',
+            attributes: ['cost_price_brl' => 58.00],
+            status: 'published'
+        ));
+
+        $reloadedPlain = $this->catalogRepo->findById($plainId);
+        $this->assertNotNull($reloadedPlain);
+        $cardPlain = $presenter->present($reloadedPlain, 'https://rachidd.com');
+
+        $this->assertEqualsWithDelta(100.00, (float)$cardPlain['price_brl'], 0.01);
+        $this->assertArrayNotHasKey('was_price_brl', $cardPlain);
+        $this->assertArrayNotHasKey('discount_pct', $cardPlain);
+    }
 }
