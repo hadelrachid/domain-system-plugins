@@ -109,7 +109,8 @@ final class ProductPriceSyncService
                 $skuList = [];
             }
 
-            $minPriceBrl = null;
+            $minPrice = null;
+            $detectedSkuCurrency = strtoupper(trim((string)($result['target_sale_price_currency'] ?? ($baseInfo['currency_code'] ?? 'BRL'))));
             $totalStock = 0;
             foreach ($skuList as $sku) {
                 if (!is_array($sku)) {
@@ -120,8 +121,11 @@ final class ProductPriceSyncService
                     $totalStock += $stock;
                 }
                 $offerPrice = (float)($sku['offer_sale_price'] ?? ($sku['sku_price'] ?? 0.0));
-                if ($offerPrice > 0.0 && ($minPriceBrl === null || $offerPrice < $minPriceBrl)) {
-                    $minPriceBrl = $offerPrice;
+                if ($offerPrice > 0.0 && ($minPrice === null || $offerPrice < $minPrice)) {
+                    $minPrice = $offerPrice;
+                    if (!empty($sku['currency_code'])) {
+                        $detectedSkuCurrency = strtoupper(trim((string)$sku['currency_code']));
+                    }
                 }
             }
 
@@ -139,7 +143,7 @@ final class ProductPriceSyncService
                 return $this->result(true, $productId, $prod->title, 'paused', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, $reasonMsg);
             }
 
-            if ($minPriceBrl === null || $minPriceBrl <= 0.0) {
+            if ($minPrice === null || $minPrice <= 0.0) {
                 return $this->result(true, $productId, $prod->title, 'unchanged', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, $totalStock, 'API não retornou novo preço; mantido valor atual.');
             }
 
@@ -150,8 +154,13 @@ final class ProductPriceSyncService
                 $usdToBrl = 5.80;
             }
 
-            $newCostBrl = round($minPriceBrl, 2);
-            $newCostUsd = round($newCostBrl / $usdToBrl, 2);
+            if ($detectedSkuCurrency === 'USD') {
+                $newCostUsd = round($minPrice, 2);
+                $newCostBrl = round($minPrice * $usdToBrl, 2);
+            } else {
+                $newCostBrl = round($minPrice, 2);
+                $newCostUsd = round($newCostBrl / $usdToBrl, 2);
+            }
             $newSaleBrl = round(max($newCostBrl * $markupMultiplier, $newCostBrl + $minMarginBrl), 2);
 
             if (abs($newSaleBrl - $prod->salePriceBrl) < 0.05 && abs($newCostUsd - $prod->costPriceUsd) < 0.02) {

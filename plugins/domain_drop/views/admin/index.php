@@ -2274,9 +2274,12 @@
             $freteValor = (float)($p->attributes['frete_valor'] ?? 0.0);
 
             $itemCostUsd = (float)($p->costPriceUsd ?? 0.0);
-            $itemCostBrl = round($itemCostUsd * (float)($rate ?? 5.50), 2);
+            $storedCostBrl = (float)($p->attributes['cost_price_brl'] ?? 0.0);
+            $itemCostBrl = $storedCostBrl > 0.0
+                ? round($storedCostBrl, 2)
+                : round($itemCostUsd * (float)($rate ?? 5.50), 2);
             $itemSaleBrl = (float)($p->salePriceBrl ?? 0.0);
-            $itemProfitBrl = round(max(0.0, $itemSaleBrl - $itemCostBrl), 2);
+            $itemProfitBrl = round($itemSaleBrl - $itemCostBrl, 2);
 
             $mediaMap[(string)(int)$p->id] = [
                 'id'                 => (int)$p->id,

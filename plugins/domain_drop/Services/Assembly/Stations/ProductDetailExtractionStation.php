@@ -42,7 +42,7 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
         if ($this->apiClient !== null && (empty($skus) || $price <= 0.0 || empty($mainImage))) {
             try {
                 if (method_exists($this->apiClient, 'getProductDetails')) {
-                    $detailResponse = $this->apiClient->getProductDetails($id);
+                    $detailResponse = $this->apiClient->getProductDetails($id, 'pt', 'BRL');
                 } elseif (method_exists($this->apiClient, 'getProductDetail')) {
                     $detailResponse = $this->apiClient->getProductDetail($id);
                 } else {
@@ -66,8 +66,15 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                     if (!empty($baseInfo['detail']) || !empty($result['product_description'])) {
                         $context->set('description', (string)($result['product_description'] ?? $baseInfo['detail']));
                     }
-                    if (!empty($baseInfo['currency_code'])) {
-                        $context->set('currency', strtoupper((string)$baseInfo['currency_code']));
+                    $existingCurrency = strtoupper(trim((string)$context->get('currency', '')));
+                    $detailCurrency = strtoupper(trim((string)(
+                        $result['target_sale_price_currency']
+                        ?? $result['targetSalePriceCurrency']
+                        ?? ($baseInfo['currency_code'] ?? '')
+                    )));
+                    // Só altera a moeda do contexto se ainda não estava em BRL (evita sobrescrever BRL -> USD e multiplicar por 5.80x)
+                    if ($existingCurrency !== 'BRL' && $existingCurrency !== 'R$' && $detailCurrency !== '') {
+                        $context->set('currency', $detailCurrency);
                     }
 
                     // Imagem principal e galeria
@@ -90,6 +97,9 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                     $resPrice = (float)($result['target_sale_price'] ?? ($result['targetSalePrice'] ?? ($result['sale_price'] ?? ($result['salePrice'] ?? ($result['price'] ?? ($baseInfo['offer_sale_price'] ?? 0.0))))));
                     if ($price <= 0.0 && $resPrice > 0.0) {
                         $price = $resPrice;
+                        if ($detailCurrency !== '') {
+                            $context->set('currency', $detailCurrency);
+                        }
                     }
 
                     // Extração robusta de SKUs (suporta lista direta, wrapper d_t_o e SKU único associativo)

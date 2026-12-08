@@ -113,4 +113,47 @@ final class ProductPriceSyncServiceTest extends TestCase
         $reloaded2 = $this->catalogRepo->findById($realId2);
         $this->assertSame('draft', $reloaded2->status);
     }
+
+    public function testBrlCandidateNeverDoubleConvertsByExchangeRateInDetailStation(): void
+    {
+        $apiClient = $this->createMock(AliExpressApiClientInterface::class);
+        $apiClient->method('getProductDetails')->willReturn([
+            'aliexpress_ds_product_get_response' => [
+                'result' => [
+                    'ae_item_base_info_dto' => [
+                        'subject'       => 'Kit Ferramentas Jogo Alicate Tramontina Universal Corte Bico',
+                        'currency_code' => 'USD', // API devolve currency_code USD no baseInfo mesmo com busca em BRL
+                    ],
+                    'item_main_image_url' => 'https://img.test/alicate.jpg',
+                    'ae_item_sku_info_dtos' => [
+                        'ae_item_sku_info_d_t_o' => [
+                            ['sku_id' => '1', 'sku_available_stock' => 20, 'offer_sale_price' => '178.54', 'currency_code' => 'BRL'],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $ctx = new \DomainSystem\Plugins\domain_drop\Services\Assembly\ProductAssemblyContext([
+            'id'           => '1005003333333',
+            'price'        => 178.54,
+            'raw_price'    => 178.54,
+            'currency'     => 'BRL',
+            'main_image'   => 'https://img.test/alicate.jpg',
+        ], ['markup_percent' => 100.0, 'exchange_rate' => 5.80]);
+
+        $detailStation = new \DomainSystem\Plugins\domain_drop\Services\Assembly\Stations\ProductDetailExtractionStation($apiClient);
+        $ctx = $detailStation->process($ctx);
+
+        // Moeda DEVE continuar BRL (nunca sobrescrita para USD)
+        $this->assertSame('BRL', $ctx->get('currency'));
+
+        $pricingStation = new \DomainSystem\Plugins\domain_drop\Services\Assembly\Stations\FinancialPricingStation(null, 5.80, 100.0);
+        $ctx = $pricingStation->process($ctx);
+
+        // Custo BRL deve ser 178.54 (JAMAIS 178.54 * 5.80 = 1035.53!)
+        $this->assertEqualsWithDelta(178.54, (float)$ctx->get('cost_price_brl'), 0.01);
+        $this->assertEqualsWithDelta(30.78, (float)$ctx->get('cost_price_usd'), 0.05);
+        $this->assertGreaterThan(178.54, (float)$ctx->get('sale_price_brl'));
+    }
 }
