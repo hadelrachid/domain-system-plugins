@@ -474,12 +474,25 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class, function () {
+            return new \DomainSystem\Plugins\domain_drop\Services\ProductFulfillmentPolicy();
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class, function () use ($runtime) {
+            return new \DomainSystem\Plugins\domain_drop\Services\OwnInventoryProductService(
+                catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
+                policy: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class),
+                currencyConverter: $runtime->make(CurrencyConverterInterface::class)
+            );
+        });
+
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class, function () use ($runtime) {
             return new \DomainSystem\Plugins\domain_drop\Services\AliExpressOrderDispatchService(
                 apiClient: $runtime->make(AliExpressApiClientInterface::class),
                 orderRepo: $runtime->make(DropshipOrderRepositoryInterface::class),
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
-                trackingContainer: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                trackingContainer: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class),
+                policy: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class)
             );
         });
 
@@ -526,7 +539,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 orderDispatcher: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class),
                 expiryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class),
                 refundExecutor: $refundExecutor,
-                returnRepo: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface::class)
+                returnRepo: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface::class),
+                ownInventoryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class)
             );
         });
 
@@ -599,6 +613,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/dropship', [DropshipAdminController::class, 'index'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/mine', [DropshipAdminController::class, 'mine'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/import-url', [DropshipAdminController::class, 'importUrl'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/own-product', [DropshipAdminController::class, 'createOwnProduct'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/import-browser-source', [DropshipAdminController::class, 'importBrowserSource'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/orders', [DropshipAdminController::class, 'orders'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/fulfillment', [DropshipAdminController::class, 'updateFulfillment'], 'domain_drop', ['admin']);
@@ -712,7 +727,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             if ($bucket instanceof \ArrayObject) {
                 $bucket[] = new \DomainSystem\Plugins\domain_drop\Services\LiveStockGuardService(
                     catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
-                    apiClient: $runtime->make(AliExpressApiClientInterface::class)
+                    apiClient: $runtime->make(AliExpressApiClientInterface::class),
+                    policy: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class)
                 );
             }
         });
@@ -817,10 +833,18 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                     $productSlug = $productDto->slug;
                                     $productTitle = $productDto->title;
                                     $aeProductId = $productDto->aliexpressId;
+                                    $fulfillmentPolicy = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class);
+                                    $isOwnStockItem = $fulfillmentPolicy->isOwnInventory($productDto);
 
-                                    $supplierUrl = !empty($productDto->attributes['aliexpress_url'])
-                                        ? (string)$productDto->attributes['aliexpress_url']
-                                        : 'https://pt.aliexpress.com/item/' . $aeProductId . '.html?country=BR&locale=pt_BR&currency=BRL';
+                                    if ($isOwnStockItem) {
+                                        $sellerOrigin = 'BR';
+                                        $expectedDays = 5;
+                                        $supplierUrl = '';
+                                    } else {
+                                        $supplierUrl = !empty($productDto->attributes['aliexpress_url'])
+                                            ? (string)$productDto->attributes['aliexpress_url']
+                                            : 'https://pt.aliexpress.com/item/' . $aeProductId . '.html?country=BR&locale=pt_BR&currency=BRL';
+                                    }
 
                                     // Resolve variação comprada (Cor, Tamanho, SKU, sku_attr)
                                     $variant = null;
@@ -920,7 +944,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                 'address'  => $shipAddr,
                             ],
                             'formatted_clipboard'   => $formattedClipboard,
-                            'instructions'          => "1. Abra o link do fornecedor no AliExpress ({$supplierUrl})\n2. Selecione Cor [{$selectedColor}] e Tamanho [{$selectedSize}]\n3. Cole o endereço do comprador no checkout do fornecedor\n4. Efetue o pagamento e copie o ID do pedido gerado para o DomainDrop.",
+                            'fulfillment_mode'      => !empty($isOwnStockItem) ? 'own_inventory' : 'dropship',
+                            'instructions'          => !empty($isOwnStockItem)
+                                ? "1. Separe o item do seu Estoque Próprio ({$productTitle} — Qtd: {$qty})\n2. Embale com etiqueta para o endereço do comprador acima\n3. Poste nos Correios / Melhor Envio / Transportadora Nacional\n4. Informe o código de rastreio nacional no painel de Pedidos do DomainDrop."
+                                : "1. Abra o link do fornecedor no AliExpress ({$supplierUrl})\n2. Selecione Cor [{$selectedColor}] e Tamanho [{$selectedSize}]\n3. Cole o endereço do comprador no checkout do fornecedor\n4. Efetue o pagamento e copie o ID do pedido gerado para o DomainDrop.",
                         ];
 
                         $shipAddr['dossier'] = $dossier;
@@ -965,6 +992,17 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                 continue;
                             }
                             throw $pdoEx;
+                        }
+
+                        // Baixa automática de estoque local para produtos próprios (OWN_*) após criação confirmada do pedido
+                        if (!empty($isOwnStockItem) && $itemId > 0) {
+                            try {
+                                /** @var \DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface $ownInvSvc */
+                                $ownInvSvc = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class);
+                                $ownInvSvc->decrementStockOnPayment($itemId, $qty, $requestedSku !== '' ? $requestedSku : null);
+                            } catch (Throwable $ownErr) {
+                                error_log("[DomainDrop][OwnInventory] Falha ao decrementar estoque do produto #{$itemId}: " . $ownErr->getMessage());
+                            }
                         }
 
                         // Se houver endereço e cliente cadastrado, atualiza endereço no cliente caso ainda não tenha

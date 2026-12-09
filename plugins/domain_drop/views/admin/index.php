@@ -47,6 +47,9 @@
             <button type="button" id="btnStartPriceQueue" onclick="startPriceSyncQueue()" style="background: linear-gradient(135deg, #10b981, #059669); border: 1px solid rgba(16,185,129,0.6); color: #fff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(16,185,129,0.28);" title="Coloca todos os produtos publicados em fila e verifica preço/estoque ao vivo pela API oficial do AliExpress (zero scraping)">
                 <i class="fas fa-sync-alt"></i> 🔄 Update Preços
             </button>
+            <button type="button" onclick="document.getElementById('modalOwnProduct').style.display='flex'" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid rgba(245,158,11,0.65); color: #0f172a; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(245,158,11,0.28);" title="Cadastrar produto físico em Estoque Próprio Nacional (OWN_*) com baixa automática de estoque">
+                <i class="fas fa-box-open"></i> 📦 + Produto Próprio
+            </button>
             <button type="button" onclick="openCatalogAuditModal()" style="background: rgba(69, 243, 255, 0.12); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(69, 243, 255, 0.2); transition: all 0.2s ease;" title="Auditoria completa de estoque: produtos nacionais, importados e saúde do link">
                 <i class="fas fa-file-medical-alt"></i> Relatório do Catálogo
             </button>
@@ -4895,4 +4898,95 @@
     window.exportCatalogAuditReport = exportCatalogAuditReport;
     window.purgeAllInvalidAuditProducts = purgeAllInvalidAuditProducts;
     </script>
+
+    <!-- Modal: Cadastrar Produto Físico em Estoque Próprio (OWN_*) -->
+    <div id="modalOwnProduct" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(4px); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+        <div style="background: #141920; border: 1px solid rgba(245,158,11,0.45); border-radius: 12px; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; padding: 24px; color: #f8fafc; box-shadow: 0 24px 60px rgba(0,0,0,0.65);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px;">
+                <div>
+                    <h3 style="margin: 0; font-size: 18px; color: #fbbf24; display: flex; align-items: center; gap: 8px;">
+                        <span>📦</span> Cadastrar Produto Próprio (Estoque Nacional)
+                    </h3>
+                    <p style="margin: 4px 0 0 0; font-size: 12px; color: #94a3b8;">
+                        Gera código <code>OWN_*</code>, ignora sincronização AliExpress e dá baixa automática no estoque a cada venda aprovada.
+                    </p>
+                </div>
+                <button type="button" onclick="document.getElementById('modalOwnProduct').style.display='none'" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">✕</button>
+            </div>
+
+            <form action="<?= $baseUrl ?>/admin/dropship/own-product" method="POST" style="display: flex; flex-direction: column; gap: 12px;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Título do Produto *</label>
+                    <input type="text" name="title" required placeholder="Ex: Kit 6 Pares de Meias Algodão Premium Cano Alto Unissex" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Categoria / Departamento</label>
+                        <select name="category" style="width: 100%; background: #0f141a; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 10px; border-radius: 6px; font-size: 13px;">
+                            <option value="Moda, Roupas & Vestuário">Moda, Roupas &amp; Vestuário</option>
+                            <option value="Moda Íntima, Lingeries & Pijamas">Moda Íntima, Lingeries &amp; Pijamas</option>
+                            <option value="Moda Fitness, Leggings & Academia">Moda Fitness, Leggings &amp; Academia</option>
+                            <option value="Beleza, Cuidados & Estilo">Beleza, Cuidados &amp; Estilo</option>
+                            <option value="Casa Inteligente & Organização">Casa Inteligente &amp; Organização</option>
+                            <option value="Eletrônicos & Gadget">Eletrônicos &amp; Gadget</option>
+                            <option value="Ferramentas & Utilidades">Ferramentas &amp; Utilidades</option>
+                            <option value="Pet Shop & Pets Virais">Pet Shop &amp; Pets Virais</option>
+                            <option value="Acessórios para Veículos">Acessórios para Veículos</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Quantidade em Estoque *</label>
+                        <input type="number" name="stock_quantity" min="0" value="20" required style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Custo de Compra (R$)</label>
+                        <input type="text" name="cost_price_brl" placeholder="18,90" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #34d399; margin-bottom: 4px; font-weight: 700;">Preço de Venda (R$) *</label>
+                        <input type="text" name="sale_price_brl" required placeholder="49,90" style="width: 100%; background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.45); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; font-weight: 700; box-sizing: border-box;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; color: #fbbf24; margin-bottom: 4px; font-weight: 600;">Preço "De" Riscado (Opcional)</label>
+                        <input type="text" name="compare_at_price_brl" placeholder="59,90" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                    </div>
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">URL da Foto Principal (ou caminho /uploads/...)</label>
+                    <input type="text" name="main_image_url" placeholder="https://..." style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Descrição Comercial</label>
+                    <textarea name="description" rows="3" placeholder="Detalhes do material, tamanhos atendidos, envio imediato do Brasil..." style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box; resize: vertical;"></textarea>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center;">
+                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #cbd5e1; cursor: pointer;">
+                        <input type="checkbox" name="free_shipping" value="1" checked style="width: 16px; height: 16px; accent-color: #10b981;">
+                        Frete Grátis Brasil
+                    </label>
+                    <div>
+                        <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 2px;">Status Inicial</label>
+                        <select name="status" style="width: 100%; background: #0f141a; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 7px 10px; border-radius: 6px; font-size: 12.5px;">
+                            <option value="published">✅ Publicado (No Ar na Loja)</option>
+                            <option value="draft">⏳ Rascunho (Em Revisão)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px;">
+                    <button type="button" onclick="document.getElementById('modalOwnProduct').style.display='none'" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 9px 16px; border-radius: 6px; font-size: 13px; cursor: pointer;">Cancelar</button>
+                    <button type="submit" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 9px 20px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer;">💾 Salvar Produto Próprio</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>

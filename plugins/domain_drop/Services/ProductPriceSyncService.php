@@ -7,6 +7,7 @@ namespace DomainSystem\Plugins\domain_drop\Services;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\CurrencyConverterInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface;
 use DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto;
 use Throwable;
 
@@ -16,11 +17,15 @@ use Throwable;
  */
 final class ProductPriceSyncService
 {
+    private readonly ProductFulfillmentPolicyInterface $policy;
+
     public function __construct(
         private readonly DropshipCatalogRepositoryInterface $catalogRepo,
         private readonly ?AliExpressApiClientInterface $apiClient = null,
-        private readonly ?CurrencyConverterInterface $currencyConverter = null
+        private readonly ?CurrencyConverterInterface $currencyConverter = null,
+        ?ProductFulfillmentPolicyInterface $policy = null
     ) {
+        $this->policy = $policy ?? new ProductFulfillmentPolicy();
     }
 
     /**
@@ -38,14 +43,10 @@ final class ProductPriceSyncService
             if (!$prod instanceof DropshipProductDto || $prod->id === null) {
                 continue;
             }
-            $rawAeId = trim($prod->aliexpressId);
-            if ($rawAeId === '' || str_starts_with(strtoupper($rawAeId), 'SANDBOX_')) {
+            if (!$this->policy->allowsAliExpressPriceSync($prod)) {
                 continue;
             }
-            $numericId = preg_replace('/\D/', '', $rawAeId) ?: '';
-            if ($numericId === '') {
-                continue;
-            }
+            $numericId = preg_replace('/\D/', '', trim($prod->aliexpressId)) ?: '';
             $queue[] = [
                 'id'                => (int)$prod->id,
                 'aliexpress_id'     => $numericId,
@@ -81,12 +82,14 @@ final class ProductPriceSyncService
             return $this->result(false, $productId, '', 'error', 0.0, 0.0, 0.0, 0, 'Produto não encontrado no catálogo.');
         }
 
-        $rawAeId = trim($prod->aliexpressId);
-        if ($rawAeId === '' || str_starts_with(strtoupper($rawAeId), 'SANDBOX_')) {
-            return $this->result(true, $productId, $prod->title, 'skipped', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, 'Item Sandbox ignorado.');
+        if (!$this->policy->allowsAliExpressPriceSync($prod)) {
+            $reason = $this->policy->isOwnInventory($prod)
+                ? 'Produto de Estoque Próprio (OWN_*) — sincronização AliExpress ignorada.'
+                : 'Item Sandbox ignorado.';
+            return $this->result(true, $productId, $prod->title, 'skipped', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, $reason);
         }
 
-        $aeId = preg_replace('/\D/', '', $rawAeId) ?: '';
+        $aeId = preg_replace('/\D/', '', trim($prod->aliexpressId)) ?: '';
         if ($aeId === '' || $this->apiClient === null) {
             return $this->result(false, $productId, $prod->title, 'error', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, 'API oficial do AliExpress indisponível ou ID inválido.');
         }

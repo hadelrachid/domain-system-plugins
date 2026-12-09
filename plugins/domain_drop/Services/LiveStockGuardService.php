@@ -7,24 +7,28 @@ namespace DomainSystem\Plugins\domain_drop\Services;
 use DomainSystem\Plugins\commerce\Contracts\StockAvailabilityGuardInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface;
 use DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto;
 use Throwable;
 
 /**
  * Guarda de Estoque em Tempo Real via API Oficial do AliExpress (`aliexpress.ds.product.get`)
- * com micro-cache e recomendação automática de produtos semelhantes do catálogo local (SRP / SOLID).
+ * e validação direta de Estoque Próprio (`OWN_*`) com recomendação automática de produtos semelhantes (SRP / SOLID).
  */
 final class LiveStockGuardService implements StockAvailabilityGuardInterface
 {
     /** @var array<string, array{ts: int, data: array<string, mixed>}> */
     private array $memoryCache = [];
+    private readonly ProductFulfillmentPolicyInterface $policy;
 
     public function __construct(
         private readonly DropshipCatalogRepositoryInterface $catalogRepo,
         private readonly AliExpressApiClientInterface $apiClient,
         private readonly int $cacheTtlSeconds = 180,
-        private readonly ?string $cacheDir = null
+        private readonly ?string $cacheDir = null,
+        ?ProductFulfillmentPolicyInterface $policy = null
     ) {
+        $this->policy = $policy ?? new ProductFulfillmentPolicy();
     }
 
     public function supports(string $itemType): bool
@@ -57,6 +61,44 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
                 'available'        => false,
                 'available_stock'  => 0,
                 'message'          => 'Este produto não está disponível no momento (em revalidação de preço/estoque). Gostaria de ver outro produto semelhante?',
+                'similar_products' => $this->findSimilarProducts($product, 4),
+            ];
+        }
+
+        // Produtos de Estoque Próprio (OWN_*): valida exclusivamente o estoque físico local (zero chamada AliExpress)
+        if ($this->policy->isOwnInventory($product)) {
+            $localStock = max(0, (int)($product->attributes['stock_quantity'] ?? 0));
+            if ($sku !== null && trim($sku) !== '' && $product->hasVariants()) {
+                $variant = $product->findVariantBySku(trim($sku));
+                if ($variant !== null) {
+                    $localStock = max(0, (int)$variant->stock);
+                }
+            }
+
+            if ($localStock >= $qty) {
+                return [
+                    'available'        => true,
+                    'available_stock'  => $localStock,
+                    'message'          => "Disponível em estoque próprio ({$localStock} un.).",
+                    'similar_products' => [],
+                ];
+            }
+
+            if ($localStock <= 0) {
+                try {
+                    $this->catalogRepo->updateStatus($itemId, 'draft');
+                } catch (Throwable $e) {
+                }
+            }
+
+            $msg = $localStock > 0
+                ? "Temos apenas {$localStock} unidade(s) em estoque próprio no momento. Reduza a quantidade ou veja produtos semelhantes abaixo."
+                : 'Este produto de estoque próprio acabou de esgotar. Gostaria de ver opções semelhantes disponíveis agora?';
+
+            return [
+                'available'        => false,
+                'available_stock'  => $localStock,
+                'message'          => $msg,
                 'similar_products' => $this->findSimilarProducts($product, 4),
             ];
         }

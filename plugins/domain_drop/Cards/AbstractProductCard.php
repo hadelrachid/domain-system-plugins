@@ -100,6 +100,11 @@ abstract class AbstractProductCard implements ProductCardInterface
 
         // 3. Canto Superior Direito: Badges Especializados e Contador de Fotos
         $html .= '<div style="position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 5px; z-index: 4;">';
+        if (str_starts_with(strtoupper(trim($this->product->aliexpressId)), 'OWN_') || (($this->product->attributes['fulfillment_mode'] ?? '') === 'own_inventory')) {
+            $ownStock = max(0, (int)($this->product->attributes['stock_quantity'] ?? 0));
+            $ownBg = $ownStock > 0 ? 'rgba(16, 185, 129, 0.92)' : 'rgba(239, 68, 68, 0.92)';
+            $html .= '<div style="background: ' . $ownBg . '; color: #fff; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 800; box-shadow: 0 2px 6px rgba(0,0,0,0.45);" title="Produto físico em Estoque Próprio Nacional (não sincroniza com AliExpress)">📦 Próprio (' . $ownStock . ' un.)</div>';
+        }
         $html .= $this->renderSpecializedTopBadges();
 
         $galleryCount = !empty($this->product->images) ? count($this->product->images) : (!empty($this->product->mainImageUrl) ? 1 : 0);

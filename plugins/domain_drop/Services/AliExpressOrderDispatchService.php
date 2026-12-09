@@ -9,6 +9,7 @@ use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderCreatorInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface;
 use Throwable;
 
@@ -55,12 +56,16 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         'TO' => 'Tocantins',
     ];
 
+    private readonly ProductFulfillmentPolicyInterface $policy;
+
     public function __construct(
         private readonly AliExpressApiClientInterface $apiClient,
         private readonly DropshipOrderRepositoryInterface $orderRepo,
         private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null,
-        private readonly ?TrackingContainerInterface $trackingContainer = null
+        private readonly ?TrackingContainerInterface $trackingContainer = null,
+        ?ProductFulfillmentPolicyInterface $policy = null
     ) {
+        $this->policy = $policy ?? new ProductFulfillmentPolicy();
     }
 
     /**
@@ -103,13 +108,22 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             ];
         }
 
-        $aeProductId = preg_replace('/\D/', '', (string)($order['aliexpress_product_id'] ?? '')) ?: '';
-        if ($aeProductId === '') {
+        $rawAeProductId = trim((string)($order['aliexpress_product_id'] ?? ''));
+        if (!$this->policy->allowsAliExpressDispatchByExternalId($rawAeProductId)) {
+            $origin = $this->policy->classifyByExternalId($rawAeProductId);
+            if ($origin === ProductFulfillmentPolicyInterface::ORIGIN_OWN_INVENTORY) {
+                return [
+                    'success' => false,
+                    'message' => 'Este pedido é de Estoque Próprio (OWN_*). Despacho na API AliExpress bloqueado — realize o envio nacional (Correios/Transportadora) e informe o código de rastreio no pedido.',
+                ];
+            }
             return [
                 'success' => false,
-                'message' => 'ID numérico do produto no AliExpress ausente neste pedido.',
+                'message' => 'ID numérico do produto no AliExpress ausente ou não elegível para despacho via API neste pedido.',
             ];
         }
+
+        $aeProductId = preg_replace('/\D/', '', $rawAeProductId) ?: '';
 
         $shipAddr = $this->normalizeShippingAddress($order['shipping_address'] ?? []);
         $validationError = $this->validateBrazilianAddress($order, $shipAddr);

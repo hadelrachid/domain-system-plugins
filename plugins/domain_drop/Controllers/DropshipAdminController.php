@@ -58,7 +58,8 @@ class DropshipAdminController
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService $expiryService = null,
         ?callable $refundExecutor = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface $ownInventoryService = null
     ) {
         $this->refundExecutor = $refundExecutor;
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
@@ -1726,6 +1727,68 @@ class DropshipAdminController
     public function archiveDemandMonth(Request $request): ResponseInterface
     {
         return $this->getOrderController()->archiveDemandMonth($request);
+    }
+
+    public function createOwnProduct(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = strtolower((string)($request->server['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || (string)$request->input('ajax', '') === '1';
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token CSRF inválido.'], 403);
+            }
+            $this->session->set('flash_error', 'Token de segurança inválido. Recarregue a página e tente novamente.');
+            return Response::redirect($baseUrl . '/admin/dropship');
+        }
+
+        try {
+            $service = $this->ownInventoryService ?? new \DomainSystem\Plugins\domain_drop\Services\OwnInventoryProductService(
+                catalogRepo: $this->catalogRepo,
+                policy: new \DomainSystem\Plugins\domain_drop\Services\ProductFulfillmentPolicy(),
+                currencyConverter: $this->currencyConverter
+            );
+
+            $input = \DomainSystem\Plugins\domain_drop\DTO\OwnProductInputDto::fromArray([
+                'title'                => $request->input('title', ''),
+                'category'             => $request->input('category', 'Moda, Roupas & Vestuário'),
+                'cost_price_brl'       => $request->input('cost_price_brl', 0),
+                'sale_price_brl'       => $request->input('sale_price_brl', 0),
+                'compare_at_price_brl' => $request->input('compare_at_price_brl', 0),
+                'stock_quantity'       => $request->input('stock_quantity', 1),
+                'main_image_url'       => $request->input('main_image_url', ''),
+                'images'               => $request->input('images', ''),
+                'description'          => $request->input('description', ''),
+                'free_shipping'        => $request->input('free_shipping', '0'),
+                'shipping_brl'         => $request->input('shipping_brl', 0),
+                'status'               => $request->input('status', 'published'),
+                'seller_name'          => $request->input('seller_name', 'Estoque Próprio (Envio Nacional)'),
+                'ean_code'             => $request->input('ean_code', ''),
+            ]);
+
+            $created = $service->createOwnProduct($input);
+            $msg = "📦 Produto próprio \"{$created->title}\" cadastrado com sucesso (SKU {$created->aliexpressId} — Estoque: {$input->stockQuantity} un.).";
+
+            if ($isAjax) {
+                return new JsonResponse([
+                    'success'    => true,
+                    'message'    => $msg,
+                    'product_id' => $created->id,
+                    'sku'        => $created->aliexpressId,
+                    'slug'       => $created->slug,
+                ]);
+            }
+
+            $this->session->set('flash_success', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship');
+        } catch (\Throwable $e) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            $this->session->set('flash_error', 'Erro ao cadastrar produto próprio: ' . $e->getMessage());
+            return Response::redirect($baseUrl . '/admin/dropship');
+        }
     }
 
     public function clearDemandMonth(Request $request): ResponseInterface
