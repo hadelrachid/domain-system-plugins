@@ -664,6 +664,10 @@ class DropshipOrderAdminController
         if (!preg_match('/^\d{4}-\d{2}$/', $selectedPeriod)) {
             $selectedPeriod = date('Y-m');
         }
+        $selectedDay = trim((string)$request->input('day', ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDay) || !str_starts_with($selectedDay, $selectedPeriod . '-')) {
+            $selectedDay = '';
+        }
 
         $livePulse = $this->metricsRepo ? $this->metricsRepo->getLivePulseMetrics() : [
             'period'                => date('Y-m'),
@@ -678,12 +682,27 @@ class DropshipOrderAdminController
         $rankings = $this->metricsRepo ? $this->metricsRepo->getMonthlyRankings($selectedPeriod, 30) : [];
         $categoryProfile = $this->metricsRepo ? $this->metricsRepo->getAudienceCategoryProfile($selectedPeriod) : [];
 
-        // Prioriza leitura em JSON estruturado mensal (sem poluir o banco relacional)
+        // Prioriza leitura em JSON estruturado mensal (sem poluir o banco relacional), com suporte a filtro por dia
+        $dailyCounts = [];
         if ($this->logStorage !== null) {
             try { $this->logStorage->purgeExpiredLogs(2); } catch (\Throwable $e) {}
-            $recentActivities = $this->logStorage->getRecentInteractions($selectedPeriod, 50);
+            if (method_exists($this->logStorage, 'getDailyCounts')) {
+                $dailyCounts = $this->logStorage->getDailyCounts($selectedPeriod);
+            }
+            if ($selectedDay !== '' && method_exists($this->logStorage, 'getInteractionsByDate')) {
+                $recentActivities = $this->logStorage->getInteractionsByDate($selectedDay, $selectedPeriod, 300);
+            } else {
+                $recentActivities = $this->logStorage->getRecentInteractions($selectedPeriod, 50);
+            }
         } else {
-            $recentActivities = $this->metricsRepo ? $this->metricsRepo->getRecentActivityLogs(50) : [];
+            if ($this->metricsRepo !== null && method_exists($this->metricsRepo, 'getDailyActivityCounts')) {
+                $dailyCounts = $this->metricsRepo->getDailyActivityCounts($selectedPeriod);
+            }
+            if ($selectedDay !== '' && $this->metricsRepo !== null && method_exists($this->metricsRepo, 'getActivityLogsByDate')) {
+                $recentActivities = $this->metricsRepo->getActivityLogsByDate($selectedDay, 300);
+            } else {
+                $recentActivities = $this->metricsRepo ? $this->metricsRepo->getRecentActivityLogs(50) : [];
+            }
         }
 
         $csrfToken = (string)$this->session->getCsrfToken();

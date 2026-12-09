@@ -230,4 +230,44 @@ final class ProductPriceSyncServiceTest extends TestCase
         $this->assertFalse($svc->isProductCategoryAllowed('Ferramentas & Utilidades', $nicheConfig));
         $this->assertFalse($svc->isProductCategoryAllowed('Peças & Acessórios Automotivos', $nicheConfig));
     }
+
+    public function testBotDetectorFiltersGooglebotAndDailyStorageFiltersByDate(): void
+    {
+        $this->assertTrue(\DomainSystem\Plugins\domain_drop\Services\BotUserAgentDetector::isBot(
+            'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+            '66.249.73.236'
+        ));
+        $this->assertTrue(\DomainSystem\Plugins\domain_drop\Services\BotUserAgentDetector::isBot(
+            '',
+            '66.249.73.225'
+        ));
+        $this->assertFalse(\DomainSystem\Plugins\domain_drop\Services\BotUserAgentDetector::isBot(
+            'Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+            '177.144.192.29'
+        ));
+
+        $tmpDir = sys_get_temp_dir() . '/dd_demand_day_test_' . bin2hex(random_bytes(4));
+        $storage = new \DomainSystem\Plugins\domain_drop\Services\FileDemandLogStorage($tmpDir);
+        $periodDir = $tmpDir . '/2026/json_dezembro_2026';
+        @mkdir($periodDir, 0775, true);
+        $lines = [
+            json_encode(['id' => '1', 'product_id' => 'P1', 'product_title' => 'Meia Kit 6', 'created_at' => '2026-12-08 14:20:00']),
+            json_encode(['id' => '2', 'product_id' => 'P2', 'product_title' => 'Legging', 'created_at' => '2026-12-08 18:45:00']),
+            json_encode(['id' => '3', 'product_id' => 'P3', 'product_title' => 'Top Fitness', 'created_at' => '2026-12-09 09:10:00']),
+        ];
+        file_put_contents($periodDir . '/interactions.json', implode("\n", $lines) . "\n");
+
+        $counts = $storage->getDailyCounts('2026-12');
+        $this->assertSame(2, $counts['2026-12-08'] ?? 0);
+        $this->assertSame(1, $counts['2026-12-09'] ?? 0);
+
+        $day8 = $storage->getInteractionsByDate('2026-12-08', '2026-12');
+        $this->assertCount(2, $day8);
+        $this->assertSame('P2', $day8[0]['product_id']); // mais recente primeiro
+
+        @unlink($periodDir . '/interactions.json');
+        @rmdir($periodDir);
+        @rmdir($tmpDir . '/2026');
+        @rmdir($tmpDir);
+    }
 }

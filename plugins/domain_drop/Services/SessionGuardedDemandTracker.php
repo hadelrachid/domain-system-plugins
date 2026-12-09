@@ -35,6 +35,11 @@ final class SessionGuardedDemandTracker implements DemandTrackerInterface
             return false;
         }
 
+        // Ignora bots/crawlers (Googlebot, Bingbot, etc.) para não poluir métricas humanas (nunca bloqueia conversão paga)
+        if ($event->actionType !== 'conversion' && BotUserAgentDetector::isBot(null, $event->ipAddress)) {
+            return false;
+        }
+
         // Valida duplicação na sessão (evita F5 e cliques repetidos inflarem o placar)
         if ($this->isDuplicate($productId, $event->actionType)) {
             return false;

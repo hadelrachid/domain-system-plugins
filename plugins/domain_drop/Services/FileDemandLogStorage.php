@@ -104,6 +104,72 @@ class FileDemandLogStorage implements DemandLogStorageInterface
         return $records;
     }
 
+    /**
+     * Retorna a contagem de interações por dia ('YYYY-MM-DD' => int) no mês informado.
+     *
+     * @return array<string, int>
+     */
+    public function getDailyCounts(?string $yearMonth = null): array
+    {
+        $lines = $this->readLinesForPeriod($yearMonth);
+        if (empty($lines)) {
+            return [];
+        }
+
+        $counts = [];
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            $decoded = json_decode($line, true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+            $day = substr((string)($decoded['created_at'] ?? ''), 0, 10);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+                $counts[$day] = ($counts[$day] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Retorna as interações registradas em um dia específico ('YYYY-MM-DD'), da mais recente para a mais antiga.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getInteractionsByDate(string $dateYmd, ?string $yearMonth = null, int $limit = 300): array
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateYmd)) {
+            return [];
+        }
+
+        $period = $yearMonth ?: substr($dateYmd, 0, 7);
+        $lines = $this->readLinesForPeriod($period);
+        if (empty($lines)) {
+            return [];
+        }
+
+        $records = [];
+        for ($i = count($lines) - 1; $i >= 0; $i--) {
+            $line = trim($lines[$i]);
+            if ($line === '') {
+                continue;
+            }
+            $decoded = json_decode($line, true);
+            if (is_array($decoded) && str_starts_with((string)($decoded['created_at'] ?? ''), $dateYmd)) {
+                $records[] = $decoded;
+                if (count($records) >= $limit) {
+                    break;
+                }
+            }
+        }
+
+        return $records;
+    }
+
     public function getLeadEmails(?string $yearMonth = null): array
     {
         $lines = $this->readLinesForPeriod($yearMonth);

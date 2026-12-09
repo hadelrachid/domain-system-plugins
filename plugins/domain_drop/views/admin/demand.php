@@ -3,6 +3,10 @@
  * View Administrativa: Inteligência de Demanda, Gráfico em Tempo Real e Livro de Presença Mensal
  */
 $selectedPeriod = $selectedPeriod ?? date('Y-m');
+$selectedDay = $selectedDay ?? '';
+$dailyCounts = is_array($dailyCounts ?? null) ? $dailyCounts : [];
+$daysInSelectedMonth = (int)date('t', strtotime($selectedPeriod . '-01'));
+$todayYmd = date('Y-m-d');
 $livePulse = $livePulse ?? [];
 $rankings = $rankings ?? [];
 $categoryProfile = $categoryProfile ?? [];
@@ -45,11 +49,11 @@ $monthsNames = [
             </p>
         </div>
 
-        <!-- Seletor de Período Mensal + Ações de Arquivamento / Limpeza de Emergência -->
+        <!-- Seletor de Período Mensal + Dia do Mês + Ações de Arquivamento / Limpeza de Emergência -->
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <form method="GET" action="<?= htmlspecialchars($baseUrl . '/admin/dropship/demand') ?>" style="display: flex; align-items: center; gap: 8px;">
+            <form method="GET" action="<?= htmlspecialchars($baseUrl . '/admin/dropship/demand') ?>" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <label for="period" style="font-size: 0.84rem; color: #cbd5e1; font-weight: 600;">Mês de Fechamento:</label>
-                <select id="period" name="period" onchange="this.form.submit()" style="background: #0b1120; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 0.88rem; outline: none; cursor: pointer; font-weight: 600;">
+                <select id="period" name="period" onchange="var d=document.getElementById('day'); if(d){d.value='';} this.form.submit();" style="background: #0b1120; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 0.88rem; outline: none; cursor: pointer; font-weight: 600;">
                     <optgroup label="Ano Vigente (<?= $currentYear ?>)" style="background: #1e293b; color: #38bdf8;">
                         <?php for ($m = 12; $m >= 1; $m--): 
                             $val = sprintf('%04d-%02d', $currentYear, $m);
@@ -70,6 +74,25 @@ $monthsNames = [
                         <?php endfor; ?>
                     </optgroup>
                 </select>
+
+                <label for="day" style="font-size: 0.84rem; color: #cbd5e1; font-weight: 600;">Dia:</label>
+                <select id="day" name="day" onchange="this.form.submit()" style="background: #0b1120; border: 1px solid <?= $selectedDay !== '' ? '#45f3ff' : 'rgba(255,255,255,0.2)' ?>; color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 0.86rem; outline: none; cursor: pointer; font-weight: 600;">
+                    <option value="" <?= $selectedDay === '' ? 'selected' : '' ?> style="background: #0f172a; color: #cbd5e1;">
+                        Todos os dias (Últimos 50)
+                    </option>
+                    <?php for ($dNum = 1; $dNum <= $daysInSelectedMonth; $dNum++):
+                        $dayYmd = sprintf('%s-%02d', $selectedPeriod, $dNum);
+                        $dayBr = date('d/m/Y', strtotime($dayYmd));
+                        $dayTotal = (int)($dailyCounts[$dayYmd] ?? 0);
+                        $isTodayOpt = ($dayYmd === $todayYmd);
+                        $dayLabel = $dayBr . ($isTodayOpt ? ' (Hoje)' : '') . ($dayTotal > 0 ? " • {$dayTotal} ev." : '');
+                    ?>
+                        <option value="<?= $dayYmd ?>" <?= $selectedDay === $dayYmd ? 'selected' : '' ?> style="background: #0f172a; color: <?= $dayTotal > 0 ? '#45f3ff' : '#94a3b8' ?>;">
+                            <?= htmlspecialchars($dayLabel, ENT_QUOTES, 'UTF-8') ?>
+                        </option>
+                    <?php endfor; ?>
+                </select>
+
                 <button type="submit" style="background: #3b82f6; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer;">
                     Filtrar
                 </button>

@@ -161,6 +161,57 @@ final class PdoDemandMetricsRepository implements DemandMetricsRepositoryInterfa
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Retorna a contagem de interações por dia ('YYYY-MM-DD' => int) no mês informado.
+     *
+     * @return array<string, int>
+     */
+    public function getDailyActivityCounts(string $yearMonth): array
+    {
+        if (!preg_match('/^\d{4}-\d{2}$/', $yearMonth)) {
+            return [];
+        }
+        $stmt = $this->pdo->prepare("
+            SELECT SUBSTR(created_at, 1, 10) AS day_key, COUNT(*) AS total
+            FROM domain_drop_demand_activity_logs
+            WHERE created_at LIKE :prefix
+            GROUP BY SUBSTR(created_at, 1, 10)
+        ");
+        $stmt->execute([':prefix' => $yearMonth . '-%']);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $k = (string)($row['day_key'] ?? '');
+            if ($k !== '') {
+                $out[$k] = (int)($row['total'] ?? 0);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Retorna as interações registradas em um dia específico ('YYYY-MM-DD').
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getActivityLogsByDate(string $dateYmd, int $limit = 300): array
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateYmd)) {
+            return [];
+        }
+        $stmt = $this->pdo->prepare("
+            SELECT id, product_id, product_title, category_slug, action_type, user_type, customer_id, customer_name, customer_email, session_id, ip_address, created_at
+            FROM domain_drop_demand_activity_logs
+            WHERE created_at LIKE :prefix
+            ORDER BY id DESC
+            LIMIT :lim
+        ");
+        $stmt->bindValue(':prefix', $dateYmd . '%', PDO::PARAM_STR);
+        $stmt->bindValue(':lim', max(1, min(500, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function getLivePulseMetrics(): array
     {
         $currentPeriod = date('Y-m');
