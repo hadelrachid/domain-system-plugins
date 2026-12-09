@@ -35,8 +35,24 @@ final class SessionGuardedDemandTracker implements DemandTrackerInterface
             return false;
         }
 
-        // Ignora bots/crawlers (Googlebot, Bingbot, etc.) para não poluir métricas humanas (nunca bloqueia conversão paga)
+        // Separa bots/crawlers (Googlebot, Bingbot, etc.) dos visitantes humanos:
+        // grava no log com user_type='bot_crawler' para auditoria SEO, sem inflar métricas nem ranking humano.
         if ($event->actionType !== 'conversion' && BotUserAgentDetector::isBot(null, $event->ipAddress)) {
+            if ($this->logStorage !== null) {
+                $botEvent = new DemandEvent(
+                    productId: $event->productId,
+                    productTitle: $event->productTitle,
+                    categorySlug: $event->categorySlug,
+                    actionType: $event->actionType,
+                    userType: 'bot_crawler',
+                    customerId: null,
+                    customerName: null,
+                    customerEmail: null,
+                    sessionId: $event->sessionId,
+                    ipAddress: $event->ipAddress
+                );
+                $this->logStorage->appendInteraction($botEvent);
+            }
             return false;
         }
 

@@ -320,11 +320,21 @@ $monthsNames = [
         </div>
     </div>
 
-    <!-- Tabela: Trilha de Acessos Recentes & Identificação de Visitantes (Leads & E-mail Marketing) -->
+    <!-- Tabela: Trilha de Acessos Recentes & Identificação de Visitantes (Pessoas vs Robôs SEO) -->
     <?php
-    $loggedActivities = array_filter($recentActivities, fn($a) => ($a['user_type'] ?? '') === 'cliente_logado' && !empty($a['customer_email']));
+    $isBotActivity = static function (array $act): bool {
+        if (($act['user_type'] ?? '') === 'bot_crawler') {
+            return true;
+        }
+        $ip = (string)($act['ip_address'] ?? '');
+        return $ip !== '' && \DomainSystem\Plugins\domain_drop\Services\BotUserAgentDetector::isBot('', $ip);
+    };
+    $loggedActivities = array_filter($recentActivities, static fn($a) => !$isBotActivity($a) && ($a['user_type'] ?? '') === 'cliente_logado' && !empty($a['customer_email']));
+    $botActivities = array_filter($recentActivities, $isBotActivity);
     $loggedCount = count($loggedActivities);
-    $anonCount = count($recentActivities) - $loggedCount;
+    $botCount = count($botActivities);
+    $humanTotalCount = count($recentActivities) - $botCount;
+    $anonCount = max(0, $humanTotalCount - $loggedCount);
     $uniqueLeadEmails = array_values(array_unique(array_filter(array_column($loggedActivities, 'customer_email'))));
     $allEmailsJson = json_encode(implode(', ', $uniqueLeadEmails));
     ?>
@@ -350,17 +360,23 @@ $monthsNames = [
             </div>
         </div>
 
-        <!-- Filtros Rápidos de Exibição / Filtro de Clientes Potenciais -->
+        <!-- Filtros Rápidos de Exibição: Pessoas Reais vs Robôs/SEO -->
         <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center;">
             <span style="font-size: 0.8rem; color: #94a3b8; font-weight: 600; margin-right: 4px;">Filtro de Audiência:</span>
-            <button type="button" onclick="filterActivityLogs('all', this)" class="btn-act-filter active" style="background: #3b82f6; color: #fff; border: 1px solid #3b82f6; padding: 6px 13px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.2s;">
-                Todos os Acessos (<?= count($recentActivities) ?>)
+            <button type="button" onclick="filterActivityLogs('humans', this)" class="btn-act-filter" style="background: #10b981; color: #05140e; border: 1px solid #10b981; padding: 6px 13px; border-radius: 8px; font-size: 0.78rem; font-weight: 800; cursor: pointer; transition: all 0.2s;">
+                👤 Pessoas Reais (<?= $humanTotalCount ?>)
             </button>
             <button type="button" onclick="filterActivityLogs('logged', this)" class="btn-act-filter" style="background: #0f172a; color: #38bdf8; border: 1px solid rgba(56,189,248,0.4); padding: 6px 13px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 5px;">
                 <span>⭐</span> Apenas Leads com E-mail (<?= $loggedCount ?>)
             </button>
             <button type="button" onclick="filterActivityLogs('anon', this)" class="btn-act-filter" style="background: #0f172a; color: #94a3b8; border: 1px solid rgba(255,255,255,0.1); padding: 6px 13px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                ⚪ Visitantes Externos (<?= $anonCount ?>)
+                ⚪ Visitantes Humanos (<?= $anonCount ?>)
+            </button>
+            <button type="button" onclick="filterActivityLogs('bot', this)" class="btn-act-filter" style="background: #0f172a; color: #c084fc; border: 1px solid rgba(192,132,252,0.35); padding: 6px 13px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.2s;">
+                🤖 Robôs / SEO (<?= $botCount ?>)
+            </button>
+            <button type="button" onclick="filterActivityLogs('all', this)" class="btn-act-filter" style="background: #0f172a; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.12); padding: 6px 13px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                Todos (<?= count($recentActivities) ?>)
             </button>
         </div>
 
@@ -386,10 +402,12 @@ $monthsNames = [
                     <?php else: ?>
                         <?php foreach ($recentActivities as $act): ?>
                             <?php 
-                                $isLogged = ($act['user_type'] ?? '') === 'cliente_logado';
+                                $isBot = $isBotActivity($act);
+                                $isLogged = !$isBot && ($act['user_type'] ?? '') === 'cliente_logado';
                                 $actType = $act['action_type'] ?? '';
+                                $rowClass = $isBot ? 'row-bot' : ($isLogged ? 'row-logged row-human' : 'row-anon row-human');
                             ?>
-                            <tr class="activity-row <?= $isLogged ? 'row-logged' : 'row-anon' ?>" style="border-bottom: 1px solid rgba(255,255,255,0.04); <?= $isLogged ? 'background: rgba(56,189,248,0.03); border-left: 4px solid #38bdf8;' : 'border-left: 4px solid transparent;' ?> transition: background 0.2s;" onmouseover="this.style.background='<?= $isLogged ? 'rgba(56,189,248,0.07)' : 'rgba(255,255,255,0.02)' ?>'" onmouseout="this.style.background='<?= $isLogged ? 'rgba(56,189,248,0.03)' : 'transparent' ?>'">
+                            <tr class="activity-row <?= $rowClass ?>" style="<?= $isBot ? 'display: none;' : '' ?> border-bottom: 1px solid rgba(255,255,255,0.04); <?= $isLogged ? 'background: rgba(56,189,248,0.03); border-left: 4px solid #38bdf8;' : ($isBot ? 'background: rgba(168,85,247,0.04); border-left: 4px solid #a855f7;' : 'border-left: 4px solid transparent;') ?> transition: background 0.2s;" onmouseover="this.style.background='<?= $isLogged ? 'rgba(56,189,248,0.07)' : ($isBot ? 'rgba(168,85,247,0.09)' : 'rgba(255,255,255,0.02)') ?>'" onmouseout="this.style.background='<?= $isLogged ? 'rgba(56,189,248,0.03)' : ($isBot ? 'rgba(168,85,247,0.04)' : 'transparent') ?>'">
                                 <td style="padding: 14px; font-family: monospace; font-size: 0.8rem; color: #cbd5e1; white-space: nowrap;">
                                     <?= htmlspecialchars(date('d/m/Y H:i:s', strtotime($act['created_at'] ?? 'now'))) ?>
                                 </td>
@@ -417,13 +435,17 @@ $monthsNames = [
                                     </span>
                                 </td>
                                 <td style="padding: 14px; white-space: nowrap;">
-                                    <?php if ($isLogged): ?>
+                                    <?php if ($isBot): ?>
+                                        <span style="background: rgba(168,85,247,0.16); color: #c084fc; border: 1px solid rgba(168,85,247,0.35); padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                                            <span>🤖</span> Robô / Indexador SEO
+                                        </span>
+                                    <?php elseif ($isLogged): ?>
                                         <span style="background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
                                             <span>🟢</span> Cliente Cadastrado
                                         </span>
                                     <?php else: ?>
                                         <span style="background: rgba(148,163,184,0.15); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;">
-                                            <span>⚪</span> Visitante Externo
+                                            <span>👤</span> Visitante Humano
                                         </span>
                                     <?php endif; ?>
                                 </td>
@@ -451,9 +473,19 @@ $monthsNames = [
                                                 </div>
                                             <?php endif; ?>
                                         </div>
+                                    <?php elseif ($isBot): ?>
+                                        <div style="color: #c084fc; font-size: 0.8rem; font-weight: 600;">
+                                            Googlebot / Crawler de Busca (SEO)
+                                        </div>
+                                        <?php if (!empty($act['ip_address'])): ?>
+                                            <div style="font-size: 0.72rem; color: #94a3b8; font-family: monospace; margin-top: 3px; display: flex; align-items: center; gap: 4px;">
+                                                <span style="opacity: 0.6;">🤖 IP:</span>
+                                                <span><?= htmlspecialchars($act['ip_address']) ?></span>
+                                            </div>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <div style="color: #64748b; font-size: 0.8rem; font-style: italic;">
-                                            Anônimo (Tráfego da Loja)
+                                            Anônimo (Visitante Humano)
                                         </div>
                                         <?php if (!empty($act['ip_address'])): ?>
                                             <div style="font-size: 0.72rem; color: #64748b; font-family: monospace; margin-top: 3px; display: flex; align-items: center; gap: 4px;">
@@ -500,10 +532,14 @@ $monthsNames = [
         document.querySelectorAll('.activity-row').forEach(function(row) {
             if (filterType === 'all') {
                 row.style.display = '';
+            } else if (filterType === 'humans') {
+                row.style.display = row.classList.contains('row-human') ? '' : 'none';
             } else if (filterType === 'logged') {
                 row.style.display = row.classList.contains('row-logged') ? '' : 'none';
             } else if (filterType === 'anon') {
                 row.style.display = row.classList.contains('row-anon') ? '' : 'none';
+            } else if (filterType === 'bot') {
+                row.style.display = row.classList.contains('row-bot') ? '' : 'none';
             }
         });
     }
