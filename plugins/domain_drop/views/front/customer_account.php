@@ -417,7 +417,9 @@ $reasonLabels = [
                             $dispCount = count($ordDisputes);
                             $createdRaw = (string)($ord['created_at'] ?? '');
                             $createdFmt = $createdRaw !== '' ? date('d/m/Y H:i', strtotime($createdRaw)) : '—';
-                            $methodLabel = strtoupper((string)($ord['payment_method'] ?: ($ord['gateway'] ?: 'PIX')));
+                            $pmRaw = trim((string)($ord['payment_method'] ?? ''));
+                            $gwRaw = trim((string)($ord['gateway'] ?? ''));
+                            $methodLabel = strtoupper($pmRaw !== '' ? $pmRaw : ($gwRaw !== '' ? $gwRaw : 'PIX'));
                             $disputeUrl = $baseUrl . '/meus-pedidos/disputa/' . rawurlencode($oRef);
                             ?>
                             <tr class="ds-order-row" data-bucket="<?= $e($bucket) ?>" style="display: <?= $isVisible ? 'table-row' : 'none' ?>;">
