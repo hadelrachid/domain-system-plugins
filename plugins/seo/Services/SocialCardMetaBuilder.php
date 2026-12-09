@@ -43,6 +43,23 @@ class SocialCardMetaBuilder implements SocialCardMetaBuilderInterface
         }
         if ($image !== '') {
             $tags[] = ['type' => 'property', 'name' => 'og:image', 'content' => $image];
+            if (str_starts_with(strtolower($image), 'https://')) {
+                $tags[] = ['type' => 'property', 'name' => 'og:image:secure_url', 'content' => $image];
+            }
+            $imageType = trim((string)($data['image_type'] ?? ''));
+            if ($imageType !== '') {
+                $tags[] = ['type' => 'property', 'name' => 'og:image:type', 'content' => $imageType];
+            }
+            $imageWidth = (int)($data['image_width'] ?? 0);
+            $imageHeight = (int)($data['image_height'] ?? 0);
+            if ($imageWidth > 0 && $imageHeight > 0) {
+                $tags[] = ['type' => 'property', 'name' => 'og:image:width', 'content' => (string)$imageWidth];
+                $tags[] = ['type' => 'property', 'name' => 'og:image:height', 'content' => (string)$imageHeight];
+            }
+            $imageAlt = trim((string)($data['image_alt'] ?? ''));
+            if ($imageAlt !== '') {
+                $tags[] = ['type' => 'property', 'name' => 'og:image:alt', 'content' => $imageAlt];
+            }
         }
 
         $price = isset($data['price']) && is_numeric($data['price']) ? (float)$data['price'] : 0.0;
