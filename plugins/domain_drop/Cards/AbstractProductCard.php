@@ -93,7 +93,7 @@ abstract class AbstractProductCard implements ProductCardInterface
 
         // 2. Imagem Principal com Fallback seguro
         if (!empty($imgUrl)) {
-            $html .= '<img id="prod-main-img-' . $id . '" src="' . htmlspecialchars($imgUrl, ENT_QUOTES, 'UTF-8') . '" alt="' . $titleEsc . '" onerror="this.onerror=null; this.src=\'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=600&auto=format&fit=crop&q=80\';" style="width: 100%; height: 100%; object-fit: cover;">';
+            $html .= '<img id="prod-main-img-' . $id . '" referrerpolicy="no-referrer" src="' . htmlspecialchars($imgUrl, ENT_QUOTES, 'UTF-8') . '" alt="' . $titleEsc . '" onerror="this.onerror=null; this.src=\'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=600&auto=format&fit=crop&q=80\';" style="width: 100%; height: 100%; object-fit: cover;">';
         } else {
             $html .= '<div id="prod-main-img-placeholder-' . $id . '" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-muted, #94a3b8);"><i class="fas fa-image" style="font-size: 32px;"></i></div>';
         }

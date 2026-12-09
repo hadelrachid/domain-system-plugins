@@ -2603,10 +2603,25 @@
                 thumbWrap.style.cssText = 'position: relative; width: 100%; height: 120px; background: #070a10;';
 
                 const img = document.createElement('img');
+                img.referrerPolicy = 'no-referrer';
+                img.loading = 'lazy';
                 img.src = url;
                 img.alt = 'Foto ' + (idx + 1);
                 img.style.cssText = 'width: 100%; height: 100%; object-fit: cover; display: block;';
+                img.onerror = function() {
+                    this.style.display = 'none';
+                    const errBox = document.createElement('div');
+                    errBox.style.cssText = 'width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; text-align: center; color: #fca5a5; font-size: 11px; box-sizing: border-box;';
+                    errBox.innerHTML = '<i class="fas fa-exclamation-triangle" style="font-size: 18px;"></i><span>Prévia bloqueada/inválida</span>';
+                    thumbWrap.appendChild(errBox);
+                };
                 thumbWrap.appendChild(img);
+
+                if (activeImagesState.lastAddedUrl && url === activeImagesState.lastAddedUrl) {
+                    card.style.borderColor = '#5cd67d';
+                    card.style.boxShadow = '0 0 0 2px rgba(92,214,125,0.28)';
+                    card.setAttribute('data-just-added', '1');
+                }
 
                 if (isMain) {
                     const badge = document.createElement('span');
@@ -2658,27 +2673,67 @@
             });
         }
 
+        function normalizeManualImageUrl(rawInput) {
+            let u = String(rawInput || '').trim();
+            if (!u) return '';
+            if (u.startsWith('//')) {
+                u = 'https:' + u;
+            }
+            // Normaliza sufixos de miniatura/AVIF do AliExpress para a imagem original em alta resolução
+            if (/aliexpress-media\.com|alicdn\.com/i.test(u)) {
+                u = u.replace(/\.(jpe?g|png)_\d+x\d+[^?#]*$/i, '.$1');
+                u = u.replace(/\.(jpe?g|png)_\.(avif|webp)$/i, '.$1');
+            }
+            return u;
+        }
+
         function addManualImageUrl() {
             const input = document.getElementById('imagesModalNewUrl');
-            const raw = (input ? input.value : '').trim();
+            const raw = normalizeManualImageUrl(input ? input.value : '');
             if (!/^https?:\/\/\S+$/i.test(raw)) {
                 setImagesModalStatus('Informe uma URL válida começando com http:// ou https://', 'error');
                 return;
             }
-            if (!activeImagesState.images.includes(raw)) {
-                activeImagesState.images.push(raw);
+            if (activeImagesState.images.includes(raw)) {
+                activeImagesState.lastAddedUrl = raw;
+                input.value = '';
+                setImagesModalStatus('Esta imagem já está na galeria atual (destacada abaixo).', 'info');
+                renderImagesModalGrid();
+                const existing = document.querySelector('#imagesModalGrid [data-just-added="1"]');
+                if (existing && typeof existing.scrollIntoView === 'function') {
+                    existing.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+                return;
             }
+            activeImagesState.images.push(raw);
+            activeImagesState.lastAddedUrl = raw;
             if (!activeImagesState.mainImageUrl) {
                 activeImagesState.mainImageUrl = raw;
             }
             input.value = '';
-            setImagesModalStatus('Imagem adicionada à prévia. Clique em "Salvar Galeria" para gravar.', 'info');
+            setImagesModalStatus('Imagem adicionada à galeria (' + activeImagesState.images.length + ' foto(s)). Clique em "Salvar Galeria" para gravar.', 'success');
             renderImagesModalGrid();
+            const addedCard = document.querySelector('#imagesModalGrid [data-just-added="1"]');
+            if (addedCard && typeof addedCard.scrollIntoView === 'function') {
+                addedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
         }
 
         function updateCardImagesUi(id, mainUrl, imagesList, videoUrl) {
-            const imgEl = document.getElementById('prod-main-img-' + id);
+            let imgEl = document.getElementById('prod-main-img-' + id);
+            if (!imgEl && mainUrl) {
+                const ph = document.getElementById('prod-main-img-placeholder-' + id);
+                if (ph && ph.parentNode) {
+                    imgEl = document.createElement('img');
+                    imgEl.id = 'prod-main-img-' + id;
+                    imgEl.referrerPolicy = 'no-referrer';
+                    imgEl.alt = 'Produto #' + id;
+                    imgEl.style.cssText = 'width: 100%; height: 100%; object-fit: cover;';
+                    ph.parentNode.replaceChild(imgEl, ph);
+                }
+            }
             if (imgEl && mainUrl) {
+                imgEl.referrerPolicy = 'no-referrer';
                 imgEl.src = mainUrl;
             }
             const badge = document.getElementById('prod-imgs-badge-' + id);
@@ -2750,6 +2805,21 @@
             const origHtml = btn.innerHTML;
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+
+            // Captura qualquer URL pendente no campo de nova imagem, mesmo sem ter clicado em "Adicionar"
+            const newImgInput = document.getElementById('imagesModalNewUrl');
+            if (newImgInput && newImgInput.value.trim() !== '') {
+                const pendingImg = normalizeManualImageUrl(newImgInput.value);
+                if (/^https?:\/\/\S+$/i.test(pendingImg)) {
+                    if (!activeImagesState.images.includes(pendingImg)) {
+                        activeImagesState.images.push(pendingImg);
+                    }
+                    if (!activeImagesState.mainImageUrl) {
+                        activeImagesState.mainImageUrl = pendingImg;
+                    }
+                    newImgInput.value = '';
+                }
+            }
 
             // Captura qualquer URL digitada ou colada no campo de vídeo, mesmo sem ter clicado em "Definir Vídeo"
             const urlInput = document.getElementById('imagesModalVideoUrlInput');
