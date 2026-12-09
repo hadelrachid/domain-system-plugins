@@ -205,4 +205,29 @@ final class ProductPriceSyncServiceTest extends TestCase
         $this->assertArrayNotHasKey('was_price_brl', $cardPlain);
         $this->assertArrayNotHasKey('discount_pct', $cardPlain);
     }
+
+    public function testDepartmentVisibilityFiltersMenusAndCatalogCategoriesByNiche(): void
+    {
+        $svc = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService();
+
+        // 1. Sem restrição salva: todos os departamentos vêm ativos por padrão
+        $allDefault = $svc->getVisibleDepartments([]);
+        $this->assertGreaterThanOrEqual(9, count($allDefault));
+        $this->assertFalse($svc->shouldFilterCatalogProducts([]));
+
+        // 2. Modo nicho (somente Roupas + Roupa Íntima)
+        $nicheConfig = [
+            'enabled_departments'                   => ['fashion', 'lingerie'],
+            'filter_catalog_by_enabled_departments' => true,
+        ];
+        $visible = $svc->getVisibleDepartments($nicheConfig);
+        $codes = array_column($visible, 'code');
+        $this->assertSame(['fashion', 'lingerie'], $codes);
+        $this->assertTrue($svc->shouldFilterCatalogProducts($nicheConfig));
+
+        $this->assertTrue($svc->isProductCategoryAllowed('Roupas, Bolsas & Calçados', $nicheConfig));
+        $this->assertTrue($svc->isProductCategoryAllowed('Roupa Íntima & Pijamas', $nicheConfig));
+        $this->assertFalse($svc->isProductCategoryAllowed('Ferramentas & Utilidades', $nicheConfig));
+        $this->assertFalse($svc->isProductCategoryAllowed('Peças & Acessórios Automotivos', $nicheConfig));
+    }
 }

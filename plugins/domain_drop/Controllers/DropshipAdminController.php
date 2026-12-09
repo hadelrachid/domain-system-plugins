@@ -369,6 +369,25 @@ class DropshipAdminController
             $config['mining_warehouse_origin'] = $originInput;
         }
 
+        if ((string)$request->input('departments_config_submitted', '') === '1') {
+            $deptSvc = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService(null, $this->configFile);
+            $validCodes = array_keys($deptSvc->getAllDepartments());
+            $rawDepts = $request->input('enabled_departments', []);
+            if (!is_array($rawDepts)) {
+                $rawDepts = $rawDepts !== '' ? [(string)$rawDepts] : [];
+            }
+            $selectedDepts = [];
+            foreach ($rawDepts as $code) {
+                $c = strtolower(trim((string)$code));
+                if ($c !== '' && in_array($c, $validCodes, true) && !in_array($c, $selectedDepts, true)) {
+                    $selectedDepts[] = $c;
+                }
+            }
+            // Se todos forem desmarcados por acidente, mantém todos habilitados para evitar vitrine vazia
+            $config['enabled_departments'] = $selectedDepts !== [] ? $selectedDepts : $validCodes;
+            $config['filter_catalog_by_enabled_departments'] = (string)$request->input('filter_catalog_by_enabled_departments', '0') === '1';
+        }
+
         $this->saveConfig($config);
         $this->session->setFlash('success', 'Configurações da API salvas com sucesso!');
 
@@ -394,6 +413,25 @@ class DropshipAdminController
         $originInput = strtoupper(trim((string)$request->input('mining_warehouse_origin', '')));
         if (in_array($originInput, ['ALL', 'BR', 'CN'], true)) {
             $config['mining_warehouse_origin'] = $originInput;
+        }
+
+        if ((string)$request->input('departments_config_submitted', '') === '1') {
+            $deptSvc = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService(null, $this->configFile);
+            $validCodes = array_keys($deptSvc->getAllDepartments());
+            $rawDepts = $request->input('enabled_departments', []);
+            if (!is_array($rawDepts)) {
+                $rawDepts = $rawDepts !== '' ? [(string)$rawDepts] : [];
+            }
+            $selectedDepts = [];
+            foreach ($rawDepts as $code) {
+                $c = strtolower(trim((string)$code));
+                if ($c !== '' && in_array($c, $validCodes, true) && !in_array($c, $selectedDepts, true)) {
+                    $selectedDepts[] = $c;
+                }
+            }
+            // Se todos forem desmarcados por acidente, mantém todos habilitados para evitar vitrine vazia
+            $config['enabled_departments'] = $selectedDepts !== [] ? $selectedDepts : $validCodes;
+            $config['filter_catalog_by_enabled_departments'] = (string)$request->input('filter_catalog_by_enabled_departments', '0') === '1';
         }
 
         $this->saveConfig($config);

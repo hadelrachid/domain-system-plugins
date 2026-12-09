@@ -406,6 +406,60 @@
             </span>
         </div>
 
+        <!-- Controle de Nicho / Departamentos Ativos na Vitrine -->
+        <?php
+        $deptSvc = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService();
+        $allDepts = $deptSvc->getAllDepartments();
+        $enabledDeptCodes = $deptSvc->getEnabledDepartmentCodes($config);
+        $filterCatalogByDepts = $deptSvc->shouldFilterCatalogProducts($config);
+        ?>
+        <div style="margin: 24px 0; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(240, 208, 96, 0.28); border-radius: 8px; padding: 20px;">
+            <input type="hidden" name="departments_config_submitted" value="1">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                <div>
+                    <h4 style="margin: 0 0 4px 0; color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                        <i class="fas fa-store" style="color: #F0D060;"></i>
+                        Departamentos Ativos na Vitrine (Menus &amp; Nicho da Loja)
+                    </h4>
+                    <p style="margin: 0; color: #94a3b8; font-size: 12px; line-height: 1.5;">
+                        Escolha quais categorias aparecem na <strong>barra superior</strong>, no <strong>menu toggle lateral</strong> e no <strong>rodapé</strong> do site. Desmarcar uma categoria <strong>não apaga</strong> seus produtos do banco.
+                    </p>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" onclick="ddToggleAllDepts(true)" style="background: rgba(92,214,125,0.14); border: 1px solid rgba(92,214,125,0.35); color: #5cd67d; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">Marcar Todos</button>
+                    <button type="button" onclick="ddSelectFashionOnly()" style="background: rgba(240,208,96,0.14); border: 1px solid rgba(240,208,96,0.35); color: #F0D060; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">👗 Só Moda &amp; Roupas</button>
+                    <button type="button" onclick="ddToggleAllDepts(false)" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer;">Limpar</button>
+                </div>
+            </div>
+
+            <div id="ddDepartmentsGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px;">
+                <?php foreach ($allDepts as $deptCode => $deptDto):
+                    $isChecked = in_array($deptCode, $enabledDeptCodes, true);
+                ?>
+                    <label style="display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.3); border: 1px solid <?= $isChecked ? 'rgba(240,208,96,0.4)' : 'rgba(255,255,255,0.08)' ?>; border-radius: 6px; padding: 10px 12px; cursor: pointer; font-size: 12.5px; color: #f1f5f9;">
+                        <input type="checkbox" class="dd-dept-checkbox" name="enabled_departments[]" value="<?= htmlspecialchars($deptCode, ENT_QUOTES, 'UTF-8') ?>" <?= $isChecked ? 'checked' : '' ?> style="width: 16px; height: 16px; accent-color: #F0D060; cursor: pointer;">
+                        <span style="font-size: 16px; line-height: 1;"><?= htmlspecialchars($deptDto->icon, ENT_QUOTES, 'UTF-8') ?></span>
+                        <span style="font-weight: 600; line-height: 1.3;"><?= htmlspecialchars($deptDto->name, ENT_QUOTES, 'UTF-8') ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+
+            <label style="display: flex; align-items: center; gap: 10px; background: rgba(69,243,255,0.06); border: 1px solid rgba(69,243,255,0.22); border-radius: 6px; padding: 10px 14px; cursor: pointer; font-size: 12.5px; color: #e2e8f0;">
+                <input type="checkbox" name="filter_catalog_by_enabled_departments" value="1" <?= $filterCatalogByDepts ? 'checked' : '' ?> style="width: 16px; height: 16px; accent-color: #45f3ff; cursor: pointer;">
+                <span><strong>Ocultar também os produtos</strong> de departamentos desabilitados na Home e em <code>/loja</code> (mantendo-os salvos no banco para reativar depois).</span>
+            </label>
+        </div>
+
+        <script>
+        function ddToggleAllDepts(checked) {
+            document.querySelectorAll('.dd-dept-checkbox').forEach(function(cb) { cb.checked = !!checked; });
+        }
+        function ddSelectFashionOnly() {
+            var fashionSet = { fashion: true, lingerie: true, fitness: true };
+            document.querySelectorAll('.dd-dept-checkbox').forEach(function(cb) { cb.checked = !!fashionSet[cb.value]; });
+        }
+        </script>
+
         <!-- Card de Redirecionamento da Estratégia de Precificação -->
         <div style="margin: 28px 0 20px 0; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(6, 78, 59, 0.15) 100%); border: 1.5px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
             <div style="display: flex; align-items: center; gap: 14px; max-width: 580px;">

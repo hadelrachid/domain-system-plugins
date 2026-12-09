@@ -167,7 +167,15 @@ class DropshipFrontController
             $registry = new \DomainSystem\Plugins\domain_drop\Services\CategoryTaxonomyService();
         }
 
-        $list = array_values(array_map(fn($d) => $d->toArray(), $registry->getAllDepartments()));
+        $visibility = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService($registry);
+        $enabledCodes = $visibility->getEnabledDepartmentCodes();
+        $list = array_values(array_map(
+            fn($d) => $d->toArray(),
+            array_filter(
+                $registry->getAllDepartments(),
+                static fn($d): bool => in_array($d->code, $enabledCodes, true)
+            )
+        ));
         return Response::json([
             'success'     => true,
             'departments' => $list,
@@ -325,11 +333,17 @@ class DropshipFrontController
         $page = max(1, (int)$request->input('page', 1));
         $perPage = 48; // 48 produtos por página (grade equilibrada para 2, 3 e 4 colunas)
 
+        $deptVisibility = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService();
         $criteria = ['status' => 'published'];
         if (isset($options['forcedCategory'])) {
             $criteria['category'] = $options['forcedCategory'];
         } elseif ($selectedCategory !== '') {
             $criteria['category'] = $selectedCategory;
+        } elseif ($deptVisibility->shouldFilterCatalogProducts()) {
+            $enabledCategories = $deptVisibility->getEnabledCategoryNames();
+            if ($enabledCategories !== []) {
+                $criteria['category'] = $enabledCategories;
+            }
         }
         if ($search !== '') {
             $criteria['search'] = $search;

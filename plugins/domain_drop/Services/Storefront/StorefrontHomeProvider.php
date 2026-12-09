@@ -24,7 +24,8 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
         private readonly DropshipCatalogRepositoryInterface $catalog,
         private readonly ProductMiningServiceInterface $mining,
         private readonly ProductCardPresenter $presenter,
-        ?callable $errorLogger = null
+        ?callable $errorLogger = null,
+        private readonly ?StorefrontDepartmentVisibilityService $deptVisibility = null
     ) {
         $this->errorLogger = $errorLogger;
     }
@@ -51,6 +52,14 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
                 'flash_deals_active' => false,
                 'state'              => 'error',
             ];
+        }
+
+        $visibility = $this->deptVisibility ?? new StorefrontDepartmentVisibilityService();
+        if ($visibility->shouldFilterCatalogProducts()) {
+            $allPublished = array_values(array_filter(
+                $allPublished,
+                static fn($product): bool => $visibility->isProductCategoryAllowed((string)($product->category ?? ''))
+            ));
         }
 
         // Separa Ofertas Relâmpago (24h) dos demais produtos publicados (sem cronômetro)
