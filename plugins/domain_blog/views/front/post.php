@@ -9,6 +9,9 @@ declare(strict_types=1);
  * @var string $baseUrl
  */
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+$canonicalPath = ($post->type === 'landing_page' ? '/lp/' : '/blog/') . $post->slug;
+$canonicalUrl = rtrim($baseUrl, '/') . $canonicalPath;
+$ogType = $post->type === 'landing_page' ? 'website' : 'article';
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -16,8 +19,19 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $esc($post->title) ?></title>
+    <link rel="canonical" href="<?= $esc($canonicalUrl) ?>">
     <?php if ($post->excerpt !== ''): ?>
         <meta name="description" content="<?= $esc($post->excerpt) ?>">
+        <meta property="og:description" content="<?= $esc($post->excerpt) ?>">
+    <?php endif; ?>
+    <meta property="og:type" content="<?= $esc($ogType) ?>">
+    <meta property="og:title" content="<?= $esc($post->title) ?>">
+    <meta property="og:url" content="<?= $esc($canonicalUrl) ?>">
+    <?php if ($post->coverImageUrl !== ''): ?>
+        <meta property="og:image" content="<?= $esc($post->coverImageUrl) ?>">
+        <meta name="twitter:card" content="summary_large_image">
+    <?php else: ?>
+        <meta name="twitter:card" content="summary">
     <?php endif; ?>
     <?php foreach ($jsonLdList as $ld): ?>
         <script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
@@ -53,6 +67,7 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
 <body>
     <article class="dblog-article">
         <?php if ($post->type === 'article'): ?>
+            <div style="margin-bottom: 12px;"><a href="<?= $esc($baseUrl . '/blog') ?>" style="color: #475569; text-decoration: none; font-size: 13px; font-weight: 600;">← Voltar ao Blog</a></div>
             <div style="font-size: 12.5px; color: #d97706; font-weight: 700; text-transform: uppercase;"><?= $esc($post->category) ?></div>
         <?php endif; ?>
         <h1 style="margin: 6px 0 12px; font-size: clamp(26px, 4vw, 38px); line-height: 1.2;"><?= $esc($post->title) ?></h1>

@@ -187,15 +187,21 @@ foreach ($orders as $ordItem) {
                         $colorVal = $o['selected_color'] ?? ($shipAddr['selected_color'] ?? '');
                         $sizeVal = $o['selected_size'] ?? ($shipAddr['selected_size'] ?? '');
                         $qtyVal = (int)($o['quantity'] ?? ($shipAddr['quantity'] ?? 1));
+                        $aeProdIdRaw = trim((string)($o['aliexpress_product_id'] ?? ''));
+                        $isOwnOrder = str_starts_with(strtoupper($aeProdIdRaw), 'OWN_');
                         $suppUrl = trim((string)($o['supplier_url'] ?? ($shipAddr['supplier_url'] ?? '')));
                         if ($suppUrl !== '' && !preg_match('#^https?://#i', $suppUrl)) {
                             $suppUrl = '';
                         }
-                        if ($suppUrl === '' && !empty($o['aliexpress_product_id'])) {
-                            $suppUrl = 'https://pt.aliexpress.com/item/' . rawurlencode((string)$o['aliexpress_product_id']) . '.html?country=BR&locale=pt_BR&currency=BRL';
-                        }
-                        if ($suppUrl === '' && !empty($o['product_title'])) {
-                            $suppUrl = 'https://www.aliexpress.com/wholesale?SearchText=' . rawurlencode((string)$o['product_title']);
+                        if (!$isOwnOrder) {
+                            if ($suppUrl === '' && $aeProdIdRaw !== '') {
+                                $suppUrl = 'https://pt.aliexpress.com/item/' . rawurlencode($aeProdIdRaw) . '.html?country=BR&locale=pt_BR&currency=BRL';
+                            }
+                            if ($suppUrl === '' && !empty($o['product_title'])) {
+                                $suppUrl = 'https://www.aliexpress.com/wholesale?SearchText=' . rawurlencode((string)$o['product_title']);
+                            }
+                        } else {
+                            $suppUrl = '';
                         }
 
                         $formattedFullAddress = trim(
@@ -552,6 +558,10 @@ foreach ($orders as $ordItem) {
                                 <?php if ($ordStatus === 'dispatch_unknown'): ?>
                                     <div style="margin-top: 6px; padding: 6px 10px; border-radius: 5px; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 11px; text-align: right;">
                                         ⚠️ <strong>Falha de rede no envio:</strong> confira no painel AliExpress antes de reenviar para evitar pedido duplicado.
+                                    </div>
+                                <?php elseif ($isOwnOrder): ?>
+                                    <div style="margin-top: 6px; padding: 6px 10px; border-radius: 5px; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; font-size: 11px; font-weight: 700; text-align: right;">
+                                        📦 Estoque Próprio (Envio Nacional — Correios / Transportadora)
                                     </div>
                                 <?php elseif ($ordStatus === 'paid' && empty($o['aliexpress_order_id']) && !empty($o['aliexpress_product_id'])): ?>
                                     <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end;" data-order-ref="<?= $e($o['order_ref'] ?? '') ?>" data-product-title="<?= $e($o['product_title'] ?? 'Produto') ?>" data-qty="<?= (int)($o['quantity'] ?? 1) ?>" onsubmit="return confirmAliExpressAutoPay(event, this);">

@@ -124,12 +124,22 @@ final class BlogAdminController
 
             $existing = $id > 0 ? $this->repo->findById($id) : null;
 
+            $rawCover = trim((string)$request->input('cover_image_url', ''));
+            $safeCover = '';
+            if ($rawCover !== '') {
+                if ((str_starts_with($rawCover, '/') && !str_starts_with($rawCover, '//'))
+                    || (preg_match('#^https?://#i', $rawCover) && filter_var($rawCover, FILTER_VALIDATE_URL))
+                ) {
+                    $safeCover = preg_replace('/[\r\n\0"\'<>]/', '', $rawCover) ?: '';
+                }
+            }
+
             $post = new BlogPostDto(
                 title: $title,
                 slug: $slug,
                 type: $type,
                 excerpt: trim((string)$request->input('excerpt', '')),
-                coverImageUrl: trim((string)$request->input('cover_image_url', '')),
+                coverImageUrl: $safeCover,
                 category: trim((string)$request->input('category', 'Geral')) ?: 'Geral',
                 tags: $tags,
                 blocks: $blocks,

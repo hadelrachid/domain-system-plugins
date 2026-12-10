@@ -106,12 +106,13 @@ final class DomainBlogTest extends TestCase
         ]);
 
         $req = new Request(request: [
-            'csrf_token'  => 'tok_blog_1',
-            'title'       => 'Campanha Meias Inverno',
-            'slug'        => 'campanha-meias-inverno',
-            'type'        => 'landing_page',
-            'status'      => 'published',
-            'blocks_json' => $blocksJson,
+            'csrf_token'      => 'tok_blog_1',
+            'title'           => 'Campanha Meias Inverno',
+            'slug'            => 'campanha-meias-inverno',
+            'type'            => 'landing_page',
+            'status'          => 'published',
+            'cover_image_url' => 'javascript:alert(1)',
+            'blocks_json'     => $blocksJson,
         ]);
         $admin->save($req);
 
@@ -122,6 +123,9 @@ final class DomainBlogTest extends TestCase
         $this->assertStringContainsString('Campanha Meias Inverno', $body);
         $this->assertStringContainsString('utm_source=blog', $body);
         $this->assertStringContainsString('"@type":"WebPage"', $body);
+        $this->assertStringContainsString('<link rel="canonical"', $body);
+        $this->assertStringContainsString('property="og:title"', $body);
+        $this->assertStringNotContainsString('javascript:alert', $body);
 
         // Regressão P0: Router passa {id} como string ("1") com strict_types=1
         $saved = $this->repo->findBySlug('campanha-meias-inverno');
