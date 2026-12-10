@@ -617,17 +617,14 @@ class DropshipFrontController
                 $realReviewCount = (int)($product->attributes['reviews_count'] ?? 0);
                 $realRatingValue = (float)($product->rating ?? 0.0);
                 try {
-                    if ($product->id !== null && class_exists(\DomainSystem\Plugins\domain_drop\Services\ProductReviewService::class)) {
-                        $revSvc = new \DomainSystem\Plugins\domain_drop\Services\ProductReviewService();
-                        $localRevs = $revSvc->getReviews((int)$product->id);
-                        if (is_array($localRevs) && $localRevs !== []) {
+                    if (class_exists(\DomainSystem\Plugins\domain_drop\Services\ProductReviewService::class)) {
+                        $revSvc = new \DomainSystem\Plugins\domain_drop\Services\ProductReviewService($this->catalogRepo);
+                        $localRevs = $revSvc->getReviews($product);
+                        if ($localRevs !== []) {
                             $sumRating = 0.0;
                             foreach ($localRevs as $lr) {
-                                if (!is_array($lr)) {
-                                    continue;
-                                }
                                 $rVal = (float)($lr['rating'] ?? 0);
-                                $rAuthor = trim((string)($lr['author_name'] ?? ($lr['author'] ?? '')));
+                                $rAuthor = trim((string)($lr['author'] ?? ''));
                                 if ($rVal >= 1.0 && $rAuthor !== '') {
                                     $sumRating += $rVal;
                                     $realReviews[] = [
