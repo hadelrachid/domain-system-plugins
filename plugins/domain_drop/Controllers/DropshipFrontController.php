@@ -597,17 +597,85 @@ class DropshipFrontController
             $schemaContract = \DomainSystem\Plugins\seo\Contracts\StructuredDataBuilderInterface::class;
             if (method_exists($seo, 'addJsonLd') && interface_exists($schemaContract) && $container->has($schemaContract)) {
                 $builder = $container->make($schemaContract);
+
+                $sellerInfo = method_exists($product, 'getSellerInfo') ? $product->getSellerInfo() : [];
+                $brandName = trim((string)($product->attributes['brand'] ?? ''));
+                if ($brandName === '') {
+                    $realStore = trim((string)($sellerInfo['real_store_name'] ?? ''));
+                    $brandName = $realStore !== '' ? $realStore : 'RachidD';
+                }
+
+                $gtinCode = method_exists($product, 'getEanCode') ? trim((string)$product->getEanCode()) : '';
+                $isBrazil = !empty($sellerInfo['is_brazil'])
+                    || strtoupper(trim((string)($product->attributes['ship_from'] ?? ''))) === 'BR'
+                    || str_starts_with(strtoupper(trim((string)$product->aliexpressId)), 'OWN_');
+                $freeShipping = !isset($product->attributes['free_shipping']) || (bool)$product->attributes['free_shipping'];
+                $shippingRate = $freeShipping ? 0.0 : max(0.0, (float)($product->attributes['shipping_brl'] ?? 0.0));
+
+                // Avaliações reais gravadas localmente (nunca fabricar avaliações falsas)
+                $realReviews = [];
+                $realReviewCount = (int)($product->attributes['reviews_count'] ?? 0);
+                $realRatingValue = (float)($product->rating ?? 0.0);
+                try {
+                    if ($product->id !== null && class_exists(\DomainSystem\Plugins\domain_drop\Services\ProductReviewService::class)) {
+                        $revSvc = new \DomainSystem\Plugins\domain_drop\Services\ProductReviewService();
+                        $localRevs = $revSvc->getReviews((int)$product->id);
+                        if (is_array($localRevs) && $localRevs !== []) {
+                            $sumRating = 0.0;
+                            foreach ($localRevs as $lr) {
+                                if (!is_array($lr)) {
+                                    continue;
+                                }
+                                $rVal = (float)($lr['rating'] ?? 0);
+                                $rAuthor = trim((string)($lr['author_name'] ?? ($lr['author'] ?? '')));
+                                if ($rVal >= 1.0 && $rAuthor !== '') {
+                                    $sumRating += $rVal;
+                                    $realReviews[] = [
+                                        'author'  => $rAuthor,
+                                        'rating'  => $rVal,
+                                        'comment' => trim((string)($lr['comment'] ?? '')),
+                                        'date'    => (string)($lr['created_at'] ?? ''),
+                                    ];
+                                }
+                            }
+                            if ($realReviews !== []) {
+                                $realReviewCount = max($realReviewCount, count($realReviews));
+                                $realRatingValue = round($sumRating / count($realReviews), 1);
+                            }
+                        }
+                    }
+                } catch (\Throwable $ignored) {
+                }
+
                 $seo->addJsonLd($builder->buildProduct([
-                    'name'         => $title,
-                    'description'  => $description,
-                    'images'       => !empty($images) ? $images : ($primaryImage !== '' ? [$primaryImage] : []),
-                    'sku'          => $sku,
-                    'price'        => $price,
-                    'currency'     => 'BRL',
-                    'in_stock'     => ((string)($product->status ?? 'published')) === 'published',
-                    'url'          => $productUrl,
-                    'rating_value' => (float)($product->rating ?? 0.0),
-                    'review_count' => (int)($product->attributes['reviews_count'] ?? 0),
+                    'name'             => $title,
+                    'description'      => $description,
+                    'images'           => !empty($images) ? $images : ($primaryImage !== '' ? [$primaryImage] : []),
+                    'sku'              => $sku,
+                    'mpn'              => $sku,
+                    'gtin'             => $gtinCode,
+                    'brand'            => $brandName,
+                    'price'            => $price,
+                    'currency'         => 'BRL',
+                    'in_stock'         => ((string)($product->status ?? 'published')) === 'published',
+                    'url'              => $productUrl,
+                    'rating_value'     => $realRatingValue,
+                    'review_count'     => $realReviewCount,
+                    'reviews'          => $realReviews,
+                    'return_policy'    => [
+                        'country'     => 'BR',
+                        'days'        => 7,
+                        'free_return' => true,
+                    ],
+                    'shipping_details' => [
+                        'country'      => 'BR',
+                        'rate'         => $shippingRate,
+                        'currency'     => 'BRL',
+                        'handling_min' => 1,
+                        'handling_max' => $isBrazil ? 2 : 3,
+                        'transit_min'  => $isBrazil ? 3 : 12,
+                        'transit_max'  => $isBrazil ? 7 : 25,
+                    ],
                 ]));
 
                 $crumbs = [

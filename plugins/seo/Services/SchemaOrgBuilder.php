@@ -20,10 +20,13 @@ class SchemaOrgBuilder implements StructuredDataBuilderInterface
 
     public function buildProduct(array $data): array
     {
+        $rawName = preg_replace('/\s+/u', ' ', trim((string)($data['name'] ?? ''))) ?? '';
+        $name = $this->truncateMerchantName($rawName, 150);
+
         $schema = [
             '@context' => 'https://schema.org',
             '@type'    => 'Product',
-            'name'     => trim((string)($data['name'] ?? '')),
+            'name'     => $name,
         ];
 
         $description = trim((string)($data['description'] ?? ''));
@@ -44,26 +47,137 @@ class SchemaOrgBuilder implements StructuredDataBuilderInterface
             $schema['sku'] = (string)$data['sku'];
         }
 
+        $mpn = trim((string)($data['mpn'] ?? ''));
+        if ($mpn !== '') {
+            $schema['mpn'] = $mpn;
+        }
+
+        $gtin = preg_replace('/\D/', '', (string)($data['gtin'] ?? '')) ?: '';
+        if (in_array(strlen($gtin), [8, 12, 13, 14], true)) {
+            $schema['gtin'] = $gtin;
+        }
+
         if (!empty($data['brand'])) {
             $schema['brand'] = [
                 '@type' => 'Brand',
-                'name'  => (string)$data['brand'],
+                'name'  => trim((string)$data['brand']),
             ];
         }
 
         $price = isset($data['price']) && is_numeric($data['price']) ? (float)$data['price'] : 0.0;
         if ($price > 0) {
+            $currency = strtoupper((string)($data['currency'] ?? 'BRL'));
             $inStock = !isset($data['in_stock']) || (bool)$data['in_stock'];
             $offer = [
-                '@type'         => 'Offer',
-                'priceCurrency' => strtoupper((string)($data['currency'] ?? 'BRL')),
-                'price'         => number_format($price, 2, '.', ''),
-                'availability'  => $inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                '@type'           => 'Offer',
+                'priceCurrency'   => $currency,
+                'price'           => number_format($price, 2, '.', ''),
+                'priceValidUntil' => (string)($data['price_valid_until'] ?? date('Y-m-d', strtotime('+30 days'))),
+                'itemCondition'   => 'https://schema.org/NewCondition',
+                'availability'    => $inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
             ];
             if (!empty($data['url'])) {
                 $offer['url'] = (string)$data['url'];
             }
+
+            // Política de devolução real do comerciante (Google Merchant Listings)
+            if (!empty($data['return_policy']) && is_array($data['return_policy'])) {
+                $rp = $data['return_policy'];
+                $retCountry = strtoupper(trim((string)($rp['country'] ?? 'BR'))) ?: 'BR';
+                $retDays = max(1, (int)($rp['days'] ?? 7));
+                $freeReturn = !isset($rp['free_return']) || (bool)$rp['free_return'];
+                $offer['hasMerchantReturnPolicy'] = [
+                    '@type'                => 'MerchantReturnPolicy',
+                    'applicableCountry'    => $retCountry,
+                    'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                    'merchantReturnDays'   => $retDays,
+                    'returnMethod'         => 'https://schema.org/ReturnByMail',
+                    'returnFees'           => $freeReturn
+                        ? 'https://schema.org/FreeReturn'
+                        : 'https://schema.org/ReturnFeesCustomerResponsibility',
+                ];
+            }
+
+            // Detalhes reais de frete e prazo de entrega (Google Merchant Listings)
+            if (!empty($data['shipping_details']) && is_array($data['shipping_details'])) {
+                $sd = $data['shipping_details'];
+                $sdCountry = strtoupper(trim((string)($sd['country'] ?? 'BR'))) ?: 'BR';
+                $sdRate = isset($sd['rate']) && is_numeric($sd['rate']) ? max(0.0, (float)$sd['rate']) : 0.0;
+                $sdCurrency = strtoupper(trim((string)($sd['currency'] ?? $currency))) ?: $currency;
+                $hMin = max(0, (int)($sd['handling_min'] ?? 1));
+                $hMax = max($hMin, (int)($sd['handling_max'] ?? 3));
+                $tMin = max(1, (int)($sd['transit_min'] ?? 3));
+                $tMax = max($tMin, (int)($sd['transit_max'] ?? 12));
+
+                $offer['shippingDetails'] = [
+                    '@type' => 'OfferShippingDetails',
+                    'shippingRate' => [
+                        '@type'    => 'MonetaryAmount',
+                        'value'    => number_format($sdRate, 2, '.', ''),
+                        'currency' => $sdCurrency,
+                    ],
+                    'shippingDestination' => [
+                        '@type'          => 'DefinedRegion',
+                        'addressCountry' => $sdCountry,
+                    ],
+                    'deliveryTime' => [
+                        '@type' => 'ShippingDeliveryTime',
+                        'handlingTime' => [
+                            '@type'    => 'QuantitativeValue',
+                            'minValue' => $hMin,
+                            'maxValue' => $hMax,
+                            'unitCode' => 'DAY',
+                        ],
+                        'transitTime' => [
+                            '@type'    => 'QuantitativeValue',
+                            'minValue' => $tMin,
+                            'maxValue' => $tMax,
+                            'unitCode' => 'DAY',
+                        ],
+                    ],
+                ];
+            }
+
             $schema['offers'] = $offer;
+        }
+
+        // Avaliações reais de clientes (nunca fabricar avaliações falsas)
+        $validReviews = [];
+        if (!empty($data['reviews']) && is_array($data['reviews'])) {
+            foreach ($data['reviews'] as $rev) {
+                if (!is_array($rev)) {
+                    continue;
+                }
+                $revRating = isset($rev['rating']) && is_numeric($rev['rating']) ? (float)$rev['rating'] : 0.0;
+                $revAuthor = trim((string)($rev['author'] ?? ''));
+                $revBody = trim((string)($rev['comment'] ?? ($rev['body'] ?? '')));
+                if ($revRating < 1.0 || $revAuthor === '') {
+                    continue;
+                }
+                $revEntry = [
+                    '@type'        => 'Review',
+                    'author'       => ['@type' => 'Person', 'name' => $revAuthor],
+                    'reviewRating' => [
+                        '@type'       => 'Rating',
+                        'ratingValue' => number_format(min(5.0, max(1.0, $revRating)), 1, '.', ''),
+                        'bestRating'  => '5',
+                        'worstRating' => '1',
+                    ],
+                ];
+                if ($revBody !== '') {
+                    $revEntry['reviewBody'] = $revBody;
+                }
+                if (!empty($rev['date'])) {
+                    $revEntry['datePublished'] = substr((string)$rev['date'], 0, 10);
+                }
+                $validReviews[] = $revEntry;
+                if (count($validReviews) >= 10) {
+                    break;
+                }
+            }
+        }
+        if ($validReviews !== []) {
+            $schema['review'] = $validReviews;
         }
 
         $ratingValue = isset($data['rating_value']) && is_numeric($data['rating_value']) ? (float)$data['rating_value'] : 0.0;
@@ -77,6 +191,19 @@ class SchemaOrgBuilder implements StructuredDataBuilderInterface
         }
 
         return $schema;
+    }
+
+    private function truncateMerchantName(string $name, int $maxLength = 150): string
+    {
+        if (mb_strlen($name, 'UTF-8') <= $maxLength) {
+            return $name;
+        }
+        $cut = mb_substr($name, 0, $maxLength - 3, 'UTF-8');
+        $lastSpace = mb_strrpos($cut, ' ', 0, 'UTF-8');
+        if ($lastSpace !== false && $lastSpace > (int)($maxLength * 0.6)) {
+            $cut = mb_substr($cut, 0, $lastSpace, 'UTF-8');
+        }
+        return rtrim($cut, " \t\n\r\0\x0B-,.;:") . '...';
     }
 
     public function buildCourse(array $data): array
