@@ -33,6 +33,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
         $os->listenHook('seo.sitemap.collect');
+        $os->listenHook('theme.layout.data');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -111,6 +112,30 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 error_log('[DomainBlog][seo.sitemap.collect] ' . $e->getMessage());
             }
             return $urls;
+        });
+
+        $runtime->onHook('theme.layout.data', static function (array $data, string $themeName = '', mixed $context = ''): array {
+            $baseUrl = is_string($context)
+                ? rtrim($context, '/')
+                : (defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '');
+            $extensions = is_array($data['nav_extensions'] ?? null) ? $data['nav_extensions'] : [];
+            $alreadyPresent = false;
+            foreach ($extensions as $ext) {
+                if (is_array($ext) && ($ext['slug'] ?? '') === 'domain_blog') {
+                    $alreadyPresent = true;
+                    break;
+                }
+            }
+            if (!$alreadyPresent) {
+                $extensions[] = [
+                    'slug'  => 'domain_blog',
+                    'label' => 'Blog',
+                    'icon'  => '✍️',
+                    'url'   => $baseUrl . '/blog',
+                ];
+            }
+            $data['nav_extensions'] = $extensions;
+            return $data;
         });
     }
 }
