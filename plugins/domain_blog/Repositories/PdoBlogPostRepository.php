@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Repositories;
 
+use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use PDO;
@@ -14,10 +15,14 @@ use PDO;
 final class PdoBlogPostRepository implements BlogPostRepositoryInterface
 {
     private bool $schemaEnsured = false;
+    private readonly PDO $pdo;
 
     public function __construct(
-        private readonly PDO $pdo
+        DatabaseConnectionInterface|PDO $connection
     ) {
+        $this->pdo = $connection instanceof DatabaseConnectionInterface
+            ? $connection->getPdo()
+            : $connection;
     }
 
     public function save(BlogPostDto $post): int

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\tests;
 
+use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
@@ -143,5 +144,11 @@ final class DomainBlogTest extends TestCase
         // Regressão P0: delete com string ID
         $admin->delete(new Request(request: ['csrf_token' => 'tok_blog_1']), (string)$dupId);
         $this->assertNull($this->repo->findById($dupId));
+
+        // Regressão P0 Produção: PdoBlogPostRepository aceita DatabaseConnectionInterface (core.db)
+        $connMock = $this->createMock(DatabaseConnectionInterface::class);
+        $connMock->method('getPdo')->willReturn($this->pdo);
+        $repoViaConn = new PdoBlogPostRepository($connMock);
+        $this->assertNotNull($repoViaConn->findBySlug('campanha-meias-inverno'));
     }
 }
