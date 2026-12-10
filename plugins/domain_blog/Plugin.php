@@ -84,10 +84,21 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
 
         $runtime->onHook('seo.sitemap.collect', static function (array $urls, string $baseUrl = '') use ($runtime): array {
             try {
+                $cleanBase = rtrim($baseUrl, '/');
+                if ($cleanBase === '') {
+                    return $urls;
+                }
                 /** @var BlogPostRepositoryInterface $repo */
                 $repo = $runtime->make(BlogPostRepositoryInterface::class);
-                $cleanBase = rtrim($baseUrl, '/');
-                foreach ($repo->listPublished([], 200, 0) as $post) {
+                $published = $repo->listPublished([], 200, 0);
+                if ($published !== []) {
+                    $urls[] = [
+                        'loc'        => $cleanBase . '/blog',
+                        'changefreq' => 'daily',
+                        'priority'   => '0.8',
+                    ];
+                }
+                foreach ($published as $post) {
                     $prefix = $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '/lp/' : '/blog/';
                     $urls[] = [
                         'loc'        => $cleanBase . $prefix . $post->slug,

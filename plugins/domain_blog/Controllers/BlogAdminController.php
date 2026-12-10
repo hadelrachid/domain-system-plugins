@@ -61,8 +61,9 @@ final class BlogAdminController
         ]), true);
     }
 
-    public function edit(Request $request, int $id): ResponseInterface
+    public function edit(Request $request, int|string $id): ResponseInterface
     {
+        $id = (int)$id;
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
         $post = $this->repo->findById($id);
         if ($post === null) {
@@ -146,8 +147,9 @@ final class BlogAdminController
         }
     }
 
-    public function delete(Request $request, int $id): ResponseInterface
+    public function delete(Request $request, int|string $id): ResponseInterface
     {
+        $id = (int)$id;
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
         $token = (string)$request->input('csrf_token', (string)$request->input('_csrf', ''));
         if ($token === '' || !hash_equals((string)$this->session->getCsrfToken(), $token)) {

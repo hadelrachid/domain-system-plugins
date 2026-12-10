@@ -60,6 +60,11 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
             </div>
 
             <div>
+                <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Tags (separadas por vírgula)</label>
+                <input type="text" name="tags" value="<?= $esc(implode(', ', $post->tags)) ?>" placeholder="meias, moda, review, oferta" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+            </div>
+
+            <div>
                 <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Resumo / Meta Description (SEO)</label>
                 <textarea name="excerpt" rows="2" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($post->excerpt) ?></textarea>
             </div>
@@ -117,7 +122,10 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     <input type="text" placeholder="Nome do Produto" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="URL na loja (https://rachidd.com/produto/...)" value="${esc(d.product_url)}" oninput="updBlock(${i},'product_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="URL da Foto" value="${esc(d.image_url)}" oninput="updBlock(${i},'image_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                    <input type="text" placeholder="Selo (ex: Oferta Recomendada)" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                    <input type="number" step="0.01" placeholder="Preço De (R$ riscado - opcional)" value="${esc(d.was_price_brl)}" oninput="updBlock(${i},'was_price_brl',parseFloat(this.value)||0)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="number" step="0.01" placeholder="Preço Por (R$)" value="${esc(d.price_brl)}" oninput="updBlock(${i},'price_brl',parseFloat(this.value)||0)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                    <input type="text" placeholder="Texto do Botão (ex: Comprar na Loja Oficial →)" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="grid-column:span 2;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                 </div>`;
             } else if (b.type === 'pros_cons') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -130,8 +138,11 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     <input type="text" placeholder="URL de destino (com UTM automático)" value="${esc(d.cta_url)}" oninput="updBlock(${i},'cta_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                 </div>`;
             } else if (b.type === 'faq') {
-                const item0 = (Array.isArray(d.items) && d.items[0]) ? d.items[0] : {q:'',a:''};
-                fields = `<input type="text" placeholder="Pergunta frequente..." value="${esc(item0.q)}" oninput="updFaq(${i},'q',this.value)" style="width:100%;margin-bottom:6px;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"><textarea rows="2" placeholder="Resposta..." oninput="updFaq(${i},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(item0.a)}</textarea>`;
+                const items = (Array.isArray(d.items) && d.items.length) ? d.items : [{q:'',a:''}];
+                fields = items.map((it, qi) => `<div style="margin-bottom:8px;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px;">
+                    <input type="text" placeholder="Pergunta #${qi+1}..." value="${esc(it.q)}" oninput="updFaq(${i},${qi},'q',this.value)" style="width:100%;margin-bottom:5px;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    <textarea rows="2" placeholder="Resposta #${qi+1}..." oninput="updFaq(${i},${qi},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(it.a)}</textarea>
+                </div>`).join('') + `<button type="button" onclick="addFaqItem(${i})" style="background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;padding:5px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;">+ Adicionar Pergunta</button>`;
             }
             return `<div style="background:#0f141c;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:12px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -158,10 +169,16 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         renderBlocks();
     };
     window.updBlock = function (i, k, v) { blocks[i].data[k] = v; syncJson(); };
-    window.updFaq = function (i, k, v) {
-        if (!Array.isArray(blocks[i].data.items) || !blocks[i].data.items[0]) blocks[i].data.items = [{ q: '', a: '' }];
-        blocks[i].data.items[0][k] = v;
+    window.updFaq = function (i, qi, k, v) {
+        if (!Array.isArray(blocks[i].data.items)) blocks[i].data.items = [];
+        if (!blocks[i].data.items[qi]) blocks[i].data.items[qi] = { q: '', a: '' };
+        blocks[i].data.items[qi][k] = v;
         syncJson();
+    };
+    window.addFaqItem = function (i) {
+        if (!Array.isArray(blocks[i].data.items)) blocks[i].data.items = [];
+        blocks[i].data.items.push({ q: '', a: '' });
+        renderBlocks();
     };
     window.moveBlock = function (i, dir) {
         const t = i + dir;

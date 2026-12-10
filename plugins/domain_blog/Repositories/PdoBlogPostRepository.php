@@ -35,6 +35,8 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             $publishedAt = $now;
         }
 
+        $uniqueSlug = $this->resolveUniqueSlug($post->slug, $post->id);
+
         if ($post->id !== null && $post->id > 0) {
             $stmt = $this->pdo->prepare(
                 'UPDATE blog_posts SET type = :type, title = :title, slug = :slug, excerpt = :excerpt,
@@ -45,7 +47,7 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             $stmt->execute([
                 ':type'     => $post->type,
                 ':title'    => $post->title,
-                ':slug'     => $post->slug,
+                ':slug'     => $uniqueSlug,
                 ':excerpt'  => $post->excerpt,
                 ':cover'    => $post->coverImageUrl,
                 ':category' => $post->category,
@@ -66,7 +68,7 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         $stmt->execute([
             ':type'     => $post->type,
             ':title'    => $post->title,
-            ':slug'     => $post->slug,
+            ':slug'     => $uniqueSlug,
             ':excerpt'  => $post->excerpt,
             ':cover'    => $post->coverImageUrl,
             ':category' => $post->category,
@@ -154,6 +156,27 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         $stmt = $this->pdo->prepare('DELETE FROM blog_posts WHERE id = :id');
         $stmt->execute([':id' => $id]);
         return $stmt->rowCount() > 0;
+    }
+
+    private function resolveUniqueSlug(string $baseSlug, ?int $ignoreId = null): string
+    {
+        $candidate = trim($baseSlug) !== '' ? trim($baseSlug) : 'post';
+        $suffix = 2;
+
+        while (true) {
+            if ($ignoreId !== null && $ignoreId > 0) {
+                $stmt = $this->pdo->prepare('SELECT id FROM blog_posts WHERE slug = :slug AND id != :id LIMIT 1');
+                $stmt->execute([':slug' => $candidate, ':id' => $ignoreId]);
+            } else {
+                $stmt = $this->pdo->prepare('SELECT id FROM blog_posts WHERE slug = :slug LIMIT 1');
+                $stmt->execute([':slug' => $candidate]);
+            }
+            if ($stmt->fetchColumn() === false) {
+                return $candidate;
+            }
+            $candidate = $baseSlug . '-' . $suffix;
+            $suffix++;
+        }
     }
 
     private function ensureSchema(): void

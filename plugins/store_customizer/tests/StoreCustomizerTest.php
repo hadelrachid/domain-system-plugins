@@ -168,5 +168,9 @@ final class StoreCustomizerTest extends TestCase
         $this->assertStringContainsString('Kit Meias Algodão', $html);
         $this->assertStringContainsString('-17%', $html);
         $this->assertStringNotContainsString('RachidD', $html);
+
+        // Regressão P1: index.php e templates/sobre.php existem no tema
+        $this->assertFileExists($themeDir . '/index.php');
+        $this->assertFileExists($themeDir . '/templates/sobre.php');
     }
 }

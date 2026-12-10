@@ -122,5 +122,22 @@ final class DomainBlogTest extends TestCase
         $this->assertStringContainsString('Campanha Meias Inverno', $body);
         $this->assertStringContainsString('utm_source=blog', $body);
         $this->assertStringContainsString('"@type":"WebPage"', $body);
+
+        // Regressão P0: Router passa {id} como string ("1") com strict_types=1
+        $saved = $this->repo->findBySlug('campanha-meias-inverno');
+        $this->assertNotNull($saved);
+        $editResp = $admin->edit(new Request(), (string)$saved->id);
+        $this->assertSame(200, $editResp->getStatusCode());
+        $this->assertStringContainsString('Campanha Meias Inverno', $editResp->getContent());
+
+        // Regressão P1: Slug duplicado gera sufixo automático (-2) em vez de erro SQL
+        $dupId = $this->repo->save(new BlogPostDto(title: 'Campanha Meias Inverno 2', slug: 'campanha-meias-inverno', status: 'draft'));
+        $dup = $this->repo->findById($dupId);
+        $this->assertNotNull($dup);
+        $this->assertSame('campanha-meias-inverno-2', $dup->slug);
+
+        // Regressão P0: delete com string ID
+        $admin->delete(new Request(request: ['csrf_token' => 'tok_blog_1']), (string)$dupId);
+        $this->assertNull($this->repo->findById($dupId));
     }
 }

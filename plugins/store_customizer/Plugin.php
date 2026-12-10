@@ -73,8 +73,11 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/store-customizer', [StoreCustomizerAdminController::class, 'save'], 'store_customizer', ['admin']);
         });
 
-        $injectBrand = static function (array $data, string $themeName = '', string $baseUrl = '') use ($runtime): array {
+        $injectBrand = static function (array $data, string $themeName = '', mixed $context = '') use ($runtime): array {
             try {
+                $baseUrl = is_string($context)
+                    ? $context
+                    : (defined('BASE_URL') ? (string)BASE_URL : '');
                 /** @var StoreBrandContextProviderInterface $provider */
                 $provider = $runtime->make(StoreBrandContextProviderInterface::class);
                 $data['brand'] = $provider->buildThemePayload($baseUrl);
