@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_blog\Blocks;
+
+use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
+use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+
+/**
+ * Registro central de renderizadores de blocos (OCP / DIP).
+ */
+final class BlockRendererRegistry
+{
+    /** @var list<ContentBlockRendererInterface> */
+    private array $renderers = [];
+
+    /**
+     * @param list<ContentBlockRendererInterface> $renderers
+     */
+    public function __construct(array $renderers = [])
+    {
+        foreach ($renderers as $r) {
+            $this->register($r);
+        }
+    }
+
+    public static function createDefault(): self
+    {
+        return new self([
+            new ParagraphBlockRenderer(),
+            new HeadingBlockRenderer(),
+            new ImageBlockRenderer(),
+            new ProsConsBlockRenderer(),
+            new FaqBlockRenderer(),
+            new ProductOfferCardBlockRenderer(),
+            new CtaBannerBlockRenderer(),
+        ]);
+    }
+
+    public function register(ContentBlockRendererInterface $renderer): void
+    {
+        $this->renderers[] = $renderer;
+    }
+
+    /**
+     * @param list<ContentBlockDto> $blocks
+     * @param array<string, mixed> $context
+     */
+    public function renderAll(array $blocks, array $context = []): string
+    {
+        usort($blocks, static fn (ContentBlockDto $a, ContentBlockDto $b): int => $a->position <=> $b->position);
+
+        $html = '';
+        foreach ($blocks as $block) {
+            foreach ($this->renderers as $renderer) {
+                if ($renderer->supports($block->type)) {
+                    $html .= $renderer->render($block, $context) . "\n";
+                    break;
+                }
+            }
+        }
+        return $html;
+    }
+
+    /**
+     * @param list<ContentBlockDto> $blocks
+     * @return list<array<string, mixed>>
+     */
+    public function collectJsonLd(array $blocks): array
+    {
+        $schemas = [];
+        foreach ($blocks as $block) {
+            foreach ($this->renderers as $renderer) {
+                if ($renderer->supports($block->type)) {
+                    $sd = $renderer->extractStructuredData($block);
+                    if (is_array($sd) && $sd !== []) {
+                        $schemas[] = $sd;
+                    }
+                    break;
+                }
+            }
+        }
+        return $schemas;
+    }
+}

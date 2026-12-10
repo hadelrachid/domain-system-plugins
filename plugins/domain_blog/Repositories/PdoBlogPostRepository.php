@@ -1,0 +1,206 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_blog\Repositories;
+
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
+use PDO;
+
+/**
+ * Repositório PDO compatível com SQLite e MySQL/MariaDB para o DomainBlog (SRP / DIP).
+ */
+final class PdoBlogPostRepository implements BlogPostRepositoryInterface
+{
+    private bool $schemaEnsured = false;
+
+    public function __construct(
+        private readonly PDO $pdo
+    ) {
+    }
+
+    public function save(BlogPostDto $post): int
+    {
+        $this->ensureSchema();
+
+        $blocksJson = json_encode(
+            array_map(static fn ($b) => $b->toArray(), $post->blocks),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        ) ?: '[]';
+        $tagsJson = json_encode($post->tags, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+        $now = date('Y-m-d H:i:s');
+        $publishedAt = $post->publishedAt;
+        if ($post->status === 'published' && ($publishedAt === null || $publishedAt === '')) {
+            $publishedAt = $now;
+        }
+
+        if ($post->id !== null && $post->id > 0) {
+            $stmt = $this->pdo->prepare(
+                'UPDATE blog_posts SET type = :type, title = :title, slug = :slug, excerpt = :excerpt,
+                 cover_image_url = :cover, category = :category, tags_json = :tags, blocks_json = :blocks,
+                 status = :status, published_at = :pub_at, updated_at = :upd_at
+                 WHERE id = :id'
+            );
+            $stmt->execute([
+                ':type'     => $post->type,
+                ':title'    => $post->title,
+                ':slug'     => $post->slug,
+                ':excerpt'  => $post->excerpt,
+                ':cover'    => $post->coverImageUrl,
+                ':category' => $post->category,
+                ':tags'     => $tagsJson,
+                ':blocks'   => $blocksJson,
+                ':status'   => $post->status,
+                ':pub_at'   => $publishedAt,
+                ':upd_at'   => $now,
+                ':id'       => $post->id,
+            ]);
+            return $post->id;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO blog_posts (type, title, slug, excerpt, cover_image_url, category, tags_json, blocks_json, status, published_at, created_at, updated_at)
+             VALUES (:type, :title, :slug, :excerpt, :cover, :category, :tags, :blocks, :status, :pub_at, :cre_at, :upd_at)'
+        );
+        $stmt->execute([
+            ':type'     => $post->type,
+            ':title'    => $post->title,
+            ':slug'     => $post->slug,
+            ':excerpt'  => $post->excerpt,
+            ':cover'    => $post->coverImageUrl,
+            ':category' => $post->category,
+            ':tags'     => $tagsJson,
+            ':blocks'   => $blocksJson,
+            ':status'   => $post->status,
+            ':pub_at'   => $publishedAt,
+            ':cre_at'   => $now,
+            ':upd_at'   => $now,
+        ]);
+
+        return (int)$this->pdo->lastInsertId();
+    }
+
+    public function findById(int $id): ?BlogPostDto
+    {
+        $this->ensureSchema();
+        $stmt = $this->pdo->prepare('SELECT * FROM blog_posts WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? BlogPostDto::fromRow($row) : null;
+    }
+
+    public function findBySlug(string $slug, ?string $type = null): ?BlogPostDto
+    {
+        $this->ensureSchema();
+        if ($type !== null && $type !== '') {
+            $stmt = $this->pdo->prepare('SELECT * FROM blog_posts WHERE slug = :slug AND type = :type LIMIT 1');
+            $stmt->execute([':slug' => $slug, ':type' => $type]);
+        } else {
+            $stmt = $this->pdo->prepare('SELECT * FROM blog_posts WHERE slug = :slug LIMIT 1');
+            $stmt->execute([':slug' => $slug]);
+        }
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? BlogPostDto::fromRow($row) : null;
+    }
+
+    public function listPublished(array $filters = [], int $limit = 20, int $offset = 0): array
+    {
+        $filters['status'] = 'published';
+        return $this->listAll($filters, $limit, $offset);
+    }
+
+    public function listAll(array $filters = [], int $limit = 50, int $offset = 0): array
+    {
+        $this->ensureSchema();
+        $where = [];
+        $params = [];
+
+        if (!empty($filters['status'])) {
+            $where[] = 'status = :status';
+            $params[':status'] = (string)$filters['status'];
+        }
+        if (!empty($filters['type'])) {
+            $where[] = 'type = :type';
+            $params[':type'] = (string)$filters['type'];
+        }
+        if (!empty($filters['category'])) {
+            $where[] = 'category = :category';
+            $params[':category'] = (string)$filters['category'];
+        }
+
+        $sql = 'SELECT * FROM blog_posts';
+        if ($where !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY COALESCE(published_at, created_at) DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset);
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        $result = [];
+        foreach ($rows as $r) {
+            if (is_array($r)) {
+                $result[] = BlogPostDto::fromRow($r);
+            }
+        }
+        return $result;
+    }
+
+    public function delete(int $id): bool
+    {
+        $this->ensureSchema();
+        $stmt = $this->pdo->prepare('DELETE FROM blog_posts WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        return $stmt->rowCount() > 0;
+    }
+
+    private function ensureSchema(): void
+    {
+        if ($this->schemaEnsured) {
+            return;
+        }
+        $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        if ($driver === 'sqlite') {
+            $this->pdo->exec(
+                'CREATE TABLE IF NOT EXISTS blog_posts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    type VARCHAR(32) NOT NULL DEFAULT \'article\',
+                    title VARCHAR(255) NOT NULL,
+                    slug VARCHAR(180) NOT NULL UNIQUE,
+                    excerpt TEXT NULL,
+                    cover_image_url TEXT NULL,
+                    category VARCHAR(120) NOT NULL DEFAULT \'Geral\',
+                    tags_json TEXT NULL,
+                    blocks_json LONGTEXT NOT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT \'draft\',
+                    published_at DATETIME NULL,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL
+                )'
+            );
+        } else {
+            $this->pdo->exec(
+                'CREATE TABLE IF NOT EXISTS blog_posts (
+                    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    type VARCHAR(32) NOT NULL DEFAULT \'article\',
+                    title VARCHAR(255) NOT NULL,
+                    slug VARCHAR(180) NOT NULL UNIQUE,
+                    excerpt TEXT NULL,
+                    cover_image_url TEXT NULL,
+                    category VARCHAR(120) NOT NULL DEFAULT \'Geral\',
+                    tags_json TEXT NULL,
+                    blocks_json LONGTEXT NOT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT \'draft\',
+                    published_at DATETIME NULL,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    INDEX idx_blog_status_type (status, type),
+                    INDEX idx_blog_category (category)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+        }
+        $this->schemaEnsured = true;
+    }
+}

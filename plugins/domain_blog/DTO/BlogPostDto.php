@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_blog\DTO;
+
+/**
+ * DTO imutável de um Artigo ou Landing Page no DomainBlog.
+ */
+final readonly class BlogPostDto
+{
+    public const TYPE_ARTICLE = 'article';
+    public const TYPE_LANDING_PAGE = 'landing_page';
+
+    /**
+     * @param list<string> $tags
+     * @param list<ContentBlockDto> $blocks
+     */
+    public function __construct(
+        public string $title,
+        public string $slug,
+        public string $type = self::TYPE_ARTICLE,
+        public string $excerpt = '',
+        public string $coverImageUrl = '',
+        public string $category = 'Geral',
+        public array $tags = [],
+        public array $blocks = [],
+        public string $status = 'draft',
+        public ?string $publishedAt = null,
+        public ?int $id = null,
+        public ?string $createdAt = null,
+        public ?string $updatedAt = null
+    ) {
+    }
+
+    public static function generateSlug(string $title): string
+    {
+        $slug = mb_strtolower(trim($title), 'UTF-8');
+        $trans = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $slug);
+        if (is_string($trans) && $trans !== '') {
+            $slug = $trans;
+        }
+        $slug = preg_replace('/[^a-z0-9]+/', '-', $slug) ?: 'post';
+        $slug = trim($slug, '-');
+        return $slug !== '' ? substr($slug, 0, 90) : 'post-' . substr(bin2hex(random_bytes(3)), 0, 6);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    public static function fromRow(array $row): self
+    {
+        $rawTags = $row['tags_json'] ?? '[]';
+        $tagsDecoded = is_string($rawTags) ? @json_decode($rawTags, true) : (is_array($rawTags) ? $rawTags : []);
+        $tags = [];
+        if (is_array($tagsDecoded)) {
+            foreach ($tagsDecoded as $t) {
+                $v = trim((string)$t);
+                if ($v !== '') {
+                    $tags[] = $v;
+                }
+            }
+        }
+
+        $rawBlocks = $row['blocks_json'] ?? '[]';
+        $blocksDecoded = is_string($rawBlocks) ? @json_decode($rawBlocks, true) : (is_array($rawBlocks) ? $rawBlocks : []);
+        $blocks = [];
+        if (is_array($blocksDecoded)) {
+            foreach ($blocksDecoded as $idx => $b) {
+                if ($b instanceof ContentBlockDto) {
+                    $blocks[] = $b;
+                } elseif (is_array($b)) {
+                    $blocks[] = ContentBlockDto::fromArray($b, (int)$idx);
+                }
+            }
+        }
+
+        $type = strtolower(trim((string)($row['type'] ?? self::TYPE_ARTICLE)));
+        if (!in_array($type, [self::TYPE_ARTICLE, self::TYPE_LANDING_PAGE], true)) {
+            $type = self::TYPE_ARTICLE;
+        }
+
+        $status = strtolower(trim((string)($row['status'] ?? 'draft')));
+        if (!in_array($status, ['draft', 'published'], true)) {
+            $status = 'draft';
+        }
+
+        return new self(
+            title: (string)($row['title'] ?? ''),
+            slug: (string)($row['slug'] ?? ''),
+            type: $type,
+            excerpt: (string)($row['excerpt'] ?? ''),
+            coverImageUrl: (string)($row['cover_image_url'] ?? ''),
+            category: (string)($row['category'] ?? 'Geral'),
+            tags: $tags,
+            blocks: $blocks,
+            status: $status,
+            publishedAt: !empty($row['published_at']) ? (string)$row['published_at'] : null,
+            id: isset($row['id']) ? (int)$row['id'] : null,
+            createdAt: !empty($row['created_at']) ? (string)$row['created_at'] : null,
+            updatedAt: !empty($row['updated_at']) ? (string)$row['updated_at'] : null
+        );
+    }
+}

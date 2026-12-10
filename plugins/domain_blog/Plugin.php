@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_blog;
+
+use DomainSystem\Core\Contracts\OsConnectorInterface;
+use DomainSystem\Core\Contracts\OsExtensionInterface;
+use DomainSystem\Core\Contracts\OsRuntimeInterface;
+use DomainSystem\Core\Plugin\AbstractPlugin;
+use DomainSystem\Core\Routing\Router;
+use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\Controllers\BlogAdminController;
+use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
+use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
+use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
+use Throwable;
+
+/**
+ * Plugin Ring 3: DomainBlog — Motor de Artigos, Reviews e Landing Pages em Blocos (OCP / DIP).
+ */
+final class Plugin extends AbstractPlugin implements OsExtensionInterface
+{
+    public function register(): void
+    {
+    }
+
+    public function osRegister(OsConnectorInterface $os): void
+    {
+        $os->requireLink('core.db');
+        $os->requireLink('core.session');
+        $os->listenHook('admin.menu');
+        $os->listenHook('router.register');
+        $os->listenHook('seo.sitemap.collect');
+    }
+
+    public function osBoot(OsRuntimeInterface $runtime): void
+    {
+        $runtime->singleton(BlogPostRepositoryInterface::class, static function () use ($runtime): BlogPostRepositoryInterface {
+            return new PdoBlogPostRepository($runtime->getLink('core.db'));
+        });
+
+        $runtime->singleton(BlockRendererRegistry::class, static function (): BlockRendererRegistry {
+            return BlockRendererRegistry::createDefault();
+        });
+
+        $runtime->singleton(BlogAdminController::class, static function () use ($runtime): BlogAdminController {
+            return new BlogAdminController(
+                repo: $runtime->make(BlogPostRepositoryInterface::class),
+                session: $runtime->getLink('core.session')
+            );
+        });
+
+        $runtime->singleton(BlogFrontController::class, static function () use ($runtime): BlogFrontController {
+            return new BlogFrontController(
+                repo: $runtime->make(BlogPostRepositoryInterface::class),
+                renderer: $runtime->make(BlockRendererRegistry::class)
+            );
+        });
+
+        $runtime->onHook('admin.menu', static function (array $menus, string $role = 'guest'): array {
+            if ($role === 'admin') {
+                $menus[] = [
+                    'title' => 'Blog & Landing Pages',
+                    'url'   => '/admin/blog',
+                    'icon'  => '✍️',
+                ];
+            }
+            return $menus;
+        });
+
+        $runtime->onHook('router.register', static function (Router $router): void {
+            $router->addRoute('GET', '/admin/blog', [BlogAdminController::class, 'index'], 'domain_blog', ['admin']);
+            $router->addRoute('GET', '/admin/blog/new', [BlogAdminController::class, 'create'], 'domain_blog', ['admin']);
+            $router->addRoute('GET', '/admin/blog/{id}/edit', [BlogAdminController::class, 'edit'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/save', [BlogAdminController::class, 'save'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/{id}/delete', [BlogAdminController::class, 'delete'], 'domain_blog', ['admin']);
+
+            $router->addRoute('GET', '/blog', [BlogFrontController::class, 'index'], 'domain_blog');
+            $router->addRoute('GET', '/blog/{slug}', [BlogFrontController::class, 'showPost'], 'domain_blog');
+            $router->addRoute('GET', '/lp/{slug}', [BlogFrontController::class, 'showLandingPage'], 'domain_blog');
+        });
+
+        $runtime->onHook('seo.sitemap.collect', static function (array $urls, string $baseUrl = '') use ($runtime): array {
+            try {
+                /** @var BlogPostRepositoryInterface $repo */
+                $repo = $runtime->make(BlogPostRepositoryInterface::class);
+                $cleanBase = rtrim($baseUrl, '/');
+                foreach ($repo->listPublished([], 200, 0) as $post) {
+                    $prefix = $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '/lp/' : '/blog/';
+                    $urls[] = [
+                        'loc'        => $cleanBase . $prefix . $post->slug,
+                        'lastmod'    => substr((string)($post->updatedAt ?? $post->publishedAt ?? date('Y-m-d')), 0, 10),
+                        'changefreq' => 'weekly',
+                        'priority'   => $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '0.9' : '0.8',
+                    ];
+                }
+            } catch (Throwable $e) {
+                error_log('[DomainBlog][seo.sitemap.collect] ' . $e->getMessage());
+            }
+            return $urls;
+        });
+    }
+}

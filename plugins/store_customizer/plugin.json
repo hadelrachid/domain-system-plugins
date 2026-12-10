@@ -1,0 +1,10 @@
+{
+    "name": "store_customizer",
+    "version": "1.0.0",
+    "author": "Rachid",
+    "description": "Painel White-Label de Identidade Visual para lojas DomainDrop + FlexTheme: configure nome, logo, cores, modo claro/escuro, menus do header, hero, WhatsApp, redes sociais, GTM e rodapé sem editar código.",
+    "display_name": "Store Customizer",
+    "admin_url": "/admin/store-customizer",
+    "core": false,
+    "os_version": "2.9"
+}
