@@ -24,15 +24,24 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     .dblog-stylebar button.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
     .dblog-color-chip { display: inline-flex; align-items: center; gap: 5px; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 2px 7px; font-weight: 600; }
     .dblog-color-chip input[type="color"] { width: 18px; height: 18px; border: none; background: transparent; padding: 0; cursor: pointer; }
-    .dblog-mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; }
+    .dblog-mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; }
     .dblog-mode-tab { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
     .dblog-mode-tab.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
-    .dblog-web-preview { display: none; background: #ffffff; color: #0f172a; border-radius: 16px; padding: 28px 32px; line-height: 1.75; border: 1px solid rgba(15,23,42,0.15); box-shadow: 0 12px 32px rgba(2,6,23,0.2); }
-    .dblog-web-preview h1, .dblog-web-preview h2, .dblog-web-preview h3, .dblog-web-preview h4 { color: #0f172a; font-weight: 800; line-height: 1.28; }
-    .dblog-web-preview h1 { margin: 0 0 10px; font-size: 28px; }
-    .dblog-web-preview p, .dblog-web-preview li { color: #1e293b; font-size: 16px; }
-    .dblog-web-preview strong, .dblog-web-preview summary { color: #0f172a; }
-    .dblog-web-preview .pv-lead { margin: 0 0 18px; font-size: 16px; color: #334155; }
+    .dblog-pv-themes { display: none; gap: 6px; align-items: center; }
+    .dblog-pv-theme-btn { background: #0c1117; border: 1px solid rgba(255,255,255,0.2); color: #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .dblog-pv-theme-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+    .dblog-web-preview { display: none; border-radius: 16px; padding: 28px 32px; line-height: 1.75; border: 1px solid rgba(15,23,42,0.18); box-shadow: 0 12px 32px rgba(2,6,23,0.25); }
+    .dblog-web-preview.pv-light { background: #ffffff !important; color: #0f172a !important; }
+    .dblog-web-preview.pv-light h1, .dblog-web-preview.pv-light h2, .dblog-web-preview.pv-light h3, .dblog-web-preview.pv-light h4, .dblog-web-preview.pv-light strong, .dblog-web-preview.pv-light summary { color: #0f172a !important; }
+    .dblog-web-preview.pv-light p, .dblog-web-preview.pv-light li { color: #1e293b !important; }
+    .dblog-web-preview.pv-dark { background: #0f172a !important; color: #f8fafc !important; border-color: rgba(255,255,255,0.16); }
+    .dblog-web-preview.pv-dark h1, .dblog-web-preview.pv-dark h2, .dblog-web-preview.pv-dark h3, .dblog-web-preview.pv-dark h4, .dblog-web-preview.pv-dark strong, .dblog-web-preview.pv-dark summary { color: #ffffff !important; }
+    .dblog-web-preview.pv-dark p, .dblog-web-preview.pv-dark li { color: #e2e8f0 !important; }
+    .dblog-web-preview.pv-contrast { background: #000000 !important; color: #ffffff !important; border: 2px solid #fde047; }
+    .dblog-web-preview.pv-contrast h1, .dblog-web-preview.pv-contrast h2, .dblog-web-preview.pv-contrast h3, .dblog-web-preview.pv-contrast h4, .dblog-web-preview.pv-contrast strong, .dblog-web-preview.pv-contrast summary { color: #fde047 !important; }
+    .dblog-web-preview.pv-contrast p, .dblog-web-preview.pv-contrast li { color: #ffffff !important; }
+    .dblog-web-preview h1 { margin: 0 0 10px; font-size: 28px; font-weight: 800; line-height: 1.25; }
+    .dblog-web-preview .pv-lead { margin: 0 0 18px; font-size: 16px; opacity: 0.9; }
     .dblog-web-preview .pv-cover { width: 100%; aspect-ratio: 16 / 9; max-height: 380px; object-fit: cover; border-radius: 12px; margin-bottom: 22px; display: block; }
     .dblog-field-lbl { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 3px; }
     @media (max-width: 860px) {
@@ -155,11 +164,19 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
 
             <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 18px;">
                 <div class="dblog-mode-tabs" role="tablist">
-                    <button type="button" id="dblogTabEdit" class="dblog-mode-tab active" onclick="setEditorMode('edit')">Modo Edição</button>
-                    <button type="button" id="dblogTabPreview" class="dblog-mode-tab" onclick="setEditorMode('preview')">Visualizar na Web (Ao Vivo)</button>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" id="dblogTabEdit" class="dblog-mode-tab active" onclick="setEditorMode('edit')">Modo Edição</button>
+                        <button type="button" id="dblogTabPreview" class="dblog-mode-tab" onclick="setEditorMode('preview')">Visualizar na Web (Ao Vivo)</button>
+                    </div>
+                    <div id="dblogPvThemes" class="dblog-pv-themes">
+                        <span style="font-size: 11.5px; color: #94a3b8;">Fundo:</span>
+                        <button type="button" id="dblogPvLight" class="dblog-pv-theme-btn active" onclick="setPreviewTheme('light')">Claro</button>
+                        <button type="button" id="dblogPvDark" class="dblog-pv-theme-btn" onclick="setPreviewTheme('dark')">Escuro</button>
+                        <button type="button" id="dblogPvContrast" class="dblog-pv-theme-btn" onclick="setPreviewTheme('contrast')">Alto Contraste</button>
+                    </div>
                 </div>
                 <div id="dblogBlocksContainer" style="display: grid; gap: 12px;"></div>
-                <div id="dblogWebPreview" class="dblog-web-preview" aria-live="polite"></div>
+                <div id="dblogWebPreview" class="dblog-web-preview pv-light" aria-live="polite"></div>
             </section>
         </div>
 
@@ -338,20 +355,34 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         pv.innerHTML = out;
     }
 
+    window.setPreviewTheme = function (theme) {
+        const boxPrev = document.getElementById('dblogWebPreview');
+        if (!boxPrev) return;
+        boxPrev.classList.remove('pv-light', 'pv-dark', 'pv-contrast');
+        boxPrev.classList.add('pv-' + theme);
+        ['Light', 'Dark', 'Contrast'].forEach((k) => {
+            const btn = document.getElementById('dblogPv' + k);
+            if (btn) btn.classList.toggle('active', k.toLowerCase() === theme);
+        });
+    };
+
     window.setEditorMode = function (mode) {
         const boxEdit = document.getElementById('dblogBlocksContainer');
         const boxPrev = document.getElementById('dblogWebPreview');
         const tEdit = document.getElementById('dblogTabEdit');
         const tPrev = document.getElementById('dblogTabPreview');
+        const pvThemes = document.getElementById('dblogPvThemes');
         if (mode === 'preview') {
             renderWebPreview();
             if (boxEdit) boxEdit.style.display = 'none';
             if (boxPrev) boxPrev.style.display = 'block';
+            if (pvThemes) pvThemes.style.display = 'flex';
             if (tEdit) tEdit.classList.remove('active');
             if (tPrev) tPrev.classList.add('active');
         } else {
             if (boxEdit) boxEdit.style.display = 'grid';
             if (boxPrev) boxPrev.style.display = 'none';
+            if (pvThemes) pvThemes.style.display = 'none';
             if (tEdit) tEdit.classList.add('active');
             if (tPrev) tPrev.classList.remove('active');
         }
