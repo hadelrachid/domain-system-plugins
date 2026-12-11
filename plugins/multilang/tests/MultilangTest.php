@@ -202,4 +202,18 @@ final class MultilangTest extends TestCase
         $this->assertSame(200, $adminResp->getStatusCode());
         $this->assertStringContainsString('DomainMultiLang', $adminResp->getContent());
     }
+
+    public function testCommerceCurrencyResolverHonorsOrderCurrencyAndPixPolicy(): void
+    {
+        if (!class_exists(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::class)) {
+            $this->markTestSkipped('Plugin commerce não está instalado neste ambiente isolado.');
+        }
+
+        $this->assertSame('EUR', \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency(null, ['currency' => 'EUR']));
+        $this->assertSame('USD', \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency(null, ['currency' => 'usd']));
+        $this->assertSame('BRL', \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency(null, []));
+        $this->assertTrue(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed('BRL'));
+        $this->assertFalse(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed('EUR'));
+        $this->assertFalse(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed('USD'));
+    }
 }

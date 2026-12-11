@@ -89,7 +89,7 @@ class StripeGateway implements PaymentGatewayInterface
         $orderRef = (string)($orderData['order_ref'] ?? ('ORD_' . uniqid('', true)));
         $total = (float)($orderData['total'] ?? 0.0);
         $studentEmail = (string)($orderData['student_email'] ?? 'aluno@exemplo.com');
-        $currency = strtolower((string)($this->settings?->get('active_currency', 'BRL') ?: 'BRL'));
+        $currency = strtolower(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency($this->settings, $orderData));
 
         if ($total <= 0.0) {
             return PaymentResult::failure($orderRef, 'Valor do pedido inválido para cobrança no Stripe.', 'stripe');

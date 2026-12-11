@@ -124,6 +124,11 @@ class SeoMiddleware implements MiddlewareInterface
                     ob_start();
                     require $mainLayout;
                     $content = ob_get_clean();
+
+                    // 2.1. SEO Internacional (DomainMultiLang): ajusta <html lang> e injeta hreflang
+                    if (isset($layoutData['i18n']) && is_array($layoutData['i18n'])) {
+                        $content = $this->applyInternationalSeo((string)$content, $layoutData['i18n'], $originUrl, $uri);
+                    }
                 }
             }
 
@@ -133,5 +138,53 @@ class SeoMiddleware implements MiddlewareInterface
         }
 
         return $response;
+    }
+
+    /**
+     * Ajusta `<html lang="...">` e injeta tags `<link rel="alternate" hreflang="...">`
+     * quando o plugin DomainMultiLang (`$layoutData['i18n']`) estiver ativo.
+     *
+     * @param array<string, mixed> $i18n
+     */
+    private function applyInternationalSeo(string $html, array $i18n, string $originUrl, string $uri): string
+    {
+        $locale = preg_replace('/[^a-zA-Z-]/', '', (string)($i18n['locale'] ?? '')) ?: '';
+        if ($locale !== '') {
+            if (preg_match('/<html\b[^>]*\blang=["\'][^"\']*["\']/i', $html) === 1) {
+                $html = (string)preg_replace(
+                    '/(<html\b[^>]*\blang=["\'])[^"\']*(["\'])/i',
+                    '${1}' . htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') . '${2}',
+                    $html,
+                    1
+                );
+            } else {
+                $html = (string)preg_replace(
+                    '/<html\b/i',
+                    '<html lang="' . htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') . '"',
+                    $html,
+                    1
+                );
+            }
+        }
+
+        $enabledLocales = is_array($i18n['enabled_locales'] ?? null) ? $i18n['enabled_locales'] : [];
+        if (count($enabledLocales) > 1 && stripos($html, 'hreflang=') === false && stripos($html, '</head>') !== false) {
+            $cleanPath = '/' . ltrim(explode('?', $uri)[0], '/');
+            $absUrl = rtrim($originUrl, '/') . $cleanPath;
+            $escUrl = htmlspecialchars($absUrl, ENT_QUOTES, 'UTF-8');
+            $tags = '';
+            foreach ($enabledLocales as $loc) {
+                $safeLoc = preg_replace('/[^a-zA-Z-]/', '', (string)$loc);
+                if ($safeLoc !== '') {
+                    $tags .= '<link rel="alternate" hreflang="' . htmlspecialchars($safeLoc, ENT_QUOTES, 'UTF-8') . '" href="' . $escUrl . '">';
+                }
+            }
+            if ($tags !== '') {
+                $tags .= '<link rel="alternate" hreflang="x-default" href="' . $escUrl . '">';
+                $html = (string)preg_replace('/<\/head>/i', $tags . '</head>', $html, 1);
+            }
+        }
+
+        return $html;
     }
 }

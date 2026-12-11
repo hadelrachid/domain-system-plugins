@@ -644,6 +644,24 @@ class DropshipFrontController
                 } catch (\Throwable $ignored) {
                 }
 
+                $seoCurrency = 'BRL';
+                $seoCountry = 'BR';
+                $seoPrice = $price;
+                $seoShippingRate = $shippingRate;
+                try {
+                    if (isset($GLOBALS['app']) && interface_exists(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
+                        $c = $GLOBALS['app']->getContainer();
+                        if ($c->has(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
+                            $ml = $c->make(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class);
+                            $seoCurrency = $ml->getCurrencyCode();
+                            $seoCountry = $ml->getCountryCode();
+                            $seoPrice = $ml->convertMoney((float)$price, $ml->getConfig()->baseCurrency, $seoCurrency);
+                            $seoShippingRate = $ml->convertMoney((float)$shippingRate, $ml->getConfig()->baseCurrency, $seoCurrency);
+                        }
+                    }
+                } catch (\Throwable $ignored) {
+                }
+
                 $seo->addJsonLd($builder->buildProduct([
                     'name'             => $title,
                     'description'      => $description,
@@ -652,22 +670,22 @@ class DropshipFrontController
                     'mpn'              => $sku,
                     'gtin'             => $gtinCode,
                     'brand'            => $brandName,
-                    'price'            => $price,
-                    'currency'         => 'BRL',
+                    'price'            => $seoPrice,
+                    'currency'         => $seoCurrency,
                     'in_stock'         => ((string)($product->status ?? 'published')) === 'published',
                     'url'              => $productUrl,
                     'rating_value'     => $realRatingValue,
                     'review_count'     => $realReviewCount,
                     'reviews'          => $realReviews,
                     'return_policy'    => [
-                        'country'     => 'BR',
+                        'country'     => $seoCountry,
                         'days'        => 7,
                         'free_return' => true,
                     ],
                     'shipping_details' => [
-                        'country'      => 'BR',
-                        'rate'         => $shippingRate,
-                        'currency'     => 'BRL',
+                        'country'      => $seoCountry,
+                        'rate'         => $seoShippingRate,
+                        'currency'     => $seoCurrency,
                         'handling_min' => 1,
                         'handling_max' => $isBrazil ? 2 : 3,
                         'transit_min'  => $isBrazil ? 3 : 12,

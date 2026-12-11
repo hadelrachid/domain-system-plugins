@@ -89,7 +89,7 @@ class PayPalGateway implements PaymentGatewayInterface
     {
         $orderRef = (string)($orderData['order_ref'] ?? ('ORD_' . uniqid('', true)));
         $total = (float)($orderData['total'] ?? 0.0);
-        $currency = strtoupper((string)($this->settings?->get('active_currency', 'BRL') ?: 'BRL'));
+        $currency = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency($this->settings, $orderData);
 
         if ($total <= 0.0) {
             return PaymentResult::failure($orderRef, 'Valor do pedido inválido para cobrança no PayPal.', 'paypal');

@@ -162,7 +162,7 @@ final class CartController
         $snapshot = [
             'title'       => $resolved->getTitle(),
             'unit_price'  => round($resolved->getPrice(), 2),
-            'currency'    => 'BRL',
+            'currency'    => \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency(),
             'store_scope' => $resolvedType,
             'metadata'    => [
                 'thumbnail'       => $resolved->getThumbnailUrl(),
