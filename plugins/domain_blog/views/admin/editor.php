@@ -149,6 +149,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('paragraph')">¶ Parágrafo</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image')">🖼️ Imagem</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('video')">🎬 Vídeo (YouTube / Vimeo)</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('table')" style="background: rgba(212,175,55,0.16); border-color: rgba(212,175,55,0.45); color: #fde68a;">📊 Tabela (Medidas / Comparativo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛍️ Card de Oferta (UTM)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('pros_cons')">⚖️ Prós &amp; Contras</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('faq')" style="background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: #7dd3fc;">❓ FAQ (Schema.org)</button>
@@ -328,6 +329,22 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 } else if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(vu) && /^(https?:\/\/|\/(?!\/|\\))/i.test(vu)) {
                     out += '<figure style="margin:20px 0;"><video controls preload="metadata" src="' + esc(vu) + '" style="width:100%;border-radius:12px;display:block;background:#0f172a;"></video>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
                 }
+            } else if (b.type === 'table') {
+                const splitCells = (line) => String(line || '').trim().replace(/^[\*\-•]\s+/, '').replace(/^\|+|\|+$/g, '').split('|').map(s => s.trim());
+                const headers = Array.isArray(d.headers) ? d.headers : (String(d.headers || '').trim() ? splitCells(d.headers) : []);
+                const rawRows = Array.isArray(d.rows) ? d.rows : String(d.rows || '').split(/\r?\n/).filter(l => l.trim() !== '').map(splitCells);
+                const rows = rawRows.filter(r => r.length && !r.every(c => /^:?-{2,}:?$/.test(c)));
+                if (headers.length || rows.length) {
+                    out += '<figure style="margin:24px 0;">';
+                    if (d.caption) out += '<div style="font-size:14.5px;font-weight:800;margin-bottom:8px;">' + esc(d.caption) + '</div>';
+                    out += '<div style="width:100%;overflow-x:auto;border-radius:12px;border:1.5px solid rgba(212,175,55,0.5);background:#ffffff;">';
+                    out += '<table style="width:100%;border-collapse:collapse;font-size:14px;color:#1e293b;">';
+                    if (headers.length) {
+                        out += '<thead><tr>' + headers.map(h => '<th style="background:#0f172a;color:#F0D060;font-weight:800;text-align:left;padding:11px 14px;border-bottom:2px solid #D4AF37;white-space:nowrap;">' + renderInlinePreview(h) + '</th>').join('') + '</tr></thead>';
+                    }
+                    out += '<tbody>' + rows.map((r, ri) => '<tr style="background:' + (ri % 2 === 1 ? '#f8fafc' : '#ffffff') + ';">' + r.map((c, ci) => '<td style="padding:10px 14px;border-bottom:1px solid rgba(15,23,42,0.08);' + (ci === 0 ? 'font-weight:800;color:#0f172a;white-space:nowrap;' : '') + '">' + renderInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody>';
+                    out += '</table></div></figure>';
+                }
             } else if (b.type === 'product_offer' && (d.title || '').trim()) {
                 out += '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:#ecfdf5;border:2px solid #059669;border-radius:14px;padding:18px;margin:22px 0;">'
                     + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<img src="' + esc(d.image_url.trim()) + '" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:10px;">' : '')
@@ -425,6 +442,24 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     <input type="text" placeholder="URL do vídeo (YouTube, YouTube Shorts, Vimeo ou .mp4/.webm)" value="${esc(d.url)}" oninput="updBlock(${i},'url',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                     <input type="text" placeholder="Título / Legenda do vídeo (opcional)" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                 </div>`;
+            } else if (b.type === 'table') {
+                const hdrStr = Array.isArray(d.headers) ? d.headers.join(' | ') : (d.headers || '');
+                const rowsStr = Array.isArray(d.rows) ? d.rows.map(r => Array.isArray(r) ? r.join(' | ') : r).join('\n') : (d.rows || '');
+                fields = `<div style="display:grid;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <label class="dblog-field-lbl" style="margin:0;">Título / Legenda da Tabela (opcional)</label>
+                        <button type="button" onclick="fillSizeTablePreset(${i})" style="background:rgba(212,175,55,0.18);border:1px solid rgba(212,175,55,0.45);color:#fde68a;padding:4px 10px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;">📏 Modelo Tabela de Medidas (P–GG)</button>
+                    </div>
+                    <input type="text" placeholder="Ex: Guia de Medidas em Centímetros" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    <div>
+                        <label class="dblog-field-lbl">Colunas (separe com |)</label>
+                        <input type="text" placeholder="Tamanho | Cintura | Quadril | Comprimento" value="${esc(hdrStr)}" oninput="updBlock(${i},'headers',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label class="dblog-field-lbl">Linhas (1 linha por registro, colunas separadas por |)</label>
+                        <textarea rows="5" placeholder="P | 64–72 cm | 88–96 cm | 98–100 cm&#10;M | 72–80 cm | 96–104 cm | 100–102 cm" oninput="updBlock(${i},'rows',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;font-family:monospace;font-size:12.5px;">${esc(rowsStr)}</textarea>
+                    </div>
+                </div>`;
             } else if (b.type === 'product_offer') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                     <div><label class="dblog-field-lbl">Nome do Produto *</label><input type="text" placeholder="Ex: Calça Feminina Cintura Alta..." value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
@@ -487,8 +522,28 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
     };
 
+    window.fillSizeTablePreset = function (idx) {
+        if (!blocks[idx]) return;
+        blocks[idx].data = {
+            caption: 'Guia de Medidas Reais (em cm)',
+            headers: 'Tamanho | Cintura | Quadril | Comprimento',
+            rows: 'P | 64–72 cm | 88–96 cm | 98–100 cm\nM | 72–80 cm | 96–104 cm | 100–102 cm\nG | 80–88 cm | 104–112 cm | 102–104 cm\nGG | 88–96 cm | 112–120 cm | 104–106 cm'
+        };
+        renderBlocks();
+    };
+
     window.addBlogBlock = function (type) {
-        blocks.push({ type: type, data: type === 'faq' ? { items: [{ q: '', a: '' }] } : {}, position: blocks.length });
+        let initialData = {};
+        if (type === 'faq') {
+            initialData = { items: [{ q: '', a: '' }] };
+        } else if (type === 'table') {
+            initialData = {
+                caption: 'Guia de Medidas Reais (em cm)',
+                headers: 'Tamanho | Cintura | Quadril | Comprimento',
+                rows: 'P | 64–72 cm | 88–96 cm | 98–100 cm\nM | 72–80 cm | 96–104 cm | 100–102 cm\nG | 80–88 cm | 104–112 cm | 102–104 cm\nGG | 88–96 cm | 112–120 cm | 104–106 cm'
+            };
+        }
+        blocks.push({ type: type, data: initialData, position: blocks.length });
         renderBlocks();
         const container = document.getElementById('dblogBlocksContainer');
         if (container && container.lastElementChild) {

@@ -158,6 +158,13 @@ final class ContentBlockValidator
                 }
                 break;
 
+            case 'table':
+                $rows = \DomainSystem\Plugins\domain_blog\Blocks\TableBlockRenderer::parseRows($data['rows'] ?? []);
+                if (count($rows) > 100) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (table): limite máximo de 100 linhas excedido.");
+                }
+                break;
+
             case 'faq':
                 if (isset($data['items']) && !is_array($data['items'])) {
                     throw new InvalidArgumentException("Bloco #{$pos} (faq): campo 'items' deve ser uma lista.");

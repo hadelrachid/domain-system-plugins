@@ -57,6 +57,17 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JS
     .dblog-video-wrap iframe, .dblog-video-wrap video { width: 100%; height: 100%; border: 0; display: block; }
     .dblog-caption { font-size: 13px; color: #475569; text-align: center; margin-top: 8px; }
 
+    .dblog-table-block { margin: 26px 0; }
+    .dblog-table-caption { font-size: 14.5px; font-weight: 800; color: #0f172a; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .dblog-table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1.5px solid rgba(212,175,55,0.45); box-shadow: 0 8px 22px rgba(2,6,23,0.08); background: #ffffff; }
+    .dblog-table { width: 100%; border-collapse: collapse; min-width: 440px; font-size: 14.5px; color: #1e293b; }
+    .dblog-table thead th { background: #0f172a; color: #F0D060; font-weight: 800; text-align: left; padding: 13px 16px; border-bottom: 2px solid #D4AF37; white-space: nowrap; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .dblog-table tbody td { padding: 12px 16px; border-bottom: 1px solid rgba(15,23,42,0.08); line-height: 1.45; }
+    .dblog-table tbody tr.dblog-table-alt td { background: #f8fafc; }
+    .dblog-table tbody tr:last-child td { border-bottom: none; }
+    .dblog-table tbody tr:hover td { background: #fefce8; }
+    .dblog-table td.dblog-table-key { font-weight: 800; color: #0f172a; white-space: nowrap; }
+
     .dblog-pros-cons { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 24px 0; }
     .dblog-pros { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 16px 18px; color: #064e3b; }
     .dblog-cons { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 16px 18px; color: #78350f; }

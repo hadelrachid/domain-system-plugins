@@ -718,4 +718,22 @@ final class DomainBlogTest extends TestCase
         $this->assertStringEndsWith('/blog/calca-montaria-review', $url);
         $this->assertStringStartsWith('/', $url);
     }
+
+    public function testTableBlockRendererFormatsSizeGuideEscapesXssAndSkipsMarkdownSeparators(): void
+    {
+        $html = $this->registry->renderAll([
+            new ContentBlockDto('table', [
+                'caption' => 'Guia de Medidas',
+                'headers' => 'Tamanho | Cintura | Quadril | Comprimento',
+                'rows'    => "|---|---|---|---|\n* P | 64–72 cm | 88–96 cm | 98–100 cm\nM | **72–80 cm** | <script>alert(1)</script> | 100–102 cm",
+            ], 0),
+        ]);
+
+        $this->assertStringContainsString('<table class="dblog-table">', $html);
+        $this->assertStringContainsString('<th>Tamanho</th>', $html);
+        $this->assertStringContainsString('<td class="dblog-table-key">P</td>', $html);
+        $this->assertStringContainsString('<strong>72–80 cm</strong>', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringNotContainsString('---', $html);
+    }
 }
