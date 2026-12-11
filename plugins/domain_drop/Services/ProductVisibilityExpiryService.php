@@ -129,11 +129,13 @@ final class ProductVisibilityExpiryService
             ];
         }
 
-        // 1. Se API oficial estiver disponível e produto tiver ID AliExpress, valida se o anúncio continua ativo
-        $aeId = preg_replace('/\D/', '', $product->aliexpressId) ?: '';
+        // 1. Se API oficial estiver disponível e produto for AliExpress real (não OWN_*/SANDBOX_*), valida se o anúncio continua ativo
+        $aeId = (new ProductFulfillmentPolicy())->allowsAliExpressPriceSync($product)
+            ? (preg_replace('/\D/', '', $product->aliexpressId) ?: '')
+            : '';
         if ($this->apiClient !== null && $aeId !== '') {
             try {
-                $resp = $this->apiClient->getProductDetails($aeId, 'pt', 'USD');
+                $resp = $this->apiClient->getProductDetails($aeId);
                 $result = $resp['aliexpress_ds_product_get_response']['result'] ?? ($resp['result'] ?? $resp);
                 if (is_array($result) && !empty($result)) {
                     $baseInfo = is_array($result['ae_item_base_info_dto'] ?? null) ? $result['ae_item_base_info_dto'] : [];

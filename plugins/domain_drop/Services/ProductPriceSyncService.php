@@ -110,6 +110,8 @@ final class ProductPriceSyncService
                 ?? [];
             if (!is_array($skuList)) {
                 $skuList = [];
+            } elseif ($skuList !== [] && !array_is_list($skuList)) {
+                $skuList = [$skuList];
             }
 
             $minPrice = null;

@@ -404,7 +404,8 @@ class PayPalGateway implements PaymentGatewayInterface
 
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+            $payload = $data === [] ? '{}' : (json_encode($data) ?: '{}');
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
         }
 
         $res = curl_exec($ch);

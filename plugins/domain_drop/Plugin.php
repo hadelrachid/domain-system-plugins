@@ -67,6 +67,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->requireLink('core.db');
         $os->requireLink('core.session');
         $os->requireLink('core.theme');
+        $os->requireLink('core.events');
         if (method_exists($os, 'optionalLink')) {
             $os->optionalLink('core.i18n');
         }

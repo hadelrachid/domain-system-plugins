@@ -2321,6 +2321,10 @@ class ProductMiningService implements ProductMiningServiceInterface
             foreach ($products as $prod) {
                 $checked++;
                 try {
+                    if (!(new ProductFulfillmentPolicy())->allowsAliExpressPriceSync($prod)) {
+                        $unchanged++;
+                        continue;
+                    }
                     $aeId = (string)$prod->aliexpressId;
                     if ($aeId === '') {
                         continue;
@@ -2663,6 +2667,9 @@ class ProductMiningService implements ProductMiningServiceInterface
         $deleted = 0;
         $products = $this->repository->list(['status' => 'published'], $batchLimit, 0);
         foreach ($products as $prod) {
+            if (!(new ProductFulfillmentPolicy())->allowsAliExpressPriceSync($prod)) {
+                continue;
+            }
             $aeId = (string)$prod->aliexpressId;
             if ($aeId === '' || $prod->id === null || $prod->id <= 0) {
                 continue;
@@ -2688,6 +2695,15 @@ class ProductMiningService implements ProductMiningServiceInterface
      */
     public function checkLiveProductAvailability(DropshipProductDto $product, string $skuId = ''): array
     {
+        if (!(new ProductFulfillmentPolicy())->allowsAliExpressPriceSync($product)) {
+            return [
+                'available'    => true,
+                'reason'       => 'own_inventory',
+                'message'      => 'Produto de estoque próprio disponível.',
+                'stock'        => isset($product->attributes['stock_quantity']) ? (int)$product->attributes['stock_quantity'] : null,
+                'stock_source' => 'local_inventory',
+            ];
+        }
         $aeId = trim((string)$product->aliexpressId);
 
         // 1. Consulta o SDK oficial do AliExpress uma única vez (disponibilidade + estoque)
