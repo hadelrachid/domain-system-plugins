@@ -42,6 +42,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('seo.sitemap.collect');
         $os->listenHook('theme.layout.data');
+        $os->provideHook('domain_blog.blocks.register');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -77,7 +78,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $registry = BlockRendererRegistry::createDefault(
                 $catalogProvider instanceof BlogProductCatalogProviderInterface ? $catalogProvider : null
             );
-            $runtime->emit('domain_blog.blocks.register', $registry);
+            $runtime->dispatchHook('domain_blog.blocks.register', $registry);
             return $registry;
         });
 

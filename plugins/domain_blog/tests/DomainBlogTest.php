@@ -544,4 +544,42 @@ final class DomainBlogTest extends TestCase
         $this->assertStringNotContainsString('50,00', $outHtml);
         $this->assertStringNotContainsString('dblog-offer-cta', $outHtml);
     }
+
+    public function testPluginOsRegisterAndOsBootResolveFrontControllerThroughRealOsRuntime(): void
+    {
+        $container = new \DomainSystem\Core\Container\Container();
+        $events = new \DomainSystem\Core\Events\EventDispatcher();
+        $links = new \DomainSystem\Core\Plugin\LinkRegistry($container);
+
+        $connMock = $this->createMock(DatabaseConnectionInterface::class);
+        $connMock->method('getPdo')->willReturn($this->pdo);
+        $sessionMock = $this->createMock(SessionManagerInterface::class);
+        $sessionMock->method('getCsrfToken')->willReturn('tok_boot');
+
+        $container->singleton('core.db.service', static fn () => $connMock);
+        $container->singleton('core.session.service', static fn () => $sessionMock);
+        $coreConnector = new \DomainSystem\Core\Plugin\OsConnector('core');
+        $coreConnector->provideLink('core.db', 'core.db.service');
+        $coreConnector->provideLink('core.session', 'core.session.service');
+        $links->registerConnector('core', $coreConnector);
+
+        $connector = new \DomainSystem\Core\Plugin\OsConnector('domain_blog');
+        $plugin = new \DomainSystem\Plugins\domain_blog\Plugin(dirname(__DIR__));
+        $plugin->osRegister($connector);
+
+        $runtime = new \DomainSystem\Core\Plugin\OsRuntime(
+            $container,
+            $connector,
+            $links,
+            $events,
+            'DomainSystem\\Plugins\\domain_blog\\'
+        );
+        $plugin->osBoot($runtime);
+
+        $front = $runtime->make(BlogFrontController::class);
+        $this->assertInstanceOf(BlogFrontController::class, $front);
+
+        $resp = $front->index(new Request());
+        $this->assertSame(200, $resp->getStatusCode());
+    }
 }
