@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\multilang;
+
+use DomainSystem\Core\Contracts\OsConnectorInterface;
+use DomainSystem\Core\Contracts\OsExtensionInterface;
+use DomainSystem\Core\Contracts\OsRuntimeInterface;
+use DomainSystem\Core\Http\Request;
+use DomainSystem\Core\Plugin\AbstractPlugin;
+use DomainSystem\Core\Routing\Router;
+use DomainSystem\Plugins\multilang\Contracts\ContentTranslationRepositoryInterface;
+use DomainSystem\Plugins\multilang\Contracts\CurrencyFormatterInterface;
+use DomainSystem\Plugins\multilang\Contracts\LocaleDetectorInterface;
+use DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface;
+use DomainSystem\Plugins\multilang\Contracts\TranslatorInterface;
+use DomainSystem\Plugins\multilang\Controllers\LocaleSwitchController;
+use DomainSystem\Plugins\multilang\Controllers\MultilangAdminController;
+use DomainSystem\Plugins\multilang\Repositories\PdoContentTranslationRepository;
+use DomainSystem\Plugins\multilang\Services\CurrencyFormatterService;
+use DomainSystem\Plugins\multilang\Services\FileDictionaryTranslator;
+use DomainSystem\Plugins\multilang\Services\MultilangConfigStore;
+use DomainSystem\Plugins\multilang\Services\MultilangManager;
+use DomainSystem\Plugins\multilang\Services\VisitorLocaleDetector;
+use Throwable;
+
+/**
+ * Plugin Oficial DomainMultiLang (`multilang`) — Multi-Idioma (PT/ES/EN) & Multi-Moeda (BRL/EUR/USD/GBP).
+ * Arquitetura Ring 3 desacoplada: expõe `core.i18n` (`MultilangManagerInterface`) via OS Link.
+ */
+final class Plugin extends AbstractPlugin implements OsExtensionInterface
+{
+    public function register(): void
+    {
+    }
+
+    public function boot(): void
+    {
+    }
+
+    public function osRegister(OsConnectorInterface $os): void
+    {
+        $os->requireLink('core.db');
+        $os->requireLink('core.session');
+        $os->provideLink('core.i18n', MultilangManagerInterface::class);
+        $os->provideHook('multilang.translations.register');
+        $os->provideHook('multilang.locale.resolved');
+        $os->listenHook('router.before_dispatch');
+        $os->listenHook('admin.menu');
+        $os->listenHook('router.register');
+        $os->listenHook('theme.layout.data');
+    }
+
+    public function osBoot(OsRuntimeInterface $runtime): void
+    {
+        $pluginDir = $this->path !== '' ? $this->path : __DIR__;
+        $rootStorage = defined('BASE_PATH')
+            ? rtrim((string)BASE_PATH, '/\\') . '/storage/multilang/config.json'
+            : dirname($pluginDir, 3) . '/storage/multilang/config.json';
+
+        $runtime->singleton(MultilangConfigStore::class, static fn (): MultilangConfigStore => new MultilangConfigStore($rootStorage));
+
+        $runtime->singleton(LocaleDetectorInterface::class, static function () use ($runtime): LocaleDetectorInterface {
+            return new VisitorLocaleDetector($runtime->make(MultilangConfigStore::class));
+        });
+
+        $runtime->singleton(CurrencyFormatterInterface::class, static function () use ($runtime): CurrencyFormatterInterface {
+            return new CurrencyFormatterService($runtime->make(MultilangConfigStore::class));
+        });
+
+        $runtime->singleton(TranslatorInterface::class, static function () use ($pluginDir, $runtime): TranslatorInterface {
+            $translator = new FileDictionaryTranslator($pluginDir . '/lang');
+            $runtime->dispatchHook('multilang.translations.register', $translator);
+            return $translator;
+        });
+
+        $runtime->singleton(ContentTranslationRepositoryInterface::class, static function () use ($runtime): ContentTranslationRepositoryInterface {
+            $db = $runtime->getLink('core.db');
+            $pdo = ($db instanceof \PDO) ? $db : $db->getPdo();
+            return new PdoContentTranslationRepository($pdo);
+        });
+
+        $runtime->singleton(MultilangManagerInterface::class, static function () use ($runtime): MultilangManagerInterface {
+            return new MultilangManager(
+                configStore: $runtime->make(MultilangConfigStore::class),
+                currencyFormatter: $runtime->make(CurrencyFormatterInterface::class),
+                translator: $runtime->make(TranslatorInterface::class)
+            );
+        });
+
+        $runtime->singleton(LocaleSwitchController::class, static function () use ($runtime): LocaleSwitchController {
+            return new LocaleSwitchController($runtime->make(MultilangConfigStore::class));
+        });
+
+        $runtime->singleton(MultilangAdminController::class, static function () use ($runtime): MultilangAdminController {
+            return new MultilangAdminController(
+                configStore: $runtime->make(MultilangConfigStore::class),
+                formatter: $runtime->make(CurrencyFormatterInterface::class),
+                translationRepo: $runtime->make(ContentTranslationRepositoryInterface::class),
+                session: $runtime->getLink('core.session')
+            );
+        });
+
+        // Resolve o contexto de idioma/moeda no início do despacho (zero latência)
+        $runtime->onHook('router.before_dispatch', static function (mixed $request = null) use ($runtime): void {
+            try {
+                if (!$request instanceof Request) {
+                    return;
+                }
+                /** @var LocaleDetectorInterface $detector */
+                $detector = $runtime->make(LocaleDetectorInterface::class);
+                /** @var MultilangManagerInterface $manager */
+                $manager = $runtime->make(MultilangManagerInterface::class);
+                $resolved = $detector->detect($request);
+                $manager->setCurrentLocale($resolved);
+                $runtime->dispatchHook('multilang.locale.resolved', $resolved);
+            } catch (Throwable $e) {
+                error_log('[DomainMultiLang][before_dispatch] ' . $e->getMessage());
+            }
+        });
+
+        $runtime->onHook('admin.menu', static function (array $menus, string $role = 'guest'): array {
+            if ($role === 'admin') {
+                $menus[] = [
+                    'title'   => 'Idiomas & Moedas',
+                    'url'     => '/admin/multilang',
+                    'icon'    => '🌐',
+                ];
+            }
+            return $menus;
+        });
+
+        $runtime->onHook('router.register', static function (Router $router): void {
+            $router->addRoute('GET', '/admin/multilang', [MultilangAdminController::class, 'index'], 'multilang', ['admin']);
+            $router->addRoute('POST', '/admin/multilang/preset', [MultilangAdminController::class, 'applyPreset'], 'multilang', ['admin']);
+            $router->addRoute('POST', '/admin/multilang/save', [MultilangAdminController::class, 'saveConfig'], 'multilang', ['admin']);
+            $router->addRoute('POST', '/admin/multilang/translations/save', [MultilangAdminController::class, 'saveTranslation'], 'multilang', ['admin']);
+            $router->addRoute('POST', '/admin/multilang/translations/{id}/delete', [MultilangAdminController::class, 'deleteTranslation'], 'multilang', ['admin']);
+
+            $router->addRoute('GET', '/i18n/switch', [LocaleSwitchController::class, 'switchLocale'], 'multilang');
+            $router->addRoute('POST', '/i18n/switch', [LocaleSwitchController::class, 'switchLocale'], 'multilang');
+        });
+
+        // Expõe contexto i18n/moeda para qualquer tema via hook theme.layout.data
+        $runtime->onHook('theme.layout.data', static function (array $data) use ($runtime): array {
+            try {
+                /** @var MultilangManagerInterface $manager */
+                $manager = $runtime->make(MultilangManagerInterface::class);
+                $cfg = $manager->getConfig();
+                $cur = $manager->getCurrentLocale();
+                $data['i18n'] = [
+                    'locale'             => $cur->locale,
+                    'language'           => $cur->language,
+                    'country_code'       => $cur->countryCode,
+                    'currency'           => $cur->currency,
+                    'currency_symbol'    => $manager->getCurrencySymbol($cur->currency),
+                    'enabled_locales'    => $cfg->enabledLocales,
+                    'enabled_currencies' => $cfg->enabledCurrencies,
+                    'switch_url'         => '/i18n/switch',
+                ];
+            } catch (Throwable $e) {
+                error_log('[DomainMultiLang][theme.layout.data] ' . $e->getMessage());
+            }
+            return $data;
+        });
+    }
+}
