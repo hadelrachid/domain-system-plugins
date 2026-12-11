@@ -6,12 +6,18 @@ declare(strict_types=1);
  * @var \DomainSystem\Plugins\domain_blog\DTO\BlogPostDto $post
  * @var string $renderedBlocks
  * @var list<array<string, mixed>> $jsonLdList
+ * @var list<\DomainSystem\Plugins\domain_blog\DTO\BlogPostDto> $relatedPosts
+ * @var ?\DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto $categoryDto
+ * @var \DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator $readingTime
+ * @var \DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter $dateFormatter
  * @var string $baseUrl
+ * @var string $canonicalUrl
+ * @var string $safeCoverUrl
+ * @var string $absoluteCoverUrl
  */
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-$canonicalPath = ($post->type === 'landing_page' ? '/lp/' : '/blog/') . $post->slug;
-$canonicalUrl = rtrim($baseUrl, '/') . $canonicalPath;
 $ogType = $post->type === 'landing_page' ? 'website' : 'article';
+$jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -27,14 +33,14 @@ $ogType = $post->type === 'landing_page' ? 'website' : 'article';
     <meta property="og:type" content="<?= $esc($ogType) ?>">
     <meta property="og:title" content="<?= $esc($post->title) ?>">
     <meta property="og:url" content="<?= $esc($canonicalUrl) ?>">
-    <?php if ($post->coverImageUrl !== ''): ?>
-        <meta property="og:image" content="<?= $esc($post->coverImageUrl) ?>">
+    <?php if ($absoluteCoverUrl !== ''): ?>
+        <meta property="og:image" content="<?= $esc($absoluteCoverUrl) ?>">
         <meta name="twitter:card" content="summary_large_image">
     <?php else: ?>
         <meta name="twitter:card" content="summary">
     <?php endif; ?>
     <?php foreach ($jsonLdList as $ld): ?>
-        <script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
+        <script type="application/ld+json"><?= json_encode($ld, $jsonFlags) ?></script>
     <?php endforeach; ?>
     <style>
         body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.7; }
@@ -68,9 +74,9 @@ $ogType = $post->type === 'landing_page' ? 'website' : 'article';
     <article class="dblog-article">
         <?php if ($post->type === 'article'): ?>
             <?php
-            $pubBr = isset($readingTime) ? $readingTime->formatPublishedBr($post->publishedAt ?? $post->createdAt) : '';
-            $readMins = isset($readingTime) ? $readingTime->estimateMinutes($post) : 1;
-            $catHref = (isset($categoryDto) && $categoryDto !== null)
+            $pubBr = $dateFormatter->formatPublishedBr($post->publishedAt ?? $post->createdAt);
+            $readMins = $readingTime->estimateMinutes($post);
+            $catHref = $categoryDto !== null
                 ? ($baseUrl . '/blog/categoria/' . $categoryDto->slug)
                 : ($baseUrl . '/blog?cat=' . rawurlencode($post->category));
             ?>
@@ -82,8 +88,8 @@ $ogType = $post->type === 'landing_page' ? 'website' : 'article';
             </div>
         <?php endif; ?>
         <h1 style="margin: 6px 0 12px; font-size: clamp(26px, 4vw, 38px); line-height: 1.2;"><?= $esc($post->title) ?></h1>
-        <?php if ($post->coverImageUrl !== ''): ?>
-            <img src="<?= $esc($post->coverImageUrl) ?>" alt="<?= $esc($post->title) ?>" width="820" height="461" class="dblog-cover">
+        <?php if ($safeCoverUrl !== ''): ?>
+            <img src="<?= $esc($safeCoverUrl) ?>" alt="<?= $esc($post->title) ?>" width="820" height="461" class="dblog-cover">
         <?php endif; ?>
 
         <div class="dblog-content">
@@ -107,7 +113,8 @@ $ogType = $post->type === 'landing_page' ? 'website' : 'article';
                         <a href="<?= $esc($rpUrl) ?>" style="display: block; background: #fff; border: 1px solid rgba(15,23,42,0.1); border-radius: 10px; padding: 14px; text-decoration: none; color: #0f172a;">
                             <strong style="display: block; font-size: 15px; line-height: 1.35; margin-bottom: 6px;"><?= $esc($rp->title) ?></strong>
                             <?php if ($rp->excerpt !== ''): ?>
-                                <span style="font-size: 12.5px; color: #64748b;"><?= $esc(mb_substr($rp->excerpt, 0, 90)) ?>...</span>
+                                <?php $shortExcerpt = mb_strlen($rp->excerpt) > 90 ? (mb_substr($rp->excerpt, 0, 90) . '...') : $rp->excerpt; ?>
+                                <span style="font-size: 12.5px; color: #64748b;"><?= $esc($shortExcerpt) ?></span>
                             <?php endif; ?>
                         </a>
                     <?php endforeach; ?>

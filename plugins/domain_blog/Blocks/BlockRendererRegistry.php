@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Blocks;
 
+use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
 
 /**
  * Registro central de renderizadores de blocos (OCP / DIP).
  */
-final class BlockRendererRegistry
+final class BlockRendererRegistry implements BlockRendererRegistryInterface
 {
     /** @var list<ContentBlockRendererInterface> */
     private array $renderers = [];

@@ -6,6 +6,7 @@ namespace DomainSystem\Plugins\domain_blog\Blocks;
 
 use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 
 final class CtaBannerBlockRenderer implements ContentBlockRendererInterface
 {
@@ -19,15 +20,14 @@ final class CtaBannerBlockRenderer implements ContentBlockRendererInterface
         $title = trim((string)($block->data['title'] ?? ''));
         $subtitle = trim((string)($block->data['subtitle'] ?? ''));
         $ctaLabel = trim((string)($block->data['cta_label'] ?? 'Aproveitar Oferta →')) ?: 'Aproveitar Oferta →';
-        $rawUrl = trim((string)($block->data['cta_url'] ?? ''));
+        $safeUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)($block->data['cta_url'] ?? ''));
 
-        if ($title === '' || $rawUrl === '' || (!str_starts_with($rawUrl, '/') && !preg_match('#^https?://#i', $rawUrl))) {
+        if ($title === '' || $safeUrl === '') {
             return '';
         }
 
         $slug = trim((string)($context['post_slug'] ?? 'lp'));
-        $sep = str_contains($rawUrl, '?') ? '&' : '?';
-        $trackedUrl = $rawUrl . $sep . http_build_query([
+        $trackedUrl = BlogUrlSanitizer::appendUtm($safeUrl, [
             'utm_source'   => 'blog',
             'utm_medium'   => 'cta_banner',
             'utm_campaign' => $slug !== '' ? $slug : 'geral',

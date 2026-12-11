@@ -115,7 +115,8 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
 
     private function resolveUniqueSlug(string $baseSlug, ?int $ignoreId = null): string
     {
-        $candidate = $baseSlug !== '' ? $baseSlug : 'categoria';
+        $normalizedBase = trim($baseSlug) !== '' ? trim($baseSlug) : 'categoria';
+        $candidate = $normalizedBase;
         $suffix = 2;
         while (true) {
             if ($ignoreId !== null && $ignoreId > 0) {
@@ -128,7 +129,7 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
             if ($stmt->fetchColumn() === false) {
                 return $candidate;
             }
-            $candidate = $baseSlug . '-' . $suffix;
+            $candidate = $normalizedBase . '-' . $suffix;
             $suffix++;
         }
     }
@@ -139,7 +140,16 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
             return;
         }
         $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $tableAlreadyExisted = $this->tableExists($driver);
+
         if ($driver === 'sqlite') {
+            if (method_exists($this->pdo, 'sqliteCreateFunction')) {
+                $this->pdo->sqliteCreateFunction(
+                    'LOWER',
+                    static fn (?string $s): ?string => $s === null ? null : mb_strtolower($s, 'UTF-8'),
+                    1
+                );
+            }
             $this->pdo->exec(
                 'CREATE TABLE IF NOT EXISTS blog_categories (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -164,22 +174,37 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
         }
         $this->schemaEnsured = true;
 
-        if ($this->seedDefaultsOnEmpty) {
-            $count = (int)$this->pdo->query('SELECT COUNT(*) FROM blog_categories')->fetchColumn();
-            if ($count === 0) {
-                $defaults = [
-                    ['Eletrônicos & Tech', 'eletronicos-tech', 'Reviews e guias de fones, gadgets, projetores e smartphones.', '#2563eb'],
-                    ['Moda & Roupas', 'moda-roupas', 'Tendências, leggings, moda íntima, meias e estilo do dia a dia.', '#db2777'],
-                    ['Pet Shop', 'pet-shop', 'Dicas e reviews de coleiras, peitorais e acessórios para cães e gatos.', '#059669'],
-                    ['Casa & Ferramentas', 'casa-ferramentas', 'Organização, casa inteligente e utilidades práticas.', '#d97706'],
-                    ['Guias de Compra', 'guias-de-compra', 'Comparativos honestos para escolher o melhor custo-benefício.', '#7c3aed'],
-                ];
-                $now = date('Y-m-d H:i:s');
-                $stmt = $this->pdo->prepare('INSERT INTO blog_categories (name, slug, description, color, created_at) VALUES (:n, :s, :d, :c, :t)');
-                foreach ($defaults as [$n, $s, $d, $c]) {
-                    $stmt->execute([':n' => $n, ':s' => $s, ':d' => $d, ':c' => $c, ':t' => $now]);
-                }
+        // Seed inicial roda apenas na primeira criação da tabela (evita re-seed infinito se admin apagar todas)
+        if ($this->seedDefaultsOnEmpty && !$tableAlreadyExisted) {
+            $defaults = [
+                ['Eletrônicos & Tech', 'eletronicos-tech', 'Reviews e guias de fones, gadgets, projetores e smartphones.', '#2563eb'],
+                ['Moda & Roupas', 'moda-roupas', 'Tendências, leggings, moda íntima, meias e estilo do dia a dia.', '#db2777'],
+                ['Pet Shop', 'pet-shop', 'Dicas e reviews de coleiras, peitorais e acessórios para cães e gatos.', '#059669'],
+                ['Casa & Ferramentas', 'casa-ferramentas', 'Organização, casa inteligente e utilidades práticas.', '#d97706'],
+                ['Guias de Compra', 'guias-de-compra', 'Comparativos honestos para escolher o melhor custo-benefício.', '#7c3aed'],
+            ];
+            $now = date('Y-m-d H:i:s');
+            $insertSql = $driver === 'sqlite'
+                ? 'INSERT OR IGNORE INTO blog_categories (name, slug, description, color, created_at) VALUES (:n, :s, :d, :c, :t)'
+                : 'INSERT IGNORE INTO blog_categories (name, slug, description, color, created_at) VALUES (:n, :s, :d, :c, :t)';
+            $stmt = $this->pdo->prepare($insertSql);
+            foreach ($defaults as [$n, $s, $d, $c]) {
+                $stmt->execute([':n' => $n, ':s' => $s, ':d' => $d, ':c' => $c, ':t' => $now]);
             }
+        }
+    }
+
+    private function tableExists(string $driver): bool
+    {
+        try {
+            if ($driver === 'sqlite') {
+                $stmt = $this->pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'blog_categories' LIMIT 1");
+                return $stmt !== false && $stmt->fetchColumn() !== false;
+            }
+            $stmt = $this->pdo->query("SHOW TABLES LIKE 'blog_categories'");
+            return $stmt !== false && $stmt->fetchColumn() !== false;
+        } catch (\Throwable) {
+            return false;
         }
     }
 }

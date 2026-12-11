@@ -35,6 +35,13 @@ interface BlogPostRepositoryInterface
     public function countPublished(array $filters = []): int;
 
     /**
+     * Conta posts agrupados por categoria (chave em lowercase UTF-8 => total).
+     *
+     * @return array<string, int>
+     */
+    public function countByCategories(bool $onlyPublished = false): array;
+
+    /**
      * @return list<BlogPostDto>
      */
     public function listRelated(int $excludeId, string $category, int $limit = 3): array;

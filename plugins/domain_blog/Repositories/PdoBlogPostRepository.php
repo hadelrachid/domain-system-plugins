@@ -120,25 +120,7 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
     public function listAll(array $filters = [], int $limit = 50, int $offset = 0): array
     {
         $this->ensureSchema();
-        $where = [];
-        $params = [];
-
-        if (!empty($filters['status'])) {
-            $where[] = 'status = :status';
-            $params[':status'] = (string)$filters['status'];
-        }
-        if (!empty($filters['type'])) {
-            $where[] = 'type = :type';
-            $params[':type'] = (string)$filters['type'];
-        }
-        if (!empty($filters['category'])) {
-            $where[] = 'LOWER(category) = LOWER(:category)';
-            $params[':category'] = trim((string)$filters['category']);
-        }
-        if (!empty($filters['q'])) {
-            $where[] = '(LOWER(title) LIKE LOWER(:q) OR LOWER(COALESCE(excerpt, \'\')) LIKE LOWER(:q))';
-            $params[':q'] = '%' . trim((string)$filters['q']) . '%';
-        }
+        [$where, $params] = $this->buildFilterWhere($filters);
 
         $sql = 'SELECT * FROM blog_posts';
         if ($where !== []) {
@@ -162,9 +144,50 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
     public function countPublished(array $filters = []): int
     {
         $this->ensureSchema();
-        $where = ['status = :status'];
-        $params = [':status' => 'published'];
+        $filters['status'] = 'published';
+        [$where, $params] = $this->buildFilterWhere($filters);
 
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM blog_posts WHERE ' . implode(' AND ', $where));
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    }
+
+    public function countByCategories(bool $onlyPublished = false): array
+    {
+        $this->ensureSchema();
+        $sql = 'SELECT category, COUNT(*) AS total FROM blog_posts';
+        if ($onlyPublished) {
+            $sql .= " WHERE status = 'published' AND type = 'article'";
+        }
+        $sql .= ' GROUP BY category';
+
+        $stmt = $this->pdo->query($sql);
+        $rows = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+        $counts = [];
+        foreach ($rows as $row) {
+            $key = mb_strtolower(trim((string)($row['category'] ?? '')), 'UTF-8');
+            if ($key !== '') {
+                $counts[$key] = ($counts[$key] ?? 0) + (int)($row['total'] ?? 0);
+            }
+        }
+        return $counts;
+    }
+
+    /**
+     * Constrói cláusula WHERE e parâmetros distintos (compatível com MySQL native prepares sem HY093).
+     *
+     * @param array<string, mixed> $filters
+     * @return array{0: list<string>, 1: array<string, mixed>}
+     */
+    private function buildFilterWhere(array $filters): array
+    {
+        $where = [];
+        $params = [];
+
+        if (!empty($filters['status'])) {
+            $where[] = 'status = :status';
+            $params[':status'] = (string)$filters['status'];
+        }
         if (!empty($filters['type'])) {
             $where[] = 'type = :type';
             $params[':type'] = (string)$filters['type'];
@@ -174,13 +197,13 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             $params[':category'] = trim((string)$filters['category']);
         }
         if (!empty($filters['q'])) {
-            $where[] = '(LOWER(title) LIKE LOWER(:q) OR LOWER(COALESCE(excerpt, \'\')) LIKE LOWER(:q))';
-            $params[':q'] = '%' . trim((string)$filters['q']) . '%';
+            $qTerm = '%' . trim((string)$filters['q']) . '%';
+            $where[] = '(LOWER(title) LIKE LOWER(:q_title) OR LOWER(COALESCE(excerpt, \'\')) LIKE LOWER(:q_excerpt))';
+            $params[':q_title'] = $qTerm;
+            $params[':q_excerpt'] = $qTerm;
         }
 
-        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM blog_posts WHERE ' . implode(' AND ', $where));
-        $stmt->execute($params);
-        return (int)$stmt->fetchColumn();
+        return [$where, $params];
     }
 
     public function listRelated(int $excludeId, string $category, int $limit = 3): array
@@ -215,7 +238,8 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
 
     private function resolveUniqueSlug(string $baseSlug, ?int $ignoreId = null): string
     {
-        $candidate = trim($baseSlug) !== '' ? trim($baseSlug) : 'post';
+        $normalizedBase = trim($baseSlug) !== '' ? trim($baseSlug) : 'post';
+        $candidate = $normalizedBase;
         $suffix = 2;
 
         while (true) {
@@ -229,7 +253,7 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             if ($stmt->fetchColumn() === false) {
                 return $candidate;
             }
-            $candidate = $baseSlug . '-' . $suffix;
+            $candidate = $normalizedBase . '-' . $suffix;
             $suffix++;
         }
     }
@@ -241,6 +265,13 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         }
         $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
         if ($driver === 'sqlite') {
+            if (method_exists($this->pdo, 'sqliteCreateFunction')) {
+                $this->pdo->sqliteCreateFunction(
+                    'LOWER',
+                    static fn (?string $s): ?string => $s === null ? null : mb_strtolower($s, 'UTF-8'),
+                    1
+                );
+            }
             $this->pdo->exec(
                 'CREATE TABLE IF NOT EXISTS blog_posts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -258,6 +289,8 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
                     updated_at DATETIME NOT NULL
                 )'
             );
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_status_type ON blog_posts (status, type)');
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_category ON blog_posts (category)');
         } else {
             $this->pdo->exec(
                 'CREATE TABLE IF NOT EXISTS blog_posts (

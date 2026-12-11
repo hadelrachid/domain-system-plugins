@@ -8,12 +8,15 @@ use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\ViewResponse;
-use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
+use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
+use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
+use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
+use DomainSystem\Plugins\domain_blog\Services\BlogViewRenderer;
 
 /**
  * Controlador Público Editorial do DomainBlog (`/blog`, `/blog/categoria/{slug}`, `/blog/{slug}`, `/lp/{slug}`).
@@ -21,14 +24,20 @@ use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 final class BlogFrontController
 {
     private readonly BlogReadingTimeCalculator $readingTime;
+    private readonly BlogDateFormatter $dateFormatter;
+    private readonly BlogViewRenderer $viewRenderer;
 
     public function __construct(
         private readonly BlogPostRepositoryInterface $repo,
-        private readonly BlockRendererRegistry $renderer,
+        private readonly BlockRendererRegistryInterface $renderer,
         private readonly ?BlogCategoryRepositoryInterface $categoryRepo = null,
-        ?BlogReadingTimeCalculator $readingTime = null
+        ?BlogReadingTimeCalculator $readingTime = null,
+        ?BlogDateFormatter $dateFormatter = null,
+        ?BlogViewRenderer $viewRenderer = null
     ) {
         $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
+        $this->dateFormatter = $dateFormatter ?? new BlogDateFormatter();
+        $this->viewRenderer = $viewRenderer ?? new BlogViewRenderer();
     }
 
     public function index(Request $request): ResponseInterface
@@ -48,12 +57,12 @@ final class BlogFrontController
 
     public function showPost(Request $request, string $slug): ResponseInterface
     {
-        return $this->renderEntry($slug, BlogPostDto::TYPE_ARTICLE);
+        return $this->renderEntry($request, $slug, BlogPostDto::TYPE_ARTICLE);
     }
 
     public function showLandingPage(Request $request, string $slug): ResponseInterface
     {
-        return $this->renderEntry($slug, BlogPostDto::TYPE_LANDING_PAGE);
+        return $this->renderEntry($request, $slug, BlogPostDto::TYPE_LANDING_PAGE);
     }
 
     private function renderListing(Request $request, string $categoryName, ?BlogCategoryDto $activeCatDto): ResponseInterface
@@ -84,22 +93,32 @@ final class BlogFrontController
             $featuredPost = array_shift($gridPosts);
         }
 
-        // Seções agrupadas por categoria na Home Editorial (quando sem filtro)
+        // Seções agrupadas por categoria em 1 única consulta (elimina N+1 queries)
         $categorySections = [];
         if ($page === 1 && $categoryName === '' && $searchQ === '' && $categories !== []) {
+            $recentPool = $this->repo->listPublished(['type' => BlogPostDto::TYPE_ARTICLE], 60, 0);
+            $grouped = [];
+            foreach ($recentPool as $p) {
+                $k = mb_strtolower(trim($p->category), 'UTF-8');
+                if (!isset($grouped[$k])) {
+                    $grouped[$k] = [];
+                }
+                if (count($grouped[$k]) < 3) {
+                    $grouped[$k][] = $p;
+                }
+            }
             foreach ($categories as $cat) {
-                $catPosts = $this->repo->listPublished(['type' => BlogPostDto::TYPE_ARTICLE, 'category' => $cat->name], 3, 0);
-                if ($catPosts !== []) {
+                $k = mb_strtolower(trim($cat->name), 'UTF-8');
+                if (!empty($grouped[$k])) {
                     $categorySections[] = [
                         'category' => $cat,
-                        'posts'    => $catPosts,
+                        'posts'    => $grouped[$k],
                     ];
                 }
             }
         }
 
-        $html = $this->renderView(dirname(__DIR__) . '/views/front/index.php', [
-            'title'            => $categoryName !== '' ? "{$categoryName} — Blog" : 'Blog & Guias de Compra',
+        $html = $this->viewRenderer->render(dirname(__DIR__) . '/views/front/index.php', [
             'baseUrl'          => $baseUrl,
             'posts'            => $gridPosts,
             'featuredPost'     => $featuredPost,
@@ -111,12 +130,13 @@ final class BlogFrontController
             'page'             => $page,
             'totalPages'       => $totalPages,
             'readingTime'      => $this->readingTime,
+            'dateFormatter'    => $this->dateFormatter,
         ]);
 
         return new ViewResponse($html, false);
     }
 
-    private function renderEntry(string $slug, string $type): ResponseInterface
+    private function renderEntry(Request $request, string $slug, string $type): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
         $post = $this->repo->findBySlug($slug, $type);
@@ -128,13 +148,19 @@ final class BlogFrontController
         $renderedBlocks = $this->renderer->renderAll($post->blocks, [
             'post_slug' => $post->slug,
             'post_type' => $post->type,
-            'base_url'  => $baseUrl,
         ]);
 
         $relatedPosts = ($type === BlogPostDto::TYPE_ARTICLE && $post->id !== null)
             ? $this->repo->listRelated((int)$post->id, $post->category, 3)
             : [];
         $categoryDto = $this->categoryRepo?->findByName($post->category);
+
+        $prefix = $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '/lp/' : '/blog/';
+        $canonicalUrl = BlogUrlSanitizer::toAbsoluteUrl($prefix . $post->slug, $baseUrl, $request);
+        $safeCoverUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath($post->coverImageUrl);
+        $absoluteCoverUrl = $safeCoverUrl !== ''
+            ? BlogUrlSanitizer::toAbsoluteUrl($safeCoverUrl, $baseUrl, $request)
+            : '';
 
         $jsonLdList = [
             [
@@ -143,35 +169,27 @@ final class BlogFrontController
                 'headline'      => $post->title,
                 'description'   => $post->excerpt,
                 'datePublished' => $post->publishedAt ?? $post->createdAt ?? date('c'),
-                'image'         => $post->coverImageUrl !== '' ? [$post->coverImageUrl] : [],
+                'image'         => $absoluteCoverUrl !== '' ? [$absoluteCoverUrl] : [],
             ],
         ];
         foreach ($this->renderer->collectJsonLd($post->blocks) as $extraLd) {
             $jsonLdList[] = $extraLd;
         }
 
-        $html = $this->renderView(dirname(__DIR__) . '/views/front/post.php', [
-            'title'          => $post->title,
-            'baseUrl'        => $baseUrl,
-            'post'           => $post,
-            'renderedBlocks' => $renderedBlocks,
-            'jsonLdList'     => $jsonLdList,
-            'relatedPosts'   => $relatedPosts,
-            'categoryDto'    => $categoryDto,
-            'readingTime'    => $this->readingTime,
+        $html = $this->viewRenderer->render(dirname(__DIR__) . '/views/front/post.php', [
+            'baseUrl'          => $baseUrl,
+            'canonicalUrl'     => $canonicalUrl,
+            'safeCoverUrl'     => $safeCoverUrl,
+            'absoluteCoverUrl' => $absoluteCoverUrl,
+            'post'             => $post,
+            'renderedBlocks'   => $renderedBlocks,
+            'jsonLdList'       => $jsonLdList,
+            'relatedPosts'     => $relatedPosts,
+            'categoryDto'      => $categoryDto,
+            'readingTime'      => $this->readingTime,
+            'dateFormatter'    => $this->dateFormatter,
         ]);
 
         return new ViewResponse($html, false);
-    }
-
-    /**
-     * @param array<string, mixed> $vars
-     */
-    private function renderView(string $viewFile, array $vars): string
-    {
-        extract($vars, EXTR_SKIP);
-        ob_start();
-        include $viewFile;
-        return (string)ob_get_clean();
     }
 }

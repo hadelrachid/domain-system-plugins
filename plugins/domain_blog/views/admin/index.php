@@ -11,6 +11,7 @@ declare(strict_types=1);
  * @var string $filterStatus
  * @var string $filterQ
  * @var \DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator $readingTime
+ * @var \DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter $dateFormatter
  * @var string $csrfToken
  * @var ?string $flashSuccess
  * @var ?string $flashError
@@ -81,12 +82,13 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                     <?php foreach ($posts as $p): ?>
                         <?php
                         $publicUrl = $baseUrl . ($p->type === 'landing_page' ? '/lp/' : '/blog/') . $p->slug;
-                        $dateBr = $readingTime->formatPublishedBr($p->publishedAt ?? $p->createdAt);
+                        $dateBr = $dateFormatter->formatPublishedBr($p->publishedAt ?? $p->createdAt);
+                        $readMins = $readingTime->estimateMinutes($p);
                         ?>
                         <tr style="border-top: 1px solid rgba(255,255,255,0.07);">
                             <td style="padding: 12px 14px;">
                                 <strong style="color: #fff;"><?= $esc($p->title) ?></strong>
-                                <div style="font-size: 11.5px; color: #94a3b8;"><code><?= $esc($publicUrl) ?></code> • <?= count($p->blocks) ?> blocos</div>
+                                <div style="font-size: 11.5px; color: #94a3b8;"><code><?= $esc($publicUrl) ?></code> • <?= count($p->blocks) ?> blocos • <?= $readMins ?> min</div>
                             </td>
                             <td style="padding: 12px 14px;">
                                 <span style="background: rgba(245,158,11,0.16); color: #fcd34d; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700;"><?= $esc($p->category) ?></span>
@@ -103,9 +105,11 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                                 <?= $esc($dateBr ?: '—') ?>
                             </td>
                             <td style="padding: 12px 14px; text-align: right; white-space: nowrap;">
-                                <a href="<?= $esc($publicUrl) ?>" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none; margin-right: 10px; font-weight: 600;">Ver</a>
+                                <?php if ($p->status === 'published'): ?>
+                                    <a href="<?= $esc($publicUrl) ?>" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none; margin-right: 10px; font-weight: 600;">Ver</a>
+                                <?php endif; ?>
                                 <a href="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/edit" style="color: #fbbf24; text-decoration: none; margin-right: 10px; font-weight: 700;">Editar</a>
-                                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/delete" method="POST" style="display: inline;">
+                                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/delete" method="POST" style="display: inline;" onsubmit="return confirm('Excluir este conteúdo permanentemente?');">
                                     <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
                                     <button type="submit" style="background: transparent; border: none; color: #f87171; cursor: pointer; font-weight: 700;">Excluir</button>
                                 </form>

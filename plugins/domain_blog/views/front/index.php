@@ -14,8 +14,11 @@ declare(strict_types=1);
  * @var int $page
  * @var int $totalPages
  * @var \DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator $readingTime
+ * @var \DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter $dateFormatter
  * @var string $baseUrl
  */
+use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
+
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 $pageTitle = $activeCategory !== '' ? "{$activeCategory} — Blog & Guias" : 'Blog & Guias de Compra';
 ?>
@@ -107,13 +110,14 @@ $pageTitle = $activeCategory !== '' ? "{$activeCategory} — Blog & Guias" : 'Bl
         <?php if ($featuredPost !== null): ?>
             <?php
             $fUrl = $baseUrl . '/blog/' . $featuredPost->slug;
-            $fDate = $readingTime->formatPublishedBr($featuredPost->publishedAt ?? $featuredPost->createdAt);
+            $fDate = $dateFormatter->formatPublishedBr($featuredPost->publishedAt ?? $featuredPost->createdAt);
             $fMins = $readingTime->estimateMinutes($featuredPost);
+            $fCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath($featuredPost->coverImageUrl);
             ?>
             <article class="hero-post">
-                <?php if ($featuredPost->coverImageUrl !== ''): ?>
+                <?php if ($fCover !== ''): ?>
                     <a href="<?= $esc($fUrl) ?>" class="hero-media">
-                        <img src="<?= $esc($featuredPost->coverImageUrl) ?>" alt="<?= $esc($featuredPost->title) ?>" width="640" height="360">
+                        <img src="<?= $esc($fCover) ?>" alt="<?= $esc($featuredPost->title) ?>" width="640" height="360">
                     </a>
                 <?php endif; ?>
                 <div class="hero-body">
@@ -143,13 +147,14 @@ $pageTitle = $activeCategory !== '' ? "{$activeCategory} — Blog & Guias" : 'Bl
                 <?php foreach ($posts as $p): ?>
                     <?php
                     $pUrl = $baseUrl . '/blog/' . $p->slug;
-                    $pDate = $readingTime->formatPublishedBr($p->publishedAt ?? $p->createdAt);
+                    $pDate = $dateFormatter->formatPublishedBr($p->publishedAt ?? $p->createdAt);
                     $pMins = $readingTime->estimateMinutes($p);
+                    $pCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath($p->coverImageUrl);
                     ?>
                     <article class="card">
-                        <?php if ($p->coverImageUrl !== ''): ?>
+                        <?php if ($pCover !== ''): ?>
                             <a href="<?= $esc($pUrl) ?>">
-                                <img src="<?= $esc($p->coverImageUrl) ?>" alt="<?= $esc($p->title) ?>" width="480" height="270" loading="lazy" decoding="async">
+                                <img src="<?= $esc($pCover) ?>" alt="<?= $esc($p->title) ?>" width="480" height="270" loading="lazy" decoding="async">
                             </a>
                         <?php endif; ?>
                         <div class="card-body">
@@ -173,8 +178,16 @@ $pageTitle = $activeCategory !== '' ? "{$activeCategory} — Blog & Guias" : 'Bl
         <?php if ($totalPages > 1): ?>
             <nav class="pagination" aria-label="Paginação">
                 <?php for ($pg = 1; $pg <= $totalPages; $pg++): ?>
-                    <?php $qs = http_build_query(array_filter(['cat' => $activeCategory, 'q' => $searchQ, 'page' => $pg])); ?>
-                    <a href="<?= $esc($baseUrl . '/blog?' . $qs) ?>" class="page-link <?= $pg === $page ? 'active' : '' ?>"><?= $pg ?></a>
+                    <?php
+                    if ($activeCatDto !== null) {
+                        $qs = http_build_query(array_filter(['q' => $searchQ, 'page' => $pg]));
+                        $pageHref = $baseUrl . '/blog/categoria/' . $activeCatDto->slug . ($qs !== '' ? '?' . $qs : '');
+                    } else {
+                        $qs = http_build_query(array_filter(['cat' => $activeCategory, 'q' => $searchQ, 'page' => $pg]));
+                        $pageHref = $baseUrl . '/blog' . ($qs !== '' ? '?' . $qs : '');
+                    }
+                    ?>
+                    <a href="<?= $esc($pageHref) ?>" class="page-link <?= $pg === $page ? 'active' : '' ?>"><?= $pg ?></a>
                 <?php endfor; ?>
             </nav>
         <?php endif; ?>
@@ -189,11 +202,15 @@ $pageTitle = $activeCategory !== '' ? "{$activeCategory} — Blog & Guias" : 'Bl
                 </div>
                 <div class="grid">
                     <?php foreach ($secPosts as $sp): ?>
-                        <?php $spUrl = $baseUrl . '/blog/' . $sp->slug; $spDate = $readingTime->formatPublishedBr($sp->publishedAt ?? $sp->createdAt); ?>
+                        <?php
+                        $spUrl = $baseUrl . '/blog/' . $sp->slug;
+                        $spDate = $dateFormatter->formatPublishedBr($sp->publishedAt ?? $sp->createdAt);
+                        $spCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath($sp->coverImageUrl);
+                        ?>
                         <article class="card">
-                            <?php if ($sp->coverImageUrl !== ''): ?>
+                            <?php if ($spCover !== ''): ?>
                                 <a href="<?= $esc($spUrl) ?>">
-                                    <img src="<?= $esc($sp->coverImageUrl) ?>" alt="<?= $esc($sp->title) ?>" width="480" height="270" loading="lazy" decoding="async">
+                                    <img src="<?= $esc($spCover) ?>" alt="<?= $esc($sp->title) ?>" width="480" height="270" loading="lazy" decoding="async">
                                 </a>
                             <?php endif; ?>
                             <div class="card-body">

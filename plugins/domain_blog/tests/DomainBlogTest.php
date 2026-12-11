@@ -8,11 +8,17 @@ use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
+use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogAdminController;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
+use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogCategoryRepository;
 use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
+use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
+use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
+use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
@@ -66,10 +72,10 @@ final class DomainBlogTest extends TestCase
             new ContentBlockDto('paragraph', ['text' => '<script>alert(1)</script> Texto seguro'], 0),
             new ContentBlockDto('product_offer', [
                 'title'         => 'Kit 6 Pares Meias Premium',
-                'product_url'   => 'https://rachidd.com/produto/kit-meias',
+                'product_url'   => 'https://loja.exemplo.com/produto/kit-meias#detalhes',
                 'price_brl'     => 49.90,
                 'was_price_brl' => 69.90,
-                'cta_label'     => 'Comprar na RachidD.com',
+                'cta_label'     => 'Comprar na Loja',
             ], 1),
             new ContentBlockDto('faq', [
                 'items' => [
@@ -88,6 +94,8 @@ final class DomainBlogTest extends TestCase
         $this->assertStringContainsString('utm_source=blog', $html);
         $this->assertStringContainsString('utm_medium=article', $html);
         $this->assertStringContainsString('utm_campaign=review-meias', $html);
+        // Preserva #detalhes no final após query string UTM
+        $this->assertStringContainsString('utm_campaign=review-meias#detalhes', $html);
         $this->assertStringContainsString('-29%', $html);
 
         $schemas = $this->registry->collectJsonLd($blocks);
@@ -103,7 +111,7 @@ final class DomainBlogTest extends TestCase
 
         $admin = new BlogAdminController($this->repo, $session);
         $blocksJson = json_encode([
-            ['type' => 'cta_banner', 'data' => ['title' => 'Oferta Relâmpago', 'cta_url' => 'https://rachidd.com/loja'], 'position' => 0],
+            ['type' => 'cta_banner', 'data' => ['title' => 'Oferta Relâmpago', 'cta_url' => 'https://loja.exemplo.com/ofertas'], 'position' => 0],
         ]);
 
         $req = new Request(request: [
@@ -118,13 +126,16 @@ final class DomainBlogTest extends TestCase
         $admin->save($req);
 
         $front = new BlogFrontController($this->repo, $this->registry);
-        $resp = $front->showLandingPage(new Request(), 'campanha-meias-inverno');
+        $resp = $front->showLandingPage(
+            new Request(server: ['HTTP_HOST' => 'blog.exemplo.com', 'HTTPS' => 'on']),
+            'campanha-meias-inverno'
+        );
         $this->assertSame(200, $resp->getStatusCode());
         $body = $resp->getContent();
         $this->assertStringContainsString('Campanha Meias Inverno', $body);
         $this->assertStringContainsString('utm_source=blog', $body);
         $this->assertStringContainsString('"@type":"WebPage"', $body);
-        $this->assertStringContainsString('<link rel="canonical"', $body);
+        $this->assertStringContainsString('<link rel="canonical" href="https://blog.exemplo.com/lp/campanha-meias-inverno">', $body);
         $this->assertStringContainsString('property="og:title"', $body);
         $this->assertStringNotContainsString('javascript:alert', $body);
 
@@ -154,8 +165,8 @@ final class DomainBlogTest extends TestCase
 
     public function testCategoriesEditorialHomeReadingTimeAndRelatedPosts(): void
     {
-        $catRepo = new \DomainSystem\Plugins\domain_blog\Repositories\PdoBlogCategoryRepository($this->pdo, false);
-        $catId = $catRepo->save(new \DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto(
+        $catRepo = new PdoBlogCategoryRepository($this->pdo, false);
+        $catId = $catRepo->save(new BlogCategoryDto(
             name: 'Pet Shop',
             slug: 'pet-shop',
             description: 'Guias de coleiras e peitorais para cães.',
@@ -183,13 +194,14 @@ final class DomainBlogTest extends TestCase
             publishedAt: '2026-12-10 19:00:00'
         ));
 
-        $calc = new \DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator();
+        $calc = new BlogReadingTimeCalculator();
+        $dateFormatter = new BlogDateFormatter();
         $post1 = $this->repo->findById($id1);
         $this->assertNotNull($post1);
         $this->assertGreaterThanOrEqual(2, $calc->estimateMinutes($post1));
-        $this->assertSame('10/12/2026 às 18:30', $calc->formatPublishedBr($post1->publishedAt));
+        $this->assertSame('10/12/2026 às 18:30', $dateFormatter->formatPublishedBr($post1->publishedAt));
 
-        $front = new BlogFrontController($this->repo, $this->registry, $catRepo, $calc);
+        $front = new BlogFrontController($this->repo, $this->registry, $catRepo, $calc, $dateFormatter);
 
         // Home editorial (/blog) exibe destaque, data/hora e seção Pet Shop
         $homeResp = $front->index(new Request());
@@ -209,5 +221,225 @@ final class DomainBlogTest extends TestCase
         $this->assertSame(200, $postResp->getStatusCode());
         $this->assertStringContainsString('Artigos Relacionados em Pet Shop', $postResp->getContent());
         $this->assertStringContainsString('Coleira refletiva noturna vale a pena?', $postResp->getContent());
+    }
+
+    public function testJsonLdEscapesClosingScriptTagAgainstStoredXss(): void
+    {
+        $this->repo->save(new BlogPostDto(
+            title: 'Guia </script><script>alert(1)</script> Seguro',
+            slug: 'guia-xss-jsonld',
+            type: BlogPostDto::TYPE_ARTICLE,
+            status: 'published'
+        ));
+
+        $front = new BlogFrontController($this->repo, $this->registry);
+        $resp = $front->showPost(new Request(), 'guia-xss-jsonld');
+        $body = $resp->getContent();
+
+        $this->assertSame(200, $resp->getStatusCode());
+        $this->assertStringNotContainsString('</script><script>alert(1)', $body);
+        $this->assertStringContainsString('\u003C/script\u003E', $body);
+    }
+
+    public function testUrlSanitizerBlocksProtocolRelativeAndPreservesUtmFragment(): void
+    {
+        $this->assertSame('', BlogUrlSanitizer::sanitizeHttpOrLocalPath('//evil.com/phish'));
+        $this->assertSame('', BlogUrlSanitizer::sanitizeHttpOrLocalPath('javascript:alert(1)'));
+        $this->assertSame('', BlogUrlSanitizer::sanitizeHttpOrLocalPath('data:text/html,<script>alert(1)</script>'));
+        $this->assertSame('/assets/foto.webp', BlogUrlSanitizer::sanitizeHttpOrLocalPath('/assets/foto.webp'));
+        $this->assertSame('https://loja.com/p/1', BlogUrlSanitizer::sanitizeHttpOrLocalPath('https://loja.com/p/1'));
+
+        $utm = BlogUrlSanitizer::appendUtm('https://loja.com/p/1?cor=preto#specs', ['utm_source' => 'blog', 'utm_medium' => 'article']);
+        $this->assertSame('https://loja.com/p/1?cor=preto&utm_source=blog&utm_medium=article#specs', $utm);
+
+        // Renderers devem descartar protocol-relative //evil.com
+        $html = $this->registry->renderAll([
+            new ContentBlockDto('image', ['url' => '//evil.com/img.png', 'alt' => 'x'], 0),
+            new ContentBlockDto('cta_banner', ['title' => 'Clique', 'cta_url' => '//evil.com/go'], 1),
+            new ContentBlockDto('product_offer', ['title' => 'Item', 'product_url' => '//evil.com/p'], 2),
+        ]);
+        $this->assertSame('', trim($html));
+    }
+
+    public function testSearchQuerySupportsUtf8AccentsAndCountPublished(): void
+    {
+        $this->repo->save(new BlogPostDto(
+            title: 'Promoção de Eletrônicos Portáteis',
+            slug: 'promocao-eletronicos',
+            type: BlogPostDto::TYPE_ARTICLE,
+            excerpt: 'Guia completo de áudio Bluetooth.',
+            category: 'Eletrônicos & Tech',
+            status: 'published'
+        ));
+
+        $found = $this->repo->listPublished(['q' => 'eletrônicos']);
+        $this->assertCount(1, $found);
+        $this->assertSame(1, $this->repo->countPublished(['q' => 'ELETRÔNICOS']));
+        $this->assertSame(1, $this->repo->countPublished(['q' => 'áudio']));
+    }
+
+    public function testCategorySeedRunsOnlyOnceAndDoesNotReSeedAfterDeleteAll(): void
+    {
+        $catRepo = new PdoBlogCategoryRepository($this->pdo, true);
+        $seeded = $catRepo->listAll();
+        $this->assertCount(5, $seeded);
+
+        foreach ($seeded as $cat) {
+            $this->assertTrue($catRepo->delete((int)$cat->id));
+        }
+
+        // Nova instância contra o mesmo banco NÃO deve re-inserir categorias apagadas
+        $catRepo2 = new PdoBlogCategoryRepository($this->pdo, true);
+        $this->assertSame([], $catRepo2->listAll());
+    }
+
+    public function testMalformedBlocksJsonRejectsSaveAndPreservesExistingPost(): void
+    {
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('tok_safe');
+        $session->expects($this->atLeastOnce())->method('set')->with('flash_error', $this->stringContains('JSON'));
+
+        $id = $this->repo->save(new BlogPostDto(
+            title: 'Artigo Original',
+            slug: 'artigo-original',
+            blocks: [new ContentBlockDto('paragraph', ['text' => 'Conteúdo importante'], 0)],
+            status: 'published'
+        ));
+
+        $admin = new BlogAdminController($this->repo, $session);
+        $admin->save(new Request(request: [
+            'csrf_token'  => 'tok_safe',
+            'id'          => (string)$id,
+            'title'       => 'Artigo Original',
+            'blocks_json' => '[{"type":"paragraph", QUEBRADO',
+        ]));
+
+        $stillIntact = $this->repo->findById($id);
+        $this->assertNotNull($stillIntact);
+        $this->assertCount(1, $stillIntact->blocks);
+        $this->assertSame('Conteúdo importante', $stillIntact->blocks[0]->data['text']);
+    }
+
+    public function testCsrfRejectionAndCategoryIntegrityGuard(): void
+    {
+        $catRepo = new PdoBlogCategoryRepository($this->pdo, false);
+        $catId = $catRepo->save(new BlogCategoryDto(name: 'Moda Íntima', slug: 'moda-intima'));
+
+        $this->repo->save(new BlogPostDto(
+            title: 'Guia de Lingerie',
+            slug: 'guia-lingerie',
+            category: 'Moda Íntima',
+            status: 'published'
+        ));
+
+        $flashBag = [];
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('valid_tok');
+        $session->method('set')->willReturnCallback(static function (string $k, mixed $v) use (&$flashBag): void {
+            $flashBag[$k] = $v;
+        });
+        $session->method('get')->willReturnCallback(static fn (string $k): mixed => $flashBag[$k] ?? null);
+
+        $admin = new BlogAdminController($this->repo, $session, $catRepo);
+
+        // CSRF inválido rejeita save/delete de post e categoria
+        $admin->save(new Request(request: ['csrf_token' => 'wrong', 'title' => 'Hack']));
+        $this->assertStringContainsString('inválido', (string)($flashBag['flash_error'] ?? ''));
+
+        $admin->deleteCategory(new Request(request: ['csrf_token' => 'wrong']), (string)$catId);
+        $this->assertNotNull($catRepo->findById($catId));
+
+        // Com CSRF válido, mas com post vinculado, bloqueia exclusão da categoria
+        $admin->deleteCategory(new Request(request: ['csrf_token' => 'valid_tok']), (string)$catId);
+        $this->assertNotNull($catRepo->findById($catId));
+        $this->assertStringContainsString('vinculado', (string)($flashBag['flash_error'] ?? ''));
+
+        // Atualização de categoria existente via saveCategory com id
+        $admin->saveCategory(new Request(request: [
+            'csrf_token'  => 'valid_tok',
+            'id'          => (string)$catId,
+            'name'        => 'Moda Íntima & Pijamas',
+            'slug'        => 'moda-intima-pijamas',
+            'description' => 'Conforto diário',
+            'color'       => '#db2777',
+        ]));
+        $updatedCat = $catRepo->findById($catId);
+        $this->assertNotNull($updatedCat);
+        $this->assertSame('Moda Íntima & Pijamas', $updatedCat->name);
+    }
+
+    public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void
+    {
+        $catRepo = new PdoBlogCategoryRepository($this->pdo, false);
+        $catRepo->save(new BlogCategoryDto(name: 'Tech', slug: 'tech'));
+
+        for ($i = 1; $i <= 14; $i++) {
+            $this->repo->save(new BlogPostDto(
+                title: "Post Tech #{$i}",
+                slug: "post-tech-{$i}",
+                category: 'Tech',
+                status: 'published'
+            ));
+        }
+
+        // Rascunho deve retornar 404
+        $this->repo->save(new BlogPostDto(title: 'Rascunho Secreto', slug: 'rascunho-secreto', status: 'draft'));
+
+        // Slug vazio duplicado nunca pode gerar "-2"
+        $empty1 = $this->repo->save(new BlogPostDto(title: 'Sem Slug 1', slug: '', status: 'draft'));
+        $empty2 = $this->repo->save(new BlogPostDto(title: 'Sem Slug 2', slug: '', status: 'draft'));
+        $this->assertSame('post', $this->repo->findById($empty1)?->slug);
+        $this->assertSame('post-2', $this->repo->findById($empty2)?->slug);
+
+        $front = new BlogFrontController($this->repo, $this->registry, $catRepo);
+        $catPage1 = $front->byCategory(new Request(), 'tech');
+        $this->assertSame(200, $catPage1->getStatusCode());
+        $this->assertStringContainsString('/blog/categoria/tech?page=2', $catPage1->getContent());
+
+        $draftResp = $front->showPost(new Request(), 'rascunho-secreto');
+        $this->assertSame(404, $draftResp->getStatusCode());
+
+        $missingCat = $front->byCategory(new Request(), 'categoria-inexistente');
+        $this->assertSame(404, $missingCat->getStatusCode());
+    }
+
+    public function testHeadingClampingImageAltProsConsAndCustomOcpBlock(): void
+    {
+        $customRenderer = new class implements ContentBlockRendererInterface {
+            public function supports(string $blockType): bool
+            {
+                return $blockType === 'callout_custom';
+            }
+
+            public function render(ContentBlockDto $block, array $context = []): string
+            {
+                return '<div class="custom-callout">' . htmlspecialchars((string)($block->data['msg'] ?? ''), ENT_QUOTES, 'UTF-8') . '</div>';
+            }
+
+            public function extractStructuredData(ContentBlockDto $block): ?array
+            {
+                return null;
+            }
+        };
+
+        $registry = BlockRendererRegistry::createDefault();
+        $registry->register($customRenderer);
+
+        $html = $registry->renderAll([
+            new ContentBlockDto('heading', ['text' => 'Nível Clamped', 'level' => 9], 0),
+            new ContentBlockDto('image', ['url' => 'https://cdn.exemplo.com/foto.webp', 'alt' => 'Foto SEO', 'caption' => 'Legenda'], 1),
+            new ContentBlockDto('pros_cons', ['pros' => ['Leve', 'Barato'], 'cons' => ['Sem estojo']], 2),
+            new ContentBlockDto('callout_custom', ['msg' => 'Bloco OCP externo'], 3),
+        ]);
+
+        $this->assertStringContainsString('<h2 class="dblog-heading dblog-h2">Nível Clamped</h2>', $html);
+        $this->assertStringContainsString('alt="Foto SEO"', $html);
+        $this->assertStringContainsString('<figcaption class="dblog-caption">Legenda</figcaption>', $html);
+        $this->assertStringContainsString('Leve', $html);
+        $this->assertStringContainsString('Sem estojo', $html);
+        $this->assertStringContainsString('<div class="custom-callout">Bloco OCP externo</div>', $html);
+
+        // BlogPostDto::generateSlug translitera PT-BR sem depender de locale do SO
+        $this->assertSame('promocao-de-acessorios-e-calcas', BlogPostDto::generateSlug('Promoção de Acessórios e Calças!'));
     }
 }

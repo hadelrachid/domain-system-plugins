@@ -10,6 +10,7 @@ use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
 use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
+use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogAdminController;
@@ -17,7 +18,9 @@ use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogCategoryRepository;
 use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
+use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
+use DomainSystem\Plugins\domain_blog\Services\BlogViewRenderer;
 use Throwable;
 
 /**
@@ -53,8 +56,23 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new BlogReadingTimeCalculator();
         });
 
-        $runtime->singleton(BlockRendererRegistry::class, static function (): BlockRendererRegistry {
-            return BlockRendererRegistry::createDefault();
+        $runtime->singleton(BlogDateFormatter::class, static function (): BlogDateFormatter {
+            return new BlogDateFormatter();
+        });
+
+        $runtime->singleton(BlogViewRenderer::class, static function (): BlogViewRenderer {
+            return new BlogViewRenderer();
+        });
+
+        $runtime->singleton(BlockRendererRegistryInterface::class, static function () use ($runtime): BlockRendererRegistryInterface {
+            $registry = BlockRendererRegistry::createDefault();
+            $runtime->emit('domain_blog.blocks.register', $registry);
+            return $registry;
+        });
+
+        $runtime->singleton(BlockRendererRegistry::class, static function () use ($runtime): BlockRendererRegistry {
+            $registry = $runtime->make(BlockRendererRegistryInterface::class);
+            return $registry instanceof BlockRendererRegistry ? $registry : BlockRendererRegistry::createDefault();
         });
 
         $runtime->singleton(BlogAdminController::class, static function () use ($runtime): BlogAdminController {
@@ -62,16 +80,20 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 repo: $runtime->make(BlogPostRepositoryInterface::class),
                 session: $runtime->getLink('core.session'),
                 categoryRepo: $runtime->make(BlogCategoryRepositoryInterface::class),
-                readingTime: $runtime->make(BlogReadingTimeCalculator::class)
+                readingTime: $runtime->make(BlogReadingTimeCalculator::class),
+                dateFormatter: $runtime->make(BlogDateFormatter::class),
+                viewRenderer: $runtime->make(BlogViewRenderer::class)
             );
         });
 
         $runtime->singleton(BlogFrontController::class, static function () use ($runtime): BlogFrontController {
             return new BlogFrontController(
                 repo: $runtime->make(BlogPostRepositoryInterface::class),
-                renderer: $runtime->make(BlockRendererRegistry::class),
+                renderer: $runtime->make(BlockRendererRegistryInterface::class),
                 categoryRepo: $runtime->make(BlogCategoryRepositoryInterface::class),
-                readingTime: $runtime->make(BlogReadingTimeCalculator::class)
+                readingTime: $runtime->make(BlogReadingTimeCalculator::class),
+                dateFormatter: $runtime->make(BlogDateFormatter::class),
+                viewRenderer: $runtime->make(BlogViewRenderer::class)
             );
         });
 
@@ -115,31 +137,50 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 }
                 /** @var BlogPostRepositoryInterface $repo */
                 $repo = $runtime->make(BlogPostRepositoryInterface::class);
-                $published = $repo->listPublished([], 200, 0);
-                if ($published !== []) {
-                    $urls[] = [
-                        'loc'        => $cleanBase . '/blog',
-                        'changefreq' => 'daily',
-                        'priority'   => '0.8',
-                    ];
+                $offset = 0;
+                $batchSize = 200;
+                $hasAnyPublished = false;
+                while (true) {
+                    $batch = $repo->listPublished([], $batchSize, $offset);
+                    if ($batch === []) {
+                        break;
+                    }
+                    if (!$hasAnyPublished) {
+                        $hasAnyPublished = true;
+                        $urls[] = [
+                            'loc'        => $cleanBase . '/blog',
+                            'changefreq' => 'daily',
+                            'priority'   => '0.8',
+                        ];
+                    }
+                    foreach ($batch as $post) {
+                        $prefix = $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '/lp/' : '/blog/';
+                        $urls[] = [
+                            'loc'        => $cleanBase . $prefix . $post->slug,
+                            'lastmod'    => substr((string)($post->updatedAt ?? $post->publishedAt ?? date('Y-m-d')), 0, 10),
+                            'changefreq' => 'weekly',
+                            'priority'   => $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '0.9' : '0.8',
+                        ];
+                    }
+                    if (count($batch) < $batchSize) {
+                        break;
+                    }
+                    $offset += $batchSize;
                 }
-                foreach ($published as $post) {
-                    $prefix = $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '/lp/' : '/blog/';
-                    $urls[] = [
-                        'loc'        => $cleanBase . $prefix . $post->slug,
-                        'lastmod'    => substr((string)($post->updatedAt ?? $post->publishedAt ?? date('Y-m-d')), 0, 10),
-                        'changefreq' => 'weekly',
-                        'priority'   => $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '0.9' : '0.8',
-                    ];
-                }
+
+                // Inclui no sitemap apenas categorias que possuam ao menos 1 artigo publicado (evita thin content)
+                $publishedByCategory = $repo->countByCategories(true);
                 /** @var BlogCategoryRepositoryInterface $catRepo */
                 $catRepo = $runtime->make(BlogCategoryRepositoryInterface::class);
                 foreach ($catRepo->listAll() as $cat) {
-                    $urls[] = [
-                        'loc'        => $cleanBase . '/blog/categoria/' . $cat->slug,
-                        'changefreq' => 'weekly',
-                        'priority'   => '0.7',
-                    ];
+                    $catKey = mb_strtolower(trim($cat->name), 'UTF-8');
+                    if (($publishedByCategory[$catKey] ?? 0) > 0) {
+                        $urls[] = [
+                            'loc'        => $cleanBase . '/blog/categoria/' . $cat->slug,
+                            'changefreq' => 'weekly',
+                            'priority'   => '0.7',
+                        ];
+                    }
                 }
             } catch (Throwable $e) {
                 error_log('[DomainBlog][seo.sitemap.collect] ' . $e->getMessage());
@@ -147,7 +188,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return $urls;
         });
 
-        $runtime->onHook('theme.layout.data', static function (array $data, string $themeName = '', mixed $context = ''): array {
+        $runtime->onHook('theme.layout.data', static function (array $data, mixed $_theme = '', mixed $context = ''): array {
             $baseUrl = is_string($context)
                 ? rtrim($context, '/')
                 : (defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '');

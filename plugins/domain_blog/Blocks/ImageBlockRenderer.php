@@ -6,6 +6,7 @@ namespace DomainSystem\Plugins\domain_blog\Blocks;
 
 use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 
 final class ImageBlockRenderer implements ContentBlockRendererInterface
 {
@@ -16,12 +17,13 @@ final class ImageBlockRenderer implements ContentBlockRendererInterface
 
     public function render(ContentBlockDto $block, array $context = []): string
     {
-        $url = trim((string)($block->data['url'] ?? ''));
-        if ($url === '' || (!str_starts_with($url, '/') && !preg_match('#^https?://#i', $url))) {
+        $url = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)($block->data['url'] ?? ''));
+        if ($url === '') {
             return '';
         }
-        $alt = htmlspecialchars(trim((string)($block->data['alt'] ?? '')), ENT_QUOTES, 'UTF-8');
         $caption = trim((string)($block->data['caption'] ?? ''));
+        $rawAlt = trim((string)($block->data['alt'] ?? ''));
+        $alt = htmlspecialchars($rawAlt !== '' ? $rawAlt : $caption, ENT_QUOTES, 'UTF-8');
         $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
 
         $html = '<figure class="dblog-figure">';

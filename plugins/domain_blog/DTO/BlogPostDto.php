@@ -33,14 +33,24 @@ final readonly class BlogPostDto
     ) {
     }
 
+    private const PT_TRANSLITERATION = [
+        'á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a',
+        'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+        'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+        'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+        'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+        'ç' => 'c', 'ñ' => 'n', 'ý' => 'y', 'ÿ' => 'y',
+    ];
+
     public static function generateSlug(string $title): string
     {
         $slug = mb_strtolower(trim($title), 'UTF-8');
+        $slug = strtr($slug, self::PT_TRANSLITERATION);
         $trans = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $slug);
         if (is_string($trans) && $trans !== '') {
             $slug = $trans;
         }
-        $slug = preg_replace('/[^a-z0-9]+/', '-', $slug) ?: 'post';
+        $slug = preg_replace('/[^a-z0-9]+/', '-', $slug) ?: '';
         $slug = trim($slug, '-');
         return $slug !== '' ? substr($slug, 0, 90) : 'post-' . substr(bin2hex(random_bytes(3)), 0, 6);
     }

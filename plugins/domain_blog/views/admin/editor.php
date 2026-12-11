@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 /**
  * @var \DomainSystem\Plugins\domain_blog\DTO\BlogPostDto $post
+ * @var list<\DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto> $categories
  * @var string $baseUrl
  * @var string $csrfToken
+ * @var ?string $flashSuccess
+ * @var ?string $flashError
  */
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 $blocksArray = array_map(static fn ($b) => $b->toArray(), $post->blocks);
@@ -16,6 +19,13 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         <h1 style="margin: 0; font-size: 22px; font-weight: 800;">🧱 Editor de Blocos — DomainBlog</h1>
         <a href="<?= $esc($baseUrl) ?>/admin/blog" style="color: #94a3b8; text-decoration: none; font-size: 13px;">← Voltar à lista</a>
     </div>
+
+    <?php if (!empty($flashSuccess)): ?>
+        <div style="background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;"><?= $esc($flashSuccess) ?></div>
+    <?php endif; ?>
+    <?php if (!empty($flashError)): ?>
+        <div style="background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;"><?= $esc($flashError) ?></div>
+    <?php endif; ?>
 
     <form id="dblogEditorForm" action="<?= $esc($baseUrl) ?>/admin/blog/save" method="POST" style="display: grid; gap: 18px;">
         <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
@@ -133,15 +143,29 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
             const d = b.data || {};
             let fields = '';
             if (b.type === 'heading') {
-                fields = `<input type="text" placeholder="Texto do subtítulo..." value="${esc(d.text)}" oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">`;
+                const lvl = Number(d.level || 2);
+                fields = `<div style="display:grid;grid-template-columns:110px 1fr;gap:8px;">
+                    <select onchange="updBlock(${i},'level',parseInt(this.value,10))" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                        <option value="2" ${lvl===2?'selected':''}>H2</option>
+                        <option value="3" ${lvl===3?'selected':''}>H3</option>
+                        <option value="4" ${lvl===4?'selected':''}>H4</option>
+                    </select>
+                    <input type="text" placeholder="Texto do subtítulo..." value="${esc(d.text)}" oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                </div>`;
             } else if (b.type === 'paragraph') {
-                fields = `<textarea rows="3" placeholder="Escreva o parágrafo..." oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(d.text)}</textarea>`;
+                fields = `<textarea rows="3" placeholder="Escreva o parágrafo..." oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(d.text)}</textarea>`;
             } else if (b.type === 'image') {
-                fields = `<input type="text" placeholder="URL da imagem..." value="${esc(d.url)}" oninput="updBlock(${i},'url',this.value)" style="width:100%;margin-bottom:6px;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"><input type="text" placeholder="Legenda / Alt SEO" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">`;
+                fields = `<div style="display:grid;gap:6px;">
+                    <input type="text" placeholder="URL da imagem (https://... ou /assets/...)" value="${esc(d.url)}" oninput="updBlock(${i},'url',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <input type="text" placeholder="Texto Alternativo (Alt SEO)" value="${esc(d.alt)}" oninput="updBlock(${i},'alt',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                        <input type="text" placeholder="Legenda visível (opcional)" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    </div>
+                </div>`;
             } else if (b.type === 'product_offer') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                     <input type="text" placeholder="Nome do Produto" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="text" placeholder="URL na loja (https://rachidd.com/produto/...)" value="${esc(d.product_url)}" oninput="updBlock(${i},'product_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                    <input type="text" placeholder="URL na loja (https://sua-loja.com/produto/...)" value="${esc(d.product_url)}" oninput="updBlock(${i},'product_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="URL da Foto" value="${esc(d.image_url)}" oninput="updBlock(${i},'image_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="Selo (ex: Oferta Recomendada)" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="number" step="0.01" placeholder="Preço De (R$ riscado - opcional)" value="${esc(d.was_price_brl)}" oninput="updBlock(${i},'was_price_brl',parseFloat(this.value)||0)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
@@ -157,11 +181,16 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                     <input type="text" placeholder="Título do Banner CTA" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="URL de destino (com UTM automático)" value="${esc(d.cta_url)}" oninput="updBlock(${i},'cta_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                    <input type="text" placeholder="Subtítulo persuasivo (opcional)" value="${esc(d.subtitle)}" oninput="updBlock(${i},'subtitle',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                    <input type="text" placeholder="Texto do Botão (ex: Aproveitar Oferta →)" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                 </div>`;
             } else if (b.type === 'faq') {
                 const items = (Array.isArray(d.items) && d.items.length) ? d.items : [{q:'',a:''}];
                 fields = items.map((it, qi) => `<div style="margin-bottom:8px;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px;">
-                    <input type="text" placeholder="Pergunta #${qi+1}..." value="${esc(it.q)}" oninput="updFaq(${i},${qi},'q',this.value)" style="width:100%;margin-bottom:5px;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    <div style="display:flex;gap:6px;margin-bottom:5px;">
+                        <input type="text" placeholder="Pergunta #${qi+1}..." value="${esc(it.q)}" oninput="updFaq(${i},${qi},'q',this.value)" style="flex:1;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                        ${items.length > 1 ? `<button type="button" onclick="removeFaqItem(${i},${qi})" style="background:rgba(239,68,68,0.2);border:none;color:#fca5a5;padding:0 9px;border-radius:6px;cursor:pointer;" title="Remover pergunta">✕</button>` : ''}
+                    </div>
                     <textarea rows="2" placeholder="Resposta #${qi+1}..." oninput="updFaq(${i},${qi},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(it.a)}</textarea>
                 </div>`).join('') + `<button type="button" onclick="addFaqItem(${i})" style="background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;padding:5px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;">+ Adicionar Pergunta</button>`;
             }
@@ -199,6 +228,11 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     window.addFaqItem = function (i) {
         if (!Array.isArray(blocks[i].data.items)) blocks[i].data.items = [];
         blocks[i].data.items.push({ q: '', a: '' });
+        renderBlocks();
+    };
+    window.removeFaqItem = function (i, qi) {
+        if (!Array.isArray(blocks[i].data.items) || blocks[i].data.items.length <= 1) return;
+        blocks[i].data.items.splice(qi, 1);
         renderBlocks();
     };
     window.moveBlock = function (i, dir) {
