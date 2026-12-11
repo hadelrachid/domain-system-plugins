@@ -54,7 +54,12 @@ final class VisitorLocaleDetector implements LocaleDetectorInterface
 
         if ($hasManualLocale || $hasManualCurrency) {
             $resolvedLocale = $hasManualLocale ? $cookieLocale : $cfg->defaultLocale;
-            $resolvedCurrency = $hasManualCurrency ? $cookieCurrency : $this->defaultCurrencyForLocale($resolvedLocale, $cfg->defaultCurrency);
+            $candidateCur = $hasManualCurrency
+                ? $cookieCurrency
+                : $this->defaultCurrencyForLocale($resolvedLocale, $cfg->defaultCurrency);
+            $resolvedCurrency = in_array($candidateCur, $cfg->enabledCurrencies, true)
+                ? $candidateCur
+                : $cfg->defaultCurrency;
             return new VisitorLocaleDto(
                 locale: $resolvedLocale,
                 language: self::extractLanguage($resolvedLocale),

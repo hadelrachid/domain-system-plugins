@@ -33,7 +33,9 @@ final class CommerceCurrencyResolver
                 $container = $GLOBALS['app']->getContainer();
                 if ($container->has(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
                     $ml = $container->make(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class);
-                    $cur = strtoupper(trim((string)$ml->getCurrencyCode()));
+                    // Usa sempre a moeda base real da loja (a mesma em que os preços foram cadastrados)
+                    // para nunca cobrar um valor numérico em moeda divergente sem conversão.
+                    $cur = strtoupper(trim((string)($ml->getConfig()->baseCurrency ?: 'BRL')));
                     if (in_array($cur, self::ALLOWED, true)) {
                         return $cur;
                     }

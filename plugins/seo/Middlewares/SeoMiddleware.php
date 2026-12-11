@@ -141,8 +141,9 @@ class SeoMiddleware implements MiddlewareInterface
     }
 
     /**
-     * Ajusta `<html lang="...">` e injeta tags `<link rel="alternate" hreflang="...">`
-     * quando o plugin DomainMultiLang (`$layoutData['i18n']`) estiver ativo.
+     * Ajusta `<html lang="...">` conforme o idioma ativo do DomainMultiLang (`$layoutData['i18n']`).
+     * Nota SEO: tags `hreflang` só devem ser emitidas quando houver URLs distintas por idioma,
+     * nunca apontando idiomas diferentes para a mesma URL canônica.
      *
      * @param array<string, mixed> $i18n
      */
@@ -164,24 +165,6 @@ class SeoMiddleware implements MiddlewareInterface
                     $html,
                     1
                 );
-            }
-        }
-
-        $enabledLocales = is_array($i18n['enabled_locales'] ?? null) ? $i18n['enabled_locales'] : [];
-        if (count($enabledLocales) > 1 && stripos($html, 'hreflang=') === false && stripos($html, '</head>') !== false) {
-            $cleanPath = '/' . ltrim(explode('?', $uri)[0], '/');
-            $absUrl = rtrim($originUrl, '/') . $cleanPath;
-            $escUrl = htmlspecialchars($absUrl, ENT_QUOTES, 'UTF-8');
-            $tags = '';
-            foreach ($enabledLocales as $loc) {
-                $safeLoc = preg_replace('/[^a-zA-Z-]/', '', (string)$loc);
-                if ($safeLoc !== '') {
-                    $tags .= '<link rel="alternate" hreflang="' . htmlspecialchars($safeLoc, ENT_QUOTES, 'UTF-8') . '" href="' . $escUrl . '">';
-                }
-            }
-            if ($tags !== '') {
-                $tags .= '<link rel="alternate" hreflang="x-default" href="' . $escUrl . '">';
-                $html = (string)preg_replace('/<\/head>/i', $tags . '</head>', $html, 1);
             }
         }
 

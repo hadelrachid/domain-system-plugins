@@ -26,12 +26,22 @@ final class LocaleSwitchController
         $currency = strtoupper(trim((string)($request->request['currency'] ?? $request->query['currency'] ?? '')));
         $returnTo = trim((string)($request->request['redirect'] ?? $request->query['redirect'] ?? '/'));
 
-        // Anti-Open-Redirect: aceita somente caminho interno seguro começando com / (nunca // ou /\)
-        if ($returnTo === '' || !str_starts_with($returnTo, '/') || str_starts_with($returnTo, '//') || str_starts_with($returnTo, '/\\')) {
+        // Anti-Open-Redirect & Header Injection: somente caminho interno seguro começando com /
+        if (
+            $returnTo === ''
+            || preg_match('/[\x00-\x1F\x7F]/', $returnTo) === 1
+            || !str_starts_with($returnTo, '/')
+            || str_starts_with($returnTo, '//')
+            || str_starts_with($returnTo, '/\\')
+            || parse_url($returnTo, PHP_URL_HOST) !== null
+            || parse_url($returnTo, PHP_URL_SCHEME) !== null
+        ) {
             $returnTo = '/';
         }
 
-        $isHttps = !empty($request->server['HTTPS']) && strtolower((string)$request->server['HTTPS']) !== 'off';
+        $forwardedProto = strtolower(trim((string)($request->server['HTTP_X_FORWARDED_PROTO'] ?? '')));
+        $isHttps = (!empty($request->server['HTTPS']) && strtolower((string)$request->server['HTTPS']) !== 'off')
+            || $forwardedProto === 'https';
         $cookieOpts = [
             'expires'  => time() + (86400 * 30),
             'path'     => '/',

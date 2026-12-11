@@ -471,6 +471,14 @@ final class CartController
             }
         }
 
+        $activeCurrency = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency();
+        if (strtolower($paymentMethod) === 'pix' && !\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed($activeCurrency)) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => "O método Pix está disponível apenas para cobranças em BRL (moeda atual da loja: {$activeCurrency}).",
+            ], 422);
+        }
+
         $userId = $authUserId;
         $orderRef = 'ORD_' . date('YmdHis') . '_' . bin2hex(random_bytes(3));
         $summaryTitle = count($validatedItems) > 1

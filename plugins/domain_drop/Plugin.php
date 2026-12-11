@@ -67,6 +67,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->requireLink('core.db');
         $os->requireLink('core.session');
         $os->requireLink('core.theme');
+        $os->optionalLink('core.i18n');
         $os->requireLink('core.mailer');
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
@@ -153,12 +154,32 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $configuredGateway = trim((string)($data['gateway_url'] ?? 'https://api-sg.aliexpress.com/sync'));
             $syncGateway = preg_replace('#/rest/?$#i', '/sync', $configuredGateway) ?: 'https://api-sg.aliexpress.com/sync';
 
+            $aeCountry = 'BR';
+            $aeCurrency = 'BRL';
+            $aeLang = 'pt';
+            $aeLocale = 'pt_BR';
+            try {
+                $i18n = $runtime->getLink('core.i18n');
+                if (is_object($i18n) && method_exists($i18n, 'getAliExpressRegionParams')) {
+                    $reg = $i18n->getAliExpressRegionParams();
+                    $aeCountry = (string)($reg['ship_to_country'] ?? 'BR');
+                    $aeCurrency = (string)($reg['target_currency'] ?? 'BRL');
+                    $aeLang = strtolower((string)($reg['target_language'] ?? 'pt'));
+                    $aeLocale = method_exists($i18n, 'getLocaleCode') ? str_replace('-', '_', (string)$i18n->getLocaleCode()) : 'pt_BR';
+                }
+            } catch (\Throwable) {
+            }
+
             $client = new AliExpressApiClient(
                 appKey: $appKey,
                 appSecret: $appSecret,
                 gatewayUrl: $syncGateway,
                 timeout: 15,
-                accessToken: $accessToken
+                accessToken: $accessToken,
+                defaultShipToCountry: $aeCountry,
+                defaultTargetCurrency: $aeCurrency,
+                defaultTargetLanguage: $aeLang,
+                defaultLocale: $aeLocale
             );
 
             // Renovação automática 30 minutos antes do vencimento (conforme documentação oficial AliExpress)
@@ -207,7 +228,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             appSecret: $appSecret,
                             gatewayUrl: $syncGateway,
                             timeout: 15,
-                            accessToken: $newToken
+                            accessToken: $newToken,
+                            defaultShipToCountry: $aeCountry,
+                            defaultTargetCurrency: $aeCurrency,
+                            defaultTargetLanguage: $aeLang,
+                            defaultLocale: $aeLocale
                         );
                     }
                 } catch (Throwable $e) {

@@ -646,18 +646,15 @@ class DropshipFrontController
 
                 $seoCurrency = 'BRL';
                 $seoCountry = 'BR';
-                $seoPrice = $price;
-                $seoShippingRate = $shippingRate;
                 try {
-                    if (isset($GLOBALS['app']) && interface_exists(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
-                        $c = $GLOBALS['app']->getContainer();
-                        if ($c->has(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
-                            $ml = $c->make(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class);
-                            $seoCurrency = $ml->getCurrencyCode();
-                            $seoCountry = $ml->getCountryCode();
-                            $seoPrice = $ml->convertMoney((float)$price, $ml->getConfig()->baseCurrency, $seoCurrency);
-                            $seoShippingRate = $ml->convertMoney((float)$shippingRate, $ml->getConfig()->baseCurrency, $seoCurrency);
-                        }
+                    if (interface_exists(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)
+                        && $container->has(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)
+                    ) {
+                        $ml = $container->make(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class);
+                        $cfg = $ml->getConfig();
+                        // Usa sempre a moeda base real da loja (a mesma precificada na vitrine) para evitar price mismatch no Google Merchant
+                        $seoCurrency = strtoupper($cfg->baseCurrency ?: 'BRL');
+                        $seoCountry = strtoupper($cfg->defaultCountry ?: 'BR');
                     }
                 } catch (\Throwable $ignored) {
                 }
@@ -670,7 +667,7 @@ class DropshipFrontController
                     'mpn'              => $sku,
                     'gtin'             => $gtinCode,
                     'brand'            => $brandName,
-                    'price'            => $seoPrice,
+                    'price'            => $price,
                     'currency'         => $seoCurrency,
                     'in_stock'         => ((string)($product->status ?? 'published')) === 'published',
                     'url'              => $productUrl,
@@ -684,7 +681,7 @@ class DropshipFrontController
                     ],
                     'shipping_details' => [
                         'country'      => $seoCountry,
-                        'rate'         => $seoShippingRate,
+                        'rate'         => $shippingRate,
                         'currency'     => $seoCurrency,
                         'handling_min' => 1,
                         'handling_max' => $isBrazil ? 2 : 3,

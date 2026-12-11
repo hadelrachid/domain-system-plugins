@@ -100,4 +100,31 @@ final class MultilangManager implements MultilangManagerInterface
     {
         return $this->translator->translate($key, $this->getLocaleCode(), $params, $default);
     }
+
+    public function getAliExpressRegionParams(): array
+    {
+        $cfg = $this->configStore->load();
+        $country = strtoupper($cfg->defaultCountry ?: 'BR');
+        $currency = strtoupper($cfg->baseCurrency ?: $cfg->defaultCurrency ?: 'BRL');
+        $langPrefix = strtolower(explode('-', $cfg->defaultLocale)[0] ?: 'pt');
+        $aeLang = match ($langPrefix) {
+            'es'    => 'ES',
+            'en'    => 'EN',
+            default => 'PT',
+        };
+        $shipFrom = match ($country) {
+            'ES'    => ['ES', 'PL', 'FR', 'CN'],
+            'GB'    => ['GB', 'CN'],
+            'US'    => ['US', 'CN'],
+            'BR'    => ['BR', 'CN'],
+            default => [$country, 'CN'],
+        };
+
+        return [
+            'ship_to_country'     => $country,
+            'target_currency'     => $currency,
+            'target_language'     => $aeLang,
+            'preferred_ship_from' => array_values(array_unique($shipFrom)),
+        ];
+    }
 }

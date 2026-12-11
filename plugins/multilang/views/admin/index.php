@@ -41,9 +41,10 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
             <?php
             $presets = [
-                ['key' => 'BR',     'title' => '🇧🇷 Loja Brasil (BRL)',       'desc' => 'pt-BR • R$ 1.250,00 • Fixo Brasil'],
-                ['key' => 'ES',     'title' => '🇪🇸 Loja Espanha (EUR)',      'desc' => 'es-ES • 1.250,00 € • Fixo Europa'],
-                ['key' => 'US',     'title' => '🇺🇸 Loja EUA (USD)',          'desc' => 'en-US • $1,250.00 • Fixo EUA'],
+                ['key' => 'BR',     'title' => '🇧🇷 Loja Brasil (BRL)',       'desc' => 'pt-BR • R$ 1.250,00 • AliExpress BR'],
+                ['key' => 'ES',     'title' => '🇪🇸 Loja Espanha (EUR)',      'desc' => 'es-ES • 1.250,00 € • AliExpress ES'],
+                ['key' => 'GB',     'title' => '🇬🇧 Loja Reino Unido (GBP)',  'desc' => 'en-US • £1,250.00 • AliExpress GB'],
+                ['key' => 'US',     'title' => '🇺🇸 Loja EUA (USD)',          'desc' => 'en-US • $1,250.00 • AliExpress US'],
                 ['key' => 'GLOBAL', 'title' => '🌐 Loja Global (Automático)', 'desc' => 'Detecta país/idioma do visitante'],
             ];
             foreach ($presets as $p):

@@ -189,7 +189,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     try { blocks = JSON.parse(document.getElementById('dblogBlocksJson').value || '[]'); } catch (e) { blocks = []; }
 
     function esc(v) {
-        return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
     }
 
     function renderStyleBar(i, b) {

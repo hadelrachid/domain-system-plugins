@@ -49,7 +49,6 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         margin-bottom: 32px;
         box-shadow: 0 14px 32px rgba(2,6,23,0.35);
         transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
-        will-change: transform;
     }
     .dblog-hero:hover {
         transform: translateY(-6px) scale(1.012);
@@ -85,7 +84,6 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         flex-direction: column;
         box-shadow: 0 10px 26px rgba(2,6,23,0.32);
         transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
-        will-change: transform;
     }
     .dblog-card:hover {
         transform: translateY(-6px) scale(1.02);
@@ -240,7 +238,8 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         <?php $secCat = $sec['category']; $secPosts = $sec['posts']; ?>
         <section>
             <div class="dblog-sec-head">
-                <h2><span style="display:inline-block;width:10px;height:10px;border-radius:99px;background:<?= $esc($secCat->color) ?>;margin-right:8px;"></span><?= $esc($secCat->name) ?></h2>
+                <?php $safeSecColor = \DomainSystem\Plugins\domain_blog\Services\BlogBlockStyleRenderer::sanitizeHexColor($secCat->color) ?: '#D4AF37'; ?>
+                <h2><span style="display:inline-block;width:10px;height:10px;border-radius:99px;background:<?= $esc($safeSecColor) ?>;margin-right:8px;"></span><?= $esc($secCat->name) ?></h2>
                 <a href="<?= $esc($baseUrl . '/blog/categoria/' . $secCat->slug) ?>">Ver todos →</a>
             </div>
             <div class="dblog-grid">

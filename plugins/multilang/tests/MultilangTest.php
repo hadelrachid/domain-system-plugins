@@ -216,4 +216,46 @@ final class MultilangTest extends TestCase
         $this->assertFalse(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed('EUR'));
         $this->assertFalse(\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed('USD'));
     }
+
+    public function testAliExpressRegionParamsAndOptionalLinkDependencyInjection(): void
+    {
+        $manager = new MultilangManager($this->store, $this->formatter, $this->translator);
+
+        $this->store->applyPreset('ES');
+        $esParams = $manager->getAliExpressRegionParams();
+        $this->assertSame('ES', $esParams['ship_to_country']);
+        $this->assertSame('EUR', $esParams['target_currency']);
+        $this->assertSame('ES', $esParams['target_language']);
+        $this->assertContains('ES', $esParams['preferred_ship_from']);
+
+        $this->store->applyPreset('GB');
+        $gbParams = $manager->getAliExpressRegionParams();
+        $this->assertSame('GB', $gbParams['ship_to_country']);
+        $this->assertSame('GBP', $gbParams['target_currency']);
+        $this->assertSame('EN', $gbParams['target_language']);
+
+        if (class_exists(\DomainSystem\Plugins\domain_drop\Services\AliExpressApiClient::class)) {
+            $ae = new \DomainSystem\Plugins\domain_drop\Services\AliExpressApiClient(
+                appKey: 'k',
+                appSecret: 's',
+                defaultShipToCountry: $esParams['ship_to_country'],
+                defaultTargetCurrency: $esParams['target_currency'],
+                defaultTargetLanguage: strtolower($esParams['target_language']),
+                defaultLocale: 'es_ES'
+            );
+            $ctx = $ae->getRegionContext();
+            $this->assertSame('ES', $ctx['ship_to_country']);
+            $this->assertSame('EUR', $ctx['target_currency']);
+            $this->assertSame('es_ES', $ctx['local']);
+        }
+
+        // Testa optionalLink('core.i18n') degradando graciosamente para null sem multilang registrado
+        $container = new \DomainSystem\Core\Container\Container();
+        $events = new \DomainSystem\Core\Events\EventDispatcher();
+        $links = new \DomainSystem\Core\Plugin\LinkRegistry($container);
+        $conn = new \DomainSystem\Core\Plugin\OsConnector('consumer');
+        $conn->optionalLink('core.i18n');
+        $rt = new \DomainSystem\Core\Plugin\OsRuntime($container, $conn, $links, $events, 'DomainSystem\\Plugins\\consumer\\');
+        $this->assertNull($rt->getLink('core.i18n'));
+    }
 }

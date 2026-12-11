@@ -51,8 +51,16 @@ final class MultilangConfigStore
             throw new \RuntimeException('Falha ao serializar configuração do DomainMultiLang.');
         }
         $tmp = $this->configPath . '.tmp.' . getmypid();
-        file_put_contents($tmp, $json, LOCK_EX);
-        @rename($tmp, $this->configPath);
+        if (file_put_contents($tmp, $json, LOCK_EX) === false) {
+            throw new \RuntimeException('Falha ao gravar arquivo temporário do DomainMultiLang.');
+        }
+        if (!@rename($tmp, $this->configPath)) {
+            $copied = @copy($tmp, $this->configPath);
+            @unlink($tmp);
+            if (!$copied) {
+                throw new \RuntimeException('Falha ao persistir configuração do DomainMultiLang.');
+            }
+        }
         $this->cached = $config;
     }
 
@@ -73,6 +81,16 @@ final class MultilangConfigStore
                 autoDetect: false,
                 enabledLocales: ['es-ES', 'en-US', 'pt-BR'],
                 enabledCurrencies: ['EUR', 'USD', 'BRL'],
+                exchangeRates: $rates
+            ),
+            'GB' => new MultilangConfigDto(
+                defaultLocale: 'en-US',
+                defaultCurrency: 'GBP',
+                defaultCountry: 'GB',
+                baseCurrency: 'GBP',
+                autoDetect: false,
+                enabledLocales: ['en-US', 'es-ES', 'pt-BR'],
+                enabledCurrencies: ['GBP', 'EUR', 'USD', 'BRL'],
                 exchangeRates: $rates
             ),
             'US' => new MultilangConfigDto(

@@ -78,14 +78,15 @@ final class MultilangAdminController
             'GBP' => (float)str_replace(',', '.', (string)($post['rate_gbp'] ?? '0.79')),
         ];
 
+        $current = $this->configStore->load();
         $cfg = MultilangConfigDto::fromArray([
-            'default_locale'     => (string)($post['default_locale'] ?? 'pt-BR'),
-            'default_currency'   => (string)($post['default_currency'] ?? 'BRL'),
-            'default_country'    => (string)($post['default_country'] ?? 'BR'),
-            'base_currency'      => (string)($post['base_currency'] ?? ($post['default_currency'] ?? 'BRL')),
+            'default_locale'     => (string)($post['default_locale'] ?? $current->defaultLocale),
+            'default_currency'   => (string)($post['default_currency'] ?? $current->defaultCurrency),
+            'default_country'    => (string)($post['default_country'] ?? $current->defaultCountry),
+            'base_currency'      => (string)($post['base_currency'] ?? $current->baseCurrency),
             'auto_detect'        => !empty($post['auto_detect']),
-            'enabled_locales'    => is_array($post['enabled_locales'] ?? null) ? $post['enabled_locales'] : ['pt-BR', 'es-ES', 'en-US'],
-            'enabled_currencies' => is_array($post['enabled_currencies'] ?? null) ? $post['enabled_currencies'] : ['BRL', 'EUR', 'USD'],
+            'enabled_locales'    => is_array($post['enabled_locales'] ?? null) ? $post['enabled_locales'] : $current->enabledLocales,
+            'enabled_currencies' => is_array($post['enabled_currencies'] ?? null) ? $post['enabled_currencies'] : $current->enabledCurrencies,
             'exchange_rates'     => $rates,
         ]);
 

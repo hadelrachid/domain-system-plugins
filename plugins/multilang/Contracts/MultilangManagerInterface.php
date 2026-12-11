@@ -39,4 +39,12 @@ interface MultilangManagerInterface
      * @param array<string, string|int|float> $params
      */
     public function t(string $key, array $params = [], ?string $default = null): string;
+
+    /**
+     * Retorna os parâmetros regionais oficiais para a API do AliExpress
+     * (ship_to_country, target_currency, target_language e preferred_ship_from).
+     *
+     * @return array{ship_to_country: string, target_currency: string, target_language: string, preferred_ship_from: list<string>}
+     */
+    public function getAliExpressRegionParams(): array;
 }

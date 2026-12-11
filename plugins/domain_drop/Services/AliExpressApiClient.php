@@ -30,12 +30,33 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         string $appSecret,
         string $gatewayUrl = 'https://api-sg.aliexpress.com/sync',
         int $timeout = 15,
-        private ?string $accessToken = null
+        private ?string $accessToken = null,
+        private string $defaultShipToCountry = 'BR',
+        private string $defaultTargetCurrency = 'BRL',
+        private string $defaultTargetLanguage = 'pt',
+        private string $defaultLocale = 'pt_BR'
     ) {
         $this->appKey = trim($appKey);
         $this->appSecret = trim($appSecret);
         $this->gatewayUrl = rtrim($gatewayUrl, '/');
         $this->timeout = $timeout;
+        $this->defaultShipToCountry = strtoupper(trim($defaultShipToCountry)) ?: 'BR';
+        $this->defaultTargetCurrency = strtoupper(trim($defaultTargetCurrency)) ?: 'BRL';
+        $this->defaultTargetLanguage = trim($defaultTargetLanguage) ?: 'pt';
+        $this->defaultLocale = str_replace('-', '_', trim($defaultLocale)) ?: 'pt_BR';
+    }
+
+    /**
+     * @return array{ship_to_country: string, target_currency: string, target_language: string, local: string}
+     */
+    public function getRegionContext(): array
+    {
+        return [
+            'ship_to_country' => $this->defaultShipToCountry,
+            'target_currency' => $this->defaultTargetCurrency,
+            'target_language' => $this->defaultTargetLanguage,
+            'local'           => $this->defaultLocale,
+        ];
     }
 
     public function getLastError(): ?string
@@ -165,7 +186,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         return $this->sendHttpRequest($requestUrl, $cleanParams);
     }
 
-    public function getProductDetails(string|int $productId, string $targetLanguage = 'pt', string $targetCurrency = 'USD'): array
+    public function getProductDetails(string|int $productId, ?string $targetLanguage = null, ?string $targetCurrency = null): array
     {
         $numericId = (string)$productId;
         // Se for URL completa do AliExpress, extrai o ID numérico
@@ -175,9 +196,9 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
 
         $params = [
             'product_id'      => $numericId,
-            'target_language' => $targetLanguage,
-            'target_currency' => $targetCurrency,
-            'ship_to_country' => 'BR',
+            'target_language' => $targetLanguage ?? $this->defaultTargetLanguage,
+            'target_currency' => $targetCurrency ?? $this->defaultTargetCurrency,
+            'ship_to_country' => $this->defaultShipToCountry,
         ];
 
         return $this->execute('aliexpress.ds.product.get', $params, $this->accessToken);
@@ -201,12 +222,12 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         };
 
         $params = [
-            'local'       => (string)($filters['local'] ?? 'pt_BR'),
-            'countryCode' => (string)($filters['country_code'] ?? ($filters['countryCode'] ?? ($filters['country'] ?? 'BR'))),
+            'local'       => (string)($filters['local'] ?? $this->defaultLocale),
+            'countryCode' => (string)($filters['country_code'] ?? ($filters['countryCode'] ?? ($filters['country'] ?? $this->defaultShipToCountry))),
             'sortBy'      => $mappedSort,
             'pageSize'    => (string)($filters['page_size'] ?? ($filters['pageSize'] ?? '20')),
             'pageIndex'   => (string)($filters['page_index'] ?? ($filters['pageIndex'] ?? ($filters['page_no'] ?? '1'))),
-            'currency'    => (string)($filters['currency'] ?? 'BRL'),
+            'currency'    => (string)($filters['currency'] ?? $this->defaultTargetCurrency),
         ];
 
         $keyword = trim((string)($filters['keyWord'] ?? ($filters['keyword'] ?? ($filters['query'] ?? ($filters['key_word'] ?? '')))));
@@ -535,7 +556,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         try {
             $formattedReq = [
                 'productId'     => (string)($deliveryReq['productId'] ?? ($deliveryReq['product_id'] ?? '')),
-                'shipToCountry' => (string)($deliveryReq['shipToCountry'] ?? ($deliveryReq['ship_to_country'] ?? 'BR')),
+                'shipToCountry' => (string)($deliveryReq['shipToCountry'] ?? ($deliveryReq['ship_to_country'] ?? $this->defaultShipToCountry)),
                 'quantity'      => (int)($deliveryReq['quantity'] ?? 1),
                 'language'      => (string)($deliveryReq['language'] ?? 'pt_BR'),
                 'currency'      => (string)($deliveryReq['currency'] ?? 'BRL'),

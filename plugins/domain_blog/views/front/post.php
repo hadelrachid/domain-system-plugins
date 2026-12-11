@@ -41,20 +41,32 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
 </style>
 
 <div id="dblogPostPage" class="dblog-post-page" data-dblog-theme="light" data-dblog-font="md">
+<script>
+(function(){
+    var root = document.getElementById('dblogPostPage');
+    if (!root) return;
+    try {
+        var t = localStorage.getItem('dblog_reader_theme');
+        var f = localStorage.getItem('dblog_reader_font');
+        if (t === 'dark' || t === 'contrast') root.setAttribute('data-dblog-theme', t);
+        if (f === 'sm' || f === 'lg') root.setAttribute('data-dblog-font', f);
+    } catch(e){}
+})();
+</script>
 <div class="dblog-post-wrap">
     <article class="dblog-article">
         <div class="dblog-a11y-bar" role="region" aria-label="Acessibilidade e conforto de leitura">
             <div class="dblog-a11y-group">
                 <span class="dblog-a11y-label">Leitura:</span>
-                <button type="button" class="dblog-a11y-btn active" data-set-theme="light" onclick="dblogSetReaderTheme('light')">☀️ Claro</button>
-                <button type="button" class="dblog-a11y-btn" data-set-theme="dark" onclick="dblogSetReaderTheme('dark')">🌙 Escuro</button>
-                <button type="button" class="dblog-a11y-btn" data-set-theme="contrast" onclick="dblogSetReaderTheme('contrast')">👁️ Alto Contraste</button>
+                <button type="button" class="dblog-a11y-btn active" aria-pressed="true" data-set-theme="light" onclick="dblogSetReaderTheme('light')">☀️ Claro</button>
+                <button type="button" class="dblog-a11y-btn" aria-pressed="false" data-set-theme="dark" onclick="dblogSetReaderTheme('dark')">🌙 Escuro</button>
+                <button type="button" class="dblog-a11y-btn" aria-pressed="false" data-set-theme="contrast" onclick="dblogSetReaderTheme('contrast')">👁️ Alto Contraste</button>
             </div>
             <div class="dblog-a11y-group">
                 <span class="dblog-a11y-label">Fonte:</span>
-                <button type="button" class="dblog-a11y-btn" data-set-font="sm" onclick="dblogSetReaderFont('sm')" title="Diminuir fonte">A-</button>
-                <button type="button" class="dblog-a11y-btn active" data-set-font="md" onclick="dblogSetReaderFont('md')" title="Fonte padrão">A</button>
-                <button type="button" class="dblog-a11y-btn" data-set-font="lg" onclick="dblogSetReaderFont('lg')" title="Aumentar fonte">A+</button>
+                <button type="button" class="dblog-a11y-btn" aria-pressed="false" data-set-font="sm" onclick="dblogSetReaderFont('sm')" title="Diminuir fonte">A-</button>
+                <button type="button" class="dblog-a11y-btn active" aria-pressed="true" data-set-font="md" onclick="dblogSetReaderFont('md')" title="Fonte padrão">A</button>
+                <button type="button" class="dblog-a11y-btn" aria-pressed="false" data-set-font="lg" onclick="dblogSetReaderFont('lg')" title="Aumentar fonte">A+</button>
             </div>
         </div>
         <?php if ($post->type === 'article'): ?>
@@ -130,8 +142,16 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
         var f = (font === 'sm' || font === 'lg') ? font : 'md';
         root.setAttribute('data-dblog-theme', t);
         root.setAttribute('data-dblog-font', f);
-        root.querySelectorAll('[data-set-theme]').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-set-theme') === t); });
-        root.querySelectorAll('[data-set-font]').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-set-font') === f); });
+        root.querySelectorAll('[data-set-theme]').forEach(function(b){
+            var act = b.getAttribute('data-set-theme') === t;
+            b.classList.toggle('active', act);
+            b.setAttribute('aria-pressed', act ? 'true' : 'false');
+        });
+        root.querySelectorAll('[data-set-font]').forEach(function(b){
+            var act = b.getAttribute('data-set-font') === f;
+            b.classList.toggle('active', act);
+            b.setAttribute('aria-pressed', act ? 'true' : 'false');
+        });
     }
     window.dblogSetReaderTheme = function(t){
         try { localStorage.setItem('dblog_reader_theme', t); } catch(e){}

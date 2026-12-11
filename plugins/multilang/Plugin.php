@@ -103,11 +103,12 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         });
 
         // Resolve o contexto de idioma/moeda no início do despacho (zero latência)
-        $runtime->onHook('router.before_dispatch', static function (mixed $request = null) use ($runtime): void {
+        // Compatível com Core v2.9.9 (passa $uri, $request) e versões anteriores (passa apenas $uri).
+        $runtime->onHook('router.before_dispatch', static function (mixed $first = null, mixed $second = null) use ($runtime): void {
             try {
-                if (!$request instanceof Request) {
-                    return;
-                }
+                $request = $second instanceof Request
+                    ? $second
+                    : ($first instanceof Request ? $first : Request::capture());
                 /** @var LocaleDetectorInterface $detector */
                 $detector = $runtime->make(LocaleDetectorInterface::class);
                 /** @var MultilangManagerInterface $manager */
