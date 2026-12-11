@@ -11,6 +11,7 @@ use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
 use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
 use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlockStyleRendererInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogProductCatalogProviderInterface;
@@ -19,6 +20,7 @@ use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogCategoryRepository;
 use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
+use DomainSystem\Plugins\domain_blog\Services\BlogBlockStyleRenderer;
 use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 use DomainSystem\Plugins\domain_blog\Services\BlogViewRenderer;
@@ -71,12 +73,17 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new ContentBlockValidator();
         });
 
+        $runtime->singleton(BlockStyleRendererInterface::class, static function (): BlockStyleRendererInterface {
+            return new BlogBlockStyleRenderer();
+        });
+
         $runtime->singleton(BlockRendererRegistryInterface::class, static function () use ($runtime): BlockRendererRegistryInterface {
             $catalogProvider = $runtime->has(BlogProductCatalogProviderInterface::class)
                 ? $runtime->make(BlogProductCatalogProviderInterface::class)
                 : null;
             $registry = BlockRendererRegistry::createDefault(
-                $catalogProvider instanceof BlogProductCatalogProviderInterface ? $catalogProvider : null
+                $catalogProvider instanceof BlogProductCatalogProviderInterface ? $catalogProvider : null,
+                $runtime->make(BlockStyleRendererInterface::class)
             );
             $runtime->dispatchHook('domain_blog.blocks.register', $registry);
             return $registry;

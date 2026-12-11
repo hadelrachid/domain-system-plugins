@@ -46,10 +46,33 @@ final class ContentBlockValidator
             }
 
             $this->validateByType($type, $data, $humanPos);
+            $this->validateStyle($data, $type, $humanPos);
             $hydrated[] = ContentBlockDto::fromArray($rawBlock, $idx);
         }
 
         return $hydrated;
+    }
+
+    /**
+     * Valida o sub-objeto opcional `data['style']` para impedir CSS injection.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function validateStyle(array $data, string $type, int $pos): void
+    {
+        if (!array_key_exists('style', $data)) {
+            return;
+        }
+        if (!is_array($data['style'])) {
+            throw new InvalidArgumentException("Bloco #{$pos} ({$type}): campo 'style' deve ser um objeto.");
+        }
+        $style = $data['style'];
+        foreach (['text_color', 'bg_color'] as $colorKey) {
+            $val = trim((string)($style[$colorKey] ?? ''));
+            if ($val !== '' && BlogBlockStyleRenderer::sanitizeHexColor($val) === '') {
+                throw new InvalidArgumentException("Bloco #{$pos} ({$type}): cor '{$colorKey}' inválida (use formato #RRGGBB).");
+            }
+        }
     }
 
     /**

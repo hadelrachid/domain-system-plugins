@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_blog\Blocks;
 
 use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlockStyleRendererInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogProductCatalogProviderInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+use DomainSystem\Plugins\domain_blog\Services\BlogBlockStyleRenderer;
 
 /**
  * Registro central de renderizadores de blocos (OCP / DIP).
@@ -27,16 +29,19 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
         }
     }
 
-    public static function createDefault(?BlogProductCatalogProviderInterface $catalogProvider = null): self
-    {
+    public static function createDefault(
+        ?BlogProductCatalogProviderInterface $catalogProvider = null,
+        ?BlockStyleRendererInterface $styleRenderer = null
+    ): self {
+        $styler = $styleRenderer ?? new BlogBlockStyleRenderer();
         return new self([
-            new ParagraphBlockRenderer(),
-            new HeadingBlockRenderer(),
+            new ParagraphBlockRenderer($styler),
+            new HeadingBlockRenderer($styler),
             new ImageBlockRenderer(),
             new ProsConsBlockRenderer(),
             new FaqBlockRenderer(),
             new ProductOfferCardBlockRenderer($catalogProvider),
-            new CtaBannerBlockRenderer(),
+            new CtaBannerBlockRenderer($styler),
         ]);
     }
 

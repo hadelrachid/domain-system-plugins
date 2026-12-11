@@ -1,4 +1,4 @@
-# DomainBlog (`domain_blog` `v1.2.0`)
+# DomainBlog (`domain_blog` `v1.4.0`)
 
 Ring 3 **Block-Based Blog, Product Reviews & Landing Pages** engine for **DomainSystem** (ideal for content marketing and dedicated subdomains such as `https://blog.rachidd.com/`).
 

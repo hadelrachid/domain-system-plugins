@@ -19,6 +19,11 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     .dblog-toolbox { position: sticky; top: 18px; background: #141a22; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
     .dblog-tool-btn { width: 100%; text-align: left; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; padding: 8px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
     .dblog-tool-btn:hover { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.28); }
+    .dblog-stylebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); border-radius: 7px; padding: 6px 8px; margin-bottom: 8px; font-size: 11.5px; color: #cbd5e1; }
+    .dblog-stylebar select, .dblog-stylebar button { background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #f8fafc; border-radius: 5px; padding: 3px 7px; font-size: 11.5px; cursor: pointer; }
+    .dblog-stylebar button.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
+    .dblog-color-chip { display: inline-flex; align-items: center; gap: 4px; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 2px 5px; }
+    .dblog-color-chip input[type="color"] { width: 20px; height: 20px; border: none; background: transparent; padding: 0; cursor: pointer; }
     @media (max-width: 860px) {
         .dblog-editor-shell { grid-template-columns: 1fr; }
         .dblog-toolbox { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
@@ -156,28 +161,93 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    function renderStyleBar(i, b) {
+        if (!['heading', 'paragraph', 'cta_banner'].includes(b.type)) return '';
+        const st = (b.data && typeof b.data.style === 'object' && b.data.style) ? b.data.style : {};
+        const tc = st.text_color || '';
+        const bc = st.bg_color || '';
+        const fw = st.font_weight || '';
+        const fs = st.font_style || '';
+        const al = st.text_align || '';
+        const sz = st.font_size || '';
+        const inlineTools = b.type === 'paragraph'
+            ? `<span style="opacity:0.4;">|</span>
+               <button type="button" title="Negrito (**texto**)" onclick="wrapSel(${i},'**','**')"><b>B</b></button>
+               <button type="button" title="Itálico (*texto*)" onclick="wrapSel(${i},'*','*')"><i>I</i></button>
+               <button type="button" title="Marca-texto (==texto==)" onclick="wrapSel(${i},'==','==')">🖍️</button>
+               <button type="button" title="Link ([texto](https://...))" onclick="wrapLink(${i})">🔗</button>`
+            : '';
+        const sizeSelect = b.type === 'paragraph'
+            ? `<select title="Tamanho" onchange="updStyle(${i},'font_size',this.value)">
+                <option value="" ${sz===''?'selected':''}>Tam.</option>
+                <option value="sm" ${sz==='sm'?'selected':''}>P (14px)</option>
+                <option value="md" ${sz==='md'?'selected':''}>M (16px)</option>
+                <option value="lg" ${sz==='lg'?'selected':''}>G (19px)</option>
+                <option value="xl" ${sz==='xl'?'selected':''}>GG (22px)</option>
+               </select>`
+            : '';
+        return `<div class="dblog-stylebar">
+            <span class="dblog-color-chip" title="Cor do Texto">🎨
+                <input type="color" value="${esc(tc || '#0f172a')}" onchange="updStyle(${i},'text_color',this.value)">
+                ${tc ? `<button type="button" style="border:none;padding:0 3px;" title="Limpar cor" onclick="updStyle(${i},'text_color','')">×</button>` : ''}
+            </span>
+            <span class="dblog-color-chip" title="Cor de Fundo">🖍️
+                <input type="color" value="${esc(bc || '#fef3c7')}" onchange="updStyle(${i},'bg_color',this.value)">
+                ${bc ? `<button type="button" style="border:none;padding:0 3px;" title="Limpar fundo" onclick="updStyle(${i},'bg_color','')">×</button>` : ''}
+            </span>
+            <select title="Peso / Negrito" onchange="updStyle(${i},'font_weight',this.value)">
+                <option value="" ${fw===''?'selected':''}>Peso</option>
+                <option value="400" ${fw==='400'?'selected':''}>400 Normal</option>
+                <option value="600" ${fw==='600'?'selected':''}>600 Semi</option>
+                <option value="700" ${fw==='700'?'selected':''}>700 Negrito</option>
+                <option value="800" ${fw==='800'?'selected':''}>800 Extra</option>
+                <option value="900" ${fw==='900'?'selected':''}>900 Pesado</option>
+            </select>
+            <button type="button" class="${fs==='italic'?'active':''}" title="Itálico no bloco" onclick="updStyle(${i},'font_style','${fs==='italic'?'':'italic'}')"><i>I</i></button>
+            <button type="button" class="${al==='left'?'active':''}" title="Alinhar à esquerda" onclick="updStyle(${i},'text_align','left')">⬅</button>
+            <button type="button" class="${al==='center'?'active':''}" title="Centralizar" onclick="updStyle(${i},'text_align','center')">⬌</button>
+            <button type="button" class="${al==='right'?'active':''}" title="Alinhar à direita" onclick="updStyle(${i},'text_align','right')">➡</button>
+            <button type="button" class="${al==='justify'?'active':''}" title="Justificar" onclick="updStyle(${i},'text_align','justify')">☰</button>
+            ${sizeSelect}
+            ${inlineTools}
+        </div>`;
+    }
+
+    function buildPreviewStyle(b) {
+        const st = (b.data && typeof b.data.style === 'object' && b.data.style) ? b.data.style : {};
+        let css = '';
+        if (st.text_color) css += 'color:' + st.text_color + ';';
+        if (st.bg_color) css += 'background:' + st.bg_color + ';';
+        if (st.font_weight) css += 'font-weight:' + st.font_weight + ';';
+        if (st.font_style) css += 'font-style:' + st.font_style + ';';
+        if (st.text_align) css += 'text-align:' + st.text_align + ';';
+        return css;
+    }
+
     function renderBlocks() {
         const container = document.getElementById('dblogBlocksContainer');
         if (!blocks.length) {
-            container.innerHTML = '<div style="padding: 24px; text-align: center; color: #64748b; border: 1px dashed rgba(255,255,255,0.15); border-radius: 8px;">Clique nos botões acima para montar seu artigo ou landing page por blocos.</div>';
+            container.innerHTML = '<div style="padding: 24px; text-align: center; color: #64748b; border: 1px dashed rgba(255,255,255,0.15); border-radius: 8px;">Clique nos botões da paleta fixa ao lado para montar seu artigo ou landing page por blocos.</div>';
             syncJson();
             return;
         }
         container.innerHTML = blocks.map((b, i) => {
             const d = b.data || {};
+            const pCss = buildPreviewStyle(b);
+            const styleBar = renderStyleBar(i, b);
             let fields = '';
             if (b.type === 'heading') {
                 const lvl = Number(d.level || 2);
-                fields = `<div style="display:grid;grid-template-columns:110px 1fr;gap:8px;">
+                fields = styleBar + `<div style="display:grid;grid-template-columns:110px 1fr;gap:8px;">
                     <select onchange="updBlock(${i},'level',parseInt(this.value,10))" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                         <option value="2" ${lvl===2?'selected':''}>H2</option>
                         <option value="3" ${lvl===3?'selected':''}>H3</option>
                         <option value="4" ${lvl===4?'selected':''}>H4</option>
                     </select>
-                    <input type="text" placeholder="Texto do subtítulo..." value="${esc(d.text)}" oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    <input type="text" placeholder="Texto do subtítulo..." value="${esc(d.text)}" oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;${pCss}">
                 </div>`;
             } else if (b.type === 'paragraph') {
-                fields = `<textarea rows="3" placeholder="Escreva o parágrafo..." oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(d.text)}</textarea>`;
+                fields = styleBar + `<textarea id="dblogTxt_${i}" rows="3" placeholder="Escreva o parágrafo... (use **negrito**, *itálico*, ==destaque== ou selecione e clique nos botões acima)" oninput="updBlock(${i},'text',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;${pCss}">${esc(d.text)}</textarea>`;
             } else if (b.type === 'image') {
                 fields = `<div style="display:grid;gap:6px;">
                     <input type="text" placeholder="URL da imagem (https://... ou /assets/...)" value="${esc(d.url)}" oninput="updBlock(${i},'url',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
@@ -202,7 +272,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     <textarea rows="3" placeholder="Contras (um por linha)" oninput="updBlock(${i},'cons',this.value)" style="background:#0c1117;border:1px solid rgba(245,158,11,0.4);color:#fff;padding:8px;border-radius:6px;">${esc(Array.isArray(d.cons)?d.cons.join('\n'):d.cons)}</textarea>
                 </div>`;
             } else if (b.type === 'cta_banner') {
-                fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                fields = styleBar + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                     <input type="text" placeholder="Título do Banner CTA" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="URL de destino (com UTM automático)" value="${esc(d.cta_url)}" oninput="updBlock(${i},'cta_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="Subtítulo persuasivo (opcional)" value="${esc(d.subtitle)}" oninput="updBlock(${i},'subtitle',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
@@ -259,6 +329,31 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         }
     };
     window.updBlock = function (i, k, v) { blocks[i].data[k] = v; syncJson(); };
+    window.updStyle = function (i, k, v) {
+        if (!blocks[i].data.style || typeof blocks[i].data.style !== 'object') blocks[i].data.style = {};
+        if (v === '') {
+            delete blocks[i].data.style[k];
+        } else {
+            blocks[i].data.style[k] = v;
+        }
+        renderBlocks();
+    };
+    window.wrapSel = function (i, before, after) {
+        const ta = document.getElementById('dblogTxt_' + i);
+        if (!ta) return;
+        const s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+        const val = ta.value || '';
+        const selected = val.substring(s, e) || 'texto';
+        ta.value = val.substring(0, s) + before + selected + after + val.substring(e);
+        blocks[i].data.text = ta.value;
+        syncJson();
+        ta.focus();
+    };
+    window.wrapLink = function (i) {
+        const url = window.prompt('Cole a URL do link (https://... ou /produto/...):', 'https://');
+        if (!url) return;
+        window.wrapSel(i, '[', '](' + url.trim() + ')');
+    };
     window.updFaq = function (i, qi, k, v) {
         if (!Array.isArray(blocks[i].data.items)) blocks[i].data.items = [];
         if (!blocks[i].data.items[qi]) blocks[i].data.items[qi] = { q: '', a: '' };

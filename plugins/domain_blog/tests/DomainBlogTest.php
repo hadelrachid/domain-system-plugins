@@ -587,4 +587,49 @@ final class DomainBlogTest extends TestCase
         $resp = $front->index(new Request());
         $this->assertSame(200, $resp->getStatusCode());
     }
+
+    public function testBlockStyleRendererAppliesSafeStylesFormatsRichTextAndBlocksCssInjection(): void
+    {
+        $html = $this->registry->renderAll([
+            new ContentBlockDto('heading', [
+                'text'  => 'Título Estilizado',
+                'level' => 2,
+                'style' => [
+                    'text_color'  => '#0f172a',
+                    'bg_color'    => '#fef3c7',
+                    'font_weight' => '800',
+                    'font_style'  => 'italic',
+                    'text_align'  => 'center',
+                ],
+            ], 0),
+            new ContentBlockDto('paragraph', [
+                'text'  => 'Texto com **negrito**, *itálico*, ==destaque==, [Link Seguro](https://rachidd.com/loja) e [Hack](javascript:alert(1)).',
+                'style' => [
+                    'text_color'  => 'red; background:url(javascript:alert(1))',
+                    'bg_color'    => '#ecfdf5',
+                    'font_size'   => 'lg',
+                    'text_align'  => 'justify',
+                ],
+            ], 1),
+        ]);
+
+        // Heading com cor, fundo, peso 800, itálico e centralizado
+        $this->assertStringContainsString('color:#0f172a;background-color:#fef3c7;padding:12px 16px;border-radius:10px;font-weight:800;font-style:italic;text-align:center', $html);
+
+        // Paragraph com formatação segura e CSS Injection descartado
+        $this->assertStringContainsString('<strong>negrito</strong>', $html);
+        $this->assertStringContainsString('<em>itálico</em>', $html);
+        $this->assertStringContainsString('<mark ', $html);
+        $this->assertStringContainsString('href="https://rachidd.com/loja"', $html);
+        $this->assertStringNotContainsString('javascript:alert', $html);
+        $this->assertStringContainsString('background-color:#ecfdf5', $html);
+        $this->assertStringContainsString('font-size:19px', $html);
+
+        // ContentBlockValidator rejeita cor maliciosa no style
+        $validator = new ContentBlockValidator();
+        $this->expectException(\InvalidArgumentException::class);
+        $validator->validateAndHydrate([
+            ['type' => 'paragraph', 'data' => ['text' => 'Teste', 'style' => ['text_color' => 'red; evil:1']]],
+        ]);
+    }
 }
