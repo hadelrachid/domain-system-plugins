@@ -26,7 +26,7 @@ final class BlogUrlSanitizer
         }
 
         if (str_starts_with($url, '/')) {
-            if (str_starts_with($url, '//')) {
+            if (str_starts_with($url, '//') || str_starts_with($url, '/\\')) {
                 return '';
             }
             return $url;

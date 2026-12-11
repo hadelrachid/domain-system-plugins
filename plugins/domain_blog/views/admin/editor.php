@@ -215,12 +215,15 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
 
     function buildPreviewStyle(b) {
         const st = (b.data && typeof b.data.style === 'object' && b.data.style) ? b.data.style : {};
+        const hexRe = /^#[0-9a-f]{6}$/i;
+        const okWeights = ['400', '500', '600', '700', '800', '900'];
+        const okAligns = ['left', 'center', 'right', 'justify'];
         let css = '';
-        if (st.text_color) css += 'color:' + st.text_color + ';';
-        if (st.bg_color) css += 'background:' + st.bg_color + ';';
-        if (st.font_weight) css += 'font-weight:' + st.font_weight + ';';
-        if (st.font_style) css += 'font-style:' + st.font_style + ';';
-        if (st.text_align) css += 'text-align:' + st.text_align + ';';
+        if (typeof st.text_color === 'string' && hexRe.test(st.text_color)) css += 'color:' + st.text_color + ';';
+        if (typeof st.bg_color === 'string' && hexRe.test(st.bg_color)) css += 'background:' + st.bg_color + ';';
+        if (typeof st.font_weight === 'string' && okWeights.includes(st.font_weight)) css += 'font-weight:' + st.font_weight + ';';
+        if (st.font_style === 'italic' || st.font_style === 'normal') css += 'font-style:' + st.font_style + ';';
+        if (typeof st.text_align === 'string' && okAligns.includes(st.text_align)) css += 'text-align:' + st.text_align + ';';
         return css;
     }
 

@@ -614,7 +614,7 @@ final class DomainBlogTest extends TestCase
         ]);
 
         // Heading com cor, fundo, peso 800, itálico e centralizado
-        $this->assertStringContainsString('color:#0f172a;background-color:#fef3c7;padding:12px 16px;border-radius:10px;font-weight:800;font-style:italic;text-align:center', $html);
+        $this->assertStringContainsString('color:#0f172a;background-image:none;background-color:#fef3c7;padding:12px 16px;border-radius:10px;font-weight:800;font-style:italic;text-align:center', $html);
 
         // Paragraph com formatação segura e CSS Injection descartado
         $this->assertStringContainsString('<strong>negrito</strong>', $html);
@@ -625,8 +625,24 @@ final class DomainBlogTest extends TestCase
         $this->assertStringContainsString('background-color:#ecfdf5', $html);
         $this->assertStringContainsString('font-size:19px', $html);
 
-        // ContentBlockValidator rejeita cor maliciosa no style
+        // URL com == (Base64) e bloqueio de /\evil.com
+        $linkWithEquals = $this->registry->renderAll([
+            new ContentBlockDto('paragraph', ['text' => 'Veja [Oferta](https://rachidd.com/p?t=a==&u=b==) e ==destaque==.'], 0),
+        ]);
+        $this->assertStringContainsString('href="https://rachidd.com/p?t=a==&amp;u=b=="', $linkWithEquals);
+        $this->assertSame('', BlogUrlSanitizer::sanitizeHttpOrLocalPath('/\\evil.com/phish'));
+
+        // ContentBlockValidator rejeita cor maliciosa E font_weight com XSS payload
         $validator = new ContentBlockValidator();
+        try {
+            $validator->validateAndHydrate([
+                ['type' => 'paragraph', 'data' => ['text' => 'Teste', 'style' => ['font_weight' => '700" onfocus="alert(1)']]],
+            ]);
+            $this->fail('Deveria rejeitar font_weight fora da whitelist.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('font_weight', $e->getMessage());
+        }
+
         $this->expectException(\InvalidArgumentException::class);
         $validator->validateAndHydrate([
             ['type' => 'paragraph', 'data' => ['text' => 'Teste', 'style' => ['text_color' => 'red; evil:1']]],

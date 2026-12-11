@@ -54,7 +54,7 @@ final class ContentBlockValidator
     }
 
     /**
-     * Valida o sub-objeto opcional `data['style']` para impedir CSS injection.
+     * Valida o sub-objeto opcional `data['style']` para impedir CSS/HTML injection.
      *
      * @param array<string, mixed> $data
      */
@@ -68,9 +68,34 @@ final class ContentBlockValidator
         }
         $style = $data['style'];
         foreach (['text_color', 'bg_color'] as $colorKey) {
+            if (!array_key_exists($colorKey, $style)) {
+                continue;
+            }
+            if (!is_string($style[$colorKey]) && !is_null($style[$colorKey])) {
+                throw new InvalidArgumentException("Bloco #{$pos} ({$type}): cor '{$colorKey}' deve ser texto.");
+            }
             $val = trim((string)($style[$colorKey] ?? ''));
             if ($val !== '' && BlogBlockStyleRenderer::sanitizeHexColor($val) === '') {
                 throw new InvalidArgumentException("Bloco #{$pos} ({$type}): cor '{$colorKey}' inválida (use formato #RRGGBB).");
+            }
+        }
+
+        $whitelists = [
+            'font_weight' => ['400', '500', '600', '700', '800', '900'],
+            'font_style'  => ['normal', 'italic'],
+            'text_align'  => ['left', 'center', 'right', 'justify'],
+            'font_size'   => ['sm', 'md', 'lg', 'xl'],
+        ];
+        foreach ($whitelists as $key => $allowed) {
+            if (!array_key_exists($key, $style)) {
+                continue;
+            }
+            if (!is_scalar($style[$key]) && !is_null($style[$key])) {
+                throw new InvalidArgumentException("Bloco #{$pos} ({$type}): propriedade '{$key}' inválida.");
+            }
+            $val = strtolower(trim((string)($style[$key] ?? '')));
+            if ($val !== '' && !in_array($val, $allowed, true)) {
+                throw new InvalidArgumentException("Bloco #{$pos} ({$type}): valor inválido para '{$key}'.");
             }
         }
     }

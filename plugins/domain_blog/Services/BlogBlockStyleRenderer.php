@@ -32,6 +32,7 @@ final class BlogBlockStyleRenderer implements BlockStyleRendererInterface
 
         $bgColor = self::sanitizeHexColor((string)($style['bg_color'] ?? ''));
         if ($bgColor !== '') {
+            $declarations[] = 'background-image:none';
             $declarations[] = 'background-color:' . $bgColor;
             $declarations[] = 'padding:12px 16px';
             $declarations[] = 'border-radius:10px';
@@ -65,10 +66,12 @@ final class BlogBlockStyleRenderer implements BlockStyleRendererInterface
         // 1. Escape HTML rigoroso PRIMEIRO (zero XSS)
         $safe = htmlspecialchars($plainText, ENT_QUOTES, 'UTF-8');
 
-        // 2. Links seguros [texto](https://... ou /...)
+        // 2. Links seguros [texto](https://... ou /...) protegidos por placeholder para evitar
+        // que URLs contendo `==` ou `*` sejam corrompidas pelas regexes dos passos seguintes.
+        $linkTokens = [];
         $safe = (string)preg_replace_callback(
             '/\[([^\]]{1,160})\]\(([^)\s]{1,500})\)/u',
-            static function (array $m): string {
+            static function (array $m) use (&$linkTokens): string {
                 $label = $m[1];
                 $rawUrl = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
                 $cleanUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath($rawUrl);
@@ -76,7 +79,9 @@ final class BlogBlockStyleRenderer implements BlockStyleRendererInterface
                     return $label;
                 }
                 $escUrl = htmlspecialchars($cleanUrl, ENT_QUOTES, 'UTF-8');
-                return '<a href="' . $escUrl . '" rel="noopener" style="color:#059669;font-weight:700;text-decoration:underline;">' . $label . '</a>';
+                $token = "\x00DBLOGLINK" . count($linkTokens) . "\x00";
+                $linkTokens[$token] = '<a href="' . $escUrl . '" rel="noopener" style="color:#059669;font-weight:700;text-decoration:underline;">' . $label . '</a>';
+                return $token;
             },
             $safe
         );
@@ -89,6 +94,11 @@ final class BlogBlockStyleRenderer implements BlockStyleRendererInterface
 
         // 5. Itálico *texto*
         $safe = (string)preg_replace('/(?<!\*)\*([^*\n]+?)\*(?!\*)/u', '<em>$1</em>', $safe);
+
+        // 6. Restaura os links preservados intactos
+        if ($linkTokens !== []) {
+            $safe = strtr($safe, $linkTokens);
+        }
 
         return nl2br($safe, false);
     }

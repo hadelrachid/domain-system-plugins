@@ -93,7 +93,7 @@ $isEditing = $editingCategory !== null;
                             <td style="padding: 12px 14px; color: #94a3b8;"><?= $esc($cat->description) ?></td>
                             <td style="padding: 12px 14px; text-align: right; white-space: nowrap;">
                                 <a href="<?= $esc($baseUrl) ?>/admin/blog/categories?edit=<?= (int)$cat->id ?>" style="color: #fbbf24; text-decoration: none; margin-right: 10px; font-weight: 700;">Editar</a>
-                                <form action="<?= $esc($baseUrl) ?>/admin/blog/categories/<?= (int)$cat->id ?>/delete" method="POST" style="display: inline;" onsubmit="return confirm('Excluir a categoria &quot;<?= $esc($cat->name) ?>&quot;?');">
+                                <form action="<?= $esc($baseUrl) ?>/admin/blog/categories/<?= (int)$cat->id ?>/delete" method="POST" style="display: inline;" data-name="<?= $esc($cat->name) ?>" onsubmit="return confirm('Excluir a categoria &quot;' + this.dataset.name + '&quot;?');">
                                     <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
                                     <button type="submit" style="background: transparent; border: none; color: #f87171; cursor: pointer; font-weight: 700;">Excluir</button>
                                 </form>

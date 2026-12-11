@@ -74,8 +74,8 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JS
     .dblog-offer-cta:hover { background: #047857; }
 
     .dblog-cta-banner { background: linear-gradient(135deg, #0f172a, #1e293b); color: #ffffff; border: 2px solid rgba(245,158,11,0.5); border-radius: 16px; padding: 28px 22px; text-align: center; margin: 30px 0; }
-    .dblog-cta-banner h3 { margin: 0 0 8px; font-size: 22px; color: #ffffff; }
-    .dblog-cta-banner p { margin: 0 0 14px; font-size: 15px; color: #cbd5e1; }
+    .dblog-cta-banner h3 { margin: 0 0 8px; font-size: 22px; color: inherit; }
+    .dblog-cta-banner p { margin: 0 0 14px; font-size: 15px; color: inherit; opacity: 0.88; }
     .dblog-cta-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; background: #f59e0b; color: #0f172a; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-weight: 900; font-size: 15px; }
     .dblog-cta-btn:hover { background: #fbbf24; }
 
