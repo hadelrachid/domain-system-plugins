@@ -209,10 +209,18 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return $urls;
         });
 
-        $runtime->onHook('theme.layout.data', static function (array $data, mixed $_theme = '', mixed $context = ''): array {
-            $baseUrl = is_string($context)
-                ? rtrim($context, '/')
-                : (defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '');
+        $resolveBaseUrl = static function (mixed $context): string {
+            if (is_string($context)) {
+                $trimmed = rtrim(trim($context), '/');
+                if ($trimmed !== '' && (str_starts_with($trimmed, '/') || str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://'))) {
+                    return $trimmed;
+                }
+            }
+            return defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        };
+
+        $runtime->onHook('theme.layout.data', static function (array $data, mixed $_theme = '', mixed $context = '') use ($resolveBaseUrl): array {
+            $baseUrl = $resolveBaseUrl($context);
             $extensions = is_array($data['nav_extensions'] ?? null) ? $data['nav_extensions'] : [];
             $alreadyPresent = false;
             foreach ($extensions as $ext) {
@@ -233,11 +241,9 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return $data;
         });
 
-        $runtime->onHook('theme.home.data', static function (array $data, mixed $context = '') use ($runtime): array {
+        $runtime->onHook('theme.home.data', static function (array $data, mixed $_theme = '', mixed $context = '') use ($runtime, $resolveBaseUrl): array {
             try {
-                $baseUrl = is_string($context)
-                    ? rtrim($context, '/')
-                    : (defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '');
+                $baseUrl = $resolveBaseUrl($context);
                 /** @var BlogPostRepositoryInterface $repo */
                 $repo = $runtime->make(BlogPostRepositoryInterface::class);
                 /** @var BlogReadingTimeCalculator $calc */

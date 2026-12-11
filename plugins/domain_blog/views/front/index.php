@@ -24,51 +24,99 @@ use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
 <style>
-    .dblog-shell { max-width: 1180px; margin: 0 auto; padding: 24px 16px 56px; font-family: inherit; }
-    .dblog-subbar { background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(30,41,59,0.94)); border: 1px solid rgba(245,158,11,0.28); border-radius: 14px; padding: 18px 20px; margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; color: #f8fafc; }
+    .dblog-page-bg { background: #0b0f17; color: #f8fafc; min-height: 70vh; width: 100%; }
+    .dblog-shell { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; font-family: inherit; }
+    .dblog-subbar { background: linear-gradient(135deg, rgba(20,26,36,0.98), rgba(15,23,42,0.95)); border: 1px solid rgba(212,175,55,0.32); border-radius: 14px; padding: 18px 20px; margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; color: #f8fafc; }
     .dblog-subbar-title { margin: 0; font-size: clamp(20px, 2.8vw, 26px); font-weight: 800; color: #fff; line-height: 1.2; }
     .dblog-subbar-desc { margin: 4px 0 0; font-size: 13.5px; color: #cbd5e1; }
     .dblog-search { display: flex; gap: 8px; flex: 1 1 260px; max-width: 390px; }
-    .dblog-search input { flex: 1; min-height: 42px; padding: 8px 14px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.22); background: rgba(15,23,42,0.75); color: #fff; font-size: 14px; }
-    .dblog-search button { min-height: 42px; padding: 0 18px; border-radius: 9px; border: none; background: #f59e0b; color: #0f172a; font-weight: 800; font-size: 13.5px; cursor: pointer; }
+    .dblog-search input { flex: 1; min-height: 42px; padding: 8px 14px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.2); background: rgba(11,15,23,0.85); color: #fff; font-size: 14px; }
+    .dblog-search button { min-height: 42px; padding: 0 18px; border-radius: 9px; border: none; background: #D4AF37; color: #0b0f17; font-weight: 800; font-size: 13.5px; cursor: pointer; transition: background-color 0.2s ease; }
+    .dblog-search button:hover { background: #F0D060; }
 
     .dblog-cat-pills { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 14px; margin-bottom: 18px; scrollbar-width: thin; }
-    .dblog-cat-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; background: #ffffff; color: #0f172a; border: 1px solid rgba(15,23,42,0.14); transition: transform 0.15s, background 0.15s; }
-    .dblog-cat-pill:hover, .dblog-cat-pill.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; }
+    .dblog-cat-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; background: #141a24; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.14); transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+    .dblog-cat-pill:hover, .dblog-cat-pill.active { background: #D4AF37; color: #0b0f17; border-color: #F0D060; }
 
-    .dblog-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); background: #ffffff; color: #0f172a; border: 1px solid rgba(15,23,42,0.12); border-radius: 16px; overflow: hidden; margin-bottom: 32px; box-shadow: 0 14px 32px rgba(2,6,23,0.16); }
-    .dblog-hero-media { display: block; background: #0f172a; }
-    .dblog-hero-media img { width: 100%; height: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; }
+    .dblog-hero {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        background: #141a24;
+        color: #f8fafc;
+        border: 1.5px solid rgba(255,255,255,0.1);
+        border-radius: 16px;
+        overflow: hidden;
+        margin-bottom: 32px;
+        box-shadow: 0 14px 32px rgba(2,6,23,0.35);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+        will-change: transform;
+    }
+    .dblog-hero:hover {
+        transform: translateY(-6px) scale(1.012);
+        background: #1c2433;
+        border-color: #D4AF37;
+        box-shadow: 0 20px 42px rgba(212, 175, 55, 0.22), 0 0 0 1px rgba(240, 208, 96, 0.35);
+    }
+    .dblog-hero-media { display: block; background: #0f172a; overflow: hidden; }
+    .dblog-hero-media img { width: 100%; height: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+    .dblog-hero:hover .dblog-hero-media img { transform: scale(1.04); }
     .dblog-hero-body { padding: 24px 26px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
-    .dblog-meta { font-size: 12.5px; color: #475569; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .dblog-badge { display: inline-block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 10px; border-radius: 99px; background: #fef3c7; color: #92400e; text-decoration: none; }
+    .dblog-meta { font-size: 12px; color: #94a3b8; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .dblog-badge { display: inline-block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 3px 10px; border-radius: 99px; background: rgba(245,158,11,0.18); color: #fcd34d; text-decoration: none; }
     .dblog-hero-title { margin: 0; font-size: clamp(21px, 3vw, 29px); line-height: 1.22; font-weight: 800; }
-    .dblog-hero-title a { color: #0f172a; text-decoration: none; }
-    .dblog-hero-title a:hover { color: #b45309; }
-    .dblog-excerpt { margin: 0; font-size: 14px; color: #334155; line-height: 1.55; }
-    .dblog-hero-cta { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; min-height: 44px; background: #059669; color: #ffffff; text-decoration: none; padding: 10px 20px; border-radius: 10px; font-weight: 800; font-size: 14px; margin-top: 6px; }
-    .dblog-hero-cta:hover { background: #047857; }
+    .dblog-hero-title a { color: #ffffff; text-decoration: none; transition: color 0.22s ease; }
+    .dblog-hero:hover .dblog-hero-title a { color: #F0D060; }
+    .dblog-excerpt { margin: 0; font-size: 13.5px; color: #cbd5e1; line-height: 1.55; }
+    .dblog-hero-cta { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; min-height: 44px; background: #059669; color: #ffffff; text-decoration: none; padding: 10px 20px; border-radius: 10px; font-weight: 800; font-size: 14px; margin-top: 6px; transition: background-color 0.2s ease; }
+    .dblog-hero-cta:hover { background: #10b981; }
 
-    .dblog-sec-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 32px 0 16px; padding-bottom: 8px; border-bottom: 2px solid rgba(245,158,11,0.35); }
-    .dblog-sec-head h2 { margin: 0; font-size: 20px; font-weight: 800; }
-    .dblog-sec-head a { color: #f59e0b; text-decoration: none; font-size: 13.5px; font-weight: 700; }
+    .dblog-sec-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 32px 0 18px; padding-bottom: 10px; border-bottom: 1.5px solid rgba(212,175,55,0.32); }
+    .dblog-sec-head h2 { margin: 0; font-size: 21px; font-weight: 800; color: #ffffff; }
+    .dblog-sec-head a { color: #F0D060; text-decoration: none; font-size: 13.5px; font-weight: 700; }
 
-    .dblog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
-    .dblog-card { background: #ffffff; color: #0f172a; border: 1px solid rgba(15,23,42,0.12); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 8px 22px rgba(2,6,23,0.1); }
-    .dblog-card-media { display: block; background: #0f172a; }
-    .dblog-card img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
-    .dblog-card-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-    .dblog-card-title { margin: 0; font-size: 17px; line-height: 1.32; font-weight: 800; }
-    .dblog-card-title a { color: #0f172a; text-decoration: none; }
-    .dblog-card-title a:hover { color: #b45309; }
-    .dblog-card-foot { margin-top: auto; padding-top: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #475569; }
-    .dblog-card-more { color: #059669; font-weight: 800; text-decoration: none; font-size: 12.5px; }
+    .dblog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 22px; }
+    .dblog-card {
+        background: #141a24;
+        color: #f8fafc;
+        border: 1.5px solid rgba(255,255,255,0.1);
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 10px 26px rgba(2,6,23,0.32);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+        will-change: transform;
+    }
+    .dblog-card:hover {
+        transform: translateY(-6px) scale(1.02);
+        background: #1c2433;
+        border-color: #D4AF37;
+        box-shadow: 0 18px 38px rgba(212, 175, 55, 0.22), 0 0 0 1px rgba(240, 208, 96, 0.35);
+    }
+    .dblog-card-media { display: block; background: #0f172a; overflow: hidden; }
+    .dblog-card img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; display: block; transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+    .dblog-card:hover img { transform: scale(1.05); }
+    .dblog-card-body { padding: 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .dblog-card-title { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 800; }
+    .dblog-card-title a { color: #ffffff; text-decoration: none; transition: color 0.22s ease; }
+    .dblog-card:hover .dblog-card-title a { color: #F0D060; }
+    .dblog-card-foot { margin-top: auto; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #94a3b8; }
+    .dblog-card-more { color: #34d399; font-weight: 800; text-decoration: none; font-size: 12.5px; }
+    .dblog-card:hover .dblog-card-more { color: #F0D060; }
+
+    .dblog-empty { background: #141a24; color: #cbd5e1; border: 1px dashed rgba(212,175,55,0.35); border-radius: 14px; padding: 38px 20px; text-align: center; }
 
     .dblog-pagination { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 32px; }
-    .dblog-page-link { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 6px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.2); background: #ffffff; color: #0f172a; text-decoration: none; font-weight: 800; font-size: 13.5px; }
-    .dblog-page-link.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; }
+    .dblog-page-link { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 6px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.16); background: #141a24; color: #f8fafc; text-decoration: none; font-weight: 800; font-size: 13.5px; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+    .dblog-page-link:hover, .dblog-page-link.active { background: #D4AF37; color: #0b0f17; border-color: #F0D060; }
+
+    @media (prefers-reduced-motion: reduce) {
+        .dblog-card, .dblog-card img, .dblog-hero, .dblog-hero-media img { transition: none; }
+        .dblog-card:hover, .dblog-card:hover img, .dblog-hero:hover, .dblog-hero:hover .dblog-hero-media img { transform: none; }
+    }
 </style>
 
+<div class="dblog-page-bg">
 <div class="dblog-shell">
     <section class="dblog-subbar">
         <div>
@@ -131,7 +179,7 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
     <?php endif; ?>
 
     <?php if ($posts === [] && $featuredPost === null): ?>
-        <div style="background: #ffffff; color: #334155; border: 1px dashed rgba(15,23,42,0.22); border-radius: 14px; padding: 38px 20px; text-align: center;">
+        <div class="dblog-empty">
             Nenhum artigo publicado encontrado neste filtro.
         </div>
     <?php elseif ($posts !== []): ?>
@@ -220,4 +268,5 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
             </div>
         </section>
     <?php endforeach; ?>
+</div>
 </div>

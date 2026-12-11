@@ -671,4 +671,51 @@ final class DomainBlogTest extends TestCase
             ['type' => 'video', 'data' => ['url' => 'https://evil.com/not-a-video']],
         ]);
     }
+
+    public function testThemeHomeDataHookDoesNotPrefixThemeNameIntoArticleUrl(): void
+    {
+        $container = new \DomainSystem\Core\Container\Container();
+        $events = new \DomainSystem\Core\Events\EventDispatcher();
+        $links = new \DomainSystem\Core\Plugin\LinkRegistry($container);
+
+        $connMock = $this->createMock(DatabaseConnectionInterface::class);
+        $connMock->method('getPdo')->willReturn($this->pdo);
+        $sessionMock = $this->createMock(SessionManagerInterface::class);
+        $sessionMock->method('getCsrfToken')->willReturn('tok_home');
+
+        $container->singleton('core.db.service', static fn () => $connMock);
+        $container->singleton('core.session.service', static fn () => $sessionMock);
+        $coreConnector = new \DomainSystem\Core\Plugin\OsConnector('core');
+        $coreConnector->provideLink('core.db', 'core.db.service');
+        $coreConnector->provideLink('core.session', 'core.session.service');
+        $links->registerConnector('core', $coreConnector);
+
+        $connector = new \DomainSystem\Core\Plugin\OsConnector('domain_blog');
+        $plugin = new \DomainSystem\Plugins\domain_blog\Plugin(dirname(__DIR__));
+        $plugin->osRegister($connector);
+
+        $runtime = new \DomainSystem\Core\Plugin\OsRuntime(
+            $container,
+            $connector,
+            $links,
+            $events,
+            'DomainSystem\\Plugins\\domain_blog\\'
+        );
+        $plugin->osBoot($runtime);
+
+        $this->repo->save(new BlogPostDto(
+            title: 'Calça Montaria Review',
+            slug: 'calca-montaria-review',
+            type: BlogPostDto::TYPE_ARTICLE,
+            status: 'published'
+        ));
+
+        // Simula o tema passando ($homeData, 'rachidd_store') no filtro theme.home.data
+        $result = $events->applyFilters('theme.home.data', [], 'rachidd_store');
+        $this->assertNotEmpty($result['blog_recent_posts']);
+        $url = (string)$result['blog_recent_posts'][0]['url'];
+        $this->assertStringNotContainsString('rachidd_store', $url);
+        $this->assertStringEndsWith('/blog/calca-montaria-review', $url);
+        $this->assertStringStartsWith('/', $url);
+    }
 }
