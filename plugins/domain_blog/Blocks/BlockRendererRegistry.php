@@ -38,6 +38,7 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
             new ParagraphBlockRenderer($styler),
             new HeadingBlockRenderer($styler),
             new ImageBlockRenderer(),
+            new VideoBlockRenderer(),
             new ProsConsBlockRenderer(),
             new FaqBlockRenderer(),
             new ProductOfferCardBlockRenderer($catalogProvider),

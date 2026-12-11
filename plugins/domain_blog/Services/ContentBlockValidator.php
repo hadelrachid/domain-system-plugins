@@ -124,6 +124,16 @@ final class ContentBlockValidator
                 }
                 break;
 
+            case 'video':
+                $vUrl = trim((string)($data['url'] ?? ''));
+                if ($vUrl !== '') {
+                    $cleanV = BlogUrlSanitizer::sanitizeHttpOrLocalPath($vUrl);
+                    if ($cleanV === '' || \DomainSystem\Plugins\domain_blog\Blocks\VideoBlockRenderer::resolveEmbed($cleanV) === null) {
+                        throw new InvalidArgumentException("Bloco #{$pos} (video): informe uma URL válida do YouTube, Vimeo ou arquivo .mp4/.webm.");
+                    }
+                }
+                break;
+
             case 'product_offer':
                 $pUrl = trim((string)($data['product_url'] ?? ''));
                 if ($pUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($pUrl) === '') {

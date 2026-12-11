@@ -53,6 +53,8 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JS
     .dblog-h3 { font-size: clamp(18px, 2.4vw, 21px); }
     .dblog-figure { margin: 24px 0; }
     .dblog-img { width: 100%; height: auto; border-radius: 12px; display: block; }
+    .dblog-video-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #0f172a; box-shadow: 0 10px 26px rgba(2,6,23,0.16); }
+    .dblog-video-wrap iframe, .dblog-video-wrap video { width: 100%; height: 100%; border: 0; display: block; }
     .dblog-caption { font-size: 13px; color: #475569; text-align: center; margin-top: 8px; }
 
     .dblog-pros-cons { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 24px 0; }

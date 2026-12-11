@@ -135,6 +135,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('heading')">H2 Subtítulo</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('paragraph')">¶ Parágrafo</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image')">🖼️ Imagem</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('video')">🎬 Vídeo (YouTube / Vimeo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛍️ Card de Oferta (UTM)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('pros_cons')">⚖️ Prós &amp; Contras</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('faq')" style="background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: #7dd3fc;">❓ FAQ (Schema.org)</button>
@@ -295,6 +296,17 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 out += '<figure style="margin:20px 0;"><img src="' + esc(d.url.trim()) + '" alt="' + esc(d.alt || d.caption || '') + '" style="width:100%;border-radius:10px;display:block;">'
                     + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '')
                     + '</figure>';
+            } else if (b.type === 'video' && (d.url || '').trim()) {
+                const vu = d.url.trim();
+                const yt = vu.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([a-zA-Z0-9_-]{11})/i);
+                const vm = vu.match(/vimeo\.com\/(?:video\/)?(\d{6,15})/i);
+                if (yt) {
+                    out += '<figure style="margin:20px 0;"><div style="aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0f172a;"><iframe src="https://www.youtube-nocookie.com/embed/' + yt[1] + '" style="width:100%;height:100%;border:0;" loading="lazy" allowfullscreen></iframe></div>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
+                } else if (vm) {
+                    out += '<figure style="margin:20px 0;"><div style="aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0f172a;"><iframe src="https://player.vimeo.com/video/' + vm[1] + '?dnt=1" style="width:100%;height:100%;border:0;" loading="lazy" allowfullscreen></iframe></div>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
+                } else if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(vu) && /^(https?:\/\/|\/(?!\/|\\))/i.test(vu)) {
+                    out += '<figure style="margin:20px 0;"><video controls preload="metadata" src="' + esc(vu) + '" style="width:100%;border-radius:12px;display:block;background:#0f172a;"></video>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
+                }
             } else if (b.type === 'product_offer' && (d.title || '').trim()) {
                 out += '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:#ecfdf5;border:2px solid #059669;border-radius:14px;padding:18px;margin:22px 0;">'
                     + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<img src="' + esc(d.image_url.trim()) + '" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:10px;">' : '')
@@ -372,6 +384,11 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                         <input type="text" placeholder="Texto Alternativo (Alt SEO)" value="${esc(d.alt)}" oninput="updBlock(${i},'alt',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                         <input type="text" placeholder="Legenda visível (opcional)" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                     </div>
+                </div>`;
+            } else if (b.type === 'video') {
+                fields = `<div style="display:grid;gap:6px;">
+                    <input type="text" placeholder="URL do vídeo (YouTube, YouTube Shorts, Vimeo ou .mp4/.webm)" value="${esc(d.url)}" oninput="updBlock(${i},'url',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    <input type="text" placeholder="Título / Legenda do vídeo (opcional)" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                 </div>`;
             } else if (b.type === 'product_offer') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">

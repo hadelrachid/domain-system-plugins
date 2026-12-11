@@ -648,4 +648,27 @@ final class DomainBlogTest extends TestCase
             ['type' => 'paragraph', 'data' => ['text' => 'Teste', 'style' => ['text_color' => 'red; evil:1']]],
         ]);
     }
+
+    public function testVideoBlockRendererSupportsYoutubeVimeoMp4AndRejectsArbitraryIframeHosts(): void
+    {
+        $html = $this->registry->renderAll([
+            new ContentBlockDto('video', ['url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'caption' => 'Review em vídeo'], 0),
+            new ContentBlockDto('video', ['url' => 'https://youtu.be/dQw4w9WgXcQ'], 1),
+            new ContentBlockDto('video', ['url' => 'https://vimeo.com/123456789'], 2),
+            new ContentBlockDto('video', ['url' => 'https://cdn.rachidd.com/demo.mp4'], 3),
+            new ContentBlockDto('video', ['url' => 'https://evil.com/phishing-frame'], 4),
+        ]);
+
+        $this->assertStringContainsString('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', $html);
+        $this->assertStringContainsString('https://player.vimeo.com/video/123456789?dnt=1', $html);
+        $this->assertStringContainsString('<video controls preload="metadata" playsinline src="https://cdn.rachidd.com/demo.mp4"></video>', $html);
+        $this->assertStringContainsString('Review em vídeo', $html);
+        $this->assertStringNotContainsString('evil.com', $html);
+
+        $validator = new ContentBlockValidator();
+        $this->expectException(\InvalidArgumentException::class);
+        $validator->validateAndHydrate([
+            ['type' => 'video', 'data' => ['url' => 'https://evil.com/not-a-video']],
+        ]);
+    }
 }
