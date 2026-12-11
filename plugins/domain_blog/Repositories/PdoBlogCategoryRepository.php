@@ -32,35 +32,54 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
 
         $name = trim($category->name);
         $baseSlug = trim($category->slug) !== '' ? BlogCategoryDto::generateSlug($category->slug) : BlogCategoryDto::generateSlug($name);
-        $uniqueSlug = $this->resolveUniqueSlug($baseSlug, $category->id);
         $color = BlogCategoryDto::sanitizeColor($category->color);
 
-        if ($category->id !== null && $category->id > 0) {
-            $stmt = $this->pdo->prepare(
-                'UPDATE blog_categories SET name = :name, slug = :slug, description = :desc, color = :color WHERE id = :id'
-            );
-            $stmt->execute([
-                ':name'  => $name,
-                ':slug'  => $uniqueSlug,
-                ':desc'  => $category->description,
-                ':color' => $color,
-                ':id'    => $category->id,
-            ]);
-            return $category->id;
+        $maxAttempts = 4;
+        $attempt = 0;
+        while (true) {
+            $attempt++;
+            $uniqueSlug = $this->resolveUniqueSlug($baseSlug, $category->id);
+            if ($attempt > 1) {
+                $uniqueSlug .= '-' . substr(bin2hex(random_bytes(2)), 0, 4);
+            }
+
+            try {
+                if ($category->id !== null && $category->id > 0) {
+                    $stmt = $this->pdo->prepare(
+                        'UPDATE blog_categories SET name = :name, slug = :slug, description = :desc, color = :color WHERE id = :id'
+                    );
+                    $stmt->execute([
+                        ':name'  => $name,
+                        ':slug'  => $uniqueSlug,
+                        ':desc'  => $category->description,
+                        ':color' => $color,
+                        ':id'    => $category->id,
+                    ]);
+                    return $category->id;
+                }
+
+                $stmt = $this->pdo->prepare(
+                    'INSERT INTO blog_categories (name, slug, description, color, created_at) VALUES (:name, :slug, :desc, :color, :cre_at)'
+                );
+                $stmt->execute([
+                    ':name'   => $name,
+                    ':slug'   => $uniqueSlug,
+                    ':desc'   => $category->description,
+                    ':color'  => $color,
+                    ':cre_at' => date('Y-m-d H:i:s'),
+                ]);
+
+                return (int)$this->pdo->lastInsertId();
+            } catch (\PDOException $e) {
+                $sqlState = (string)$e->getCode();
+                $isUniqueCollision = in_array($sqlState, ['23000', '23505'], true)
+                    || str_contains(strtolower($e->getMessage()), 'unique');
+                if ($isUniqueCollision && $attempt < $maxAttempts) {
+                    continue;
+                }
+                throw $e;
+            }
         }
-
-        $stmt = $this->pdo->prepare(
-            'INSERT INTO blog_categories (name, slug, description, color, created_at) VALUES (:name, :slug, :desc, :color, :cre_at)'
-        );
-        $stmt->execute([
-            ':name'   => $name,
-            ':slug'   => $uniqueSlug,
-            ':desc'   => $category->description,
-            ':color'  => $color,
-            ':cre_at' => date('Y-m-d H:i:s'),
-        ]);
-
-        return (int)$this->pdo->lastInsertId();
     }
 
     public function findById(int $id): ?BlogCategoryDto

@@ -40,52 +40,70 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             $publishedAt = $now;
         }
 
-        $uniqueSlug = $this->resolveUniqueSlug($post->slug, $post->id);
+        $maxAttempts = 4;
+        $attempt = 0;
+        while (true) {
+            $attempt++;
+            $uniqueSlug = $this->resolveUniqueSlug($post->slug, $post->id);
+            if ($attempt > 1) {
+                $uniqueSlug .= '-' . substr(bin2hex(random_bytes(2)), 0, 4);
+            }
 
-        if ($post->id !== null && $post->id > 0) {
-            $stmt = $this->pdo->prepare(
-                'UPDATE blog_posts SET type = :type, title = :title, slug = :slug, excerpt = :excerpt,
-                 cover_image_url = :cover, category = :category, tags_json = :tags, blocks_json = :blocks,
-                 status = :status, published_at = :pub_at, updated_at = :upd_at
-                 WHERE id = :id'
-            );
-            $stmt->execute([
-                ':type'     => $post->type,
-                ':title'    => $post->title,
-                ':slug'     => $uniqueSlug,
-                ':excerpt'  => $post->excerpt,
-                ':cover'    => $post->coverImageUrl,
-                ':category' => $post->category,
-                ':tags'     => $tagsJson,
-                ':blocks'   => $blocksJson,
-                ':status'   => $post->status,
-                ':pub_at'   => $publishedAt,
-                ':upd_at'   => $now,
-                ':id'       => $post->id,
-            ]);
-            return $post->id;
+            try {
+                if ($post->id !== null && $post->id > 0) {
+                    $stmt = $this->pdo->prepare(
+                        'UPDATE blog_posts SET type = :type, title = :title, slug = :slug, excerpt = :excerpt,
+                         cover_image_url = :cover, category = :category, tags_json = :tags, blocks_json = :blocks,
+                         status = :status, published_at = :pub_at, updated_at = :upd_at
+                         WHERE id = :id'
+                    );
+                    $stmt->execute([
+                        ':type'     => $post->type,
+                        ':title'    => $post->title,
+                        ':slug'     => $uniqueSlug,
+                        ':excerpt'  => $post->excerpt,
+                        ':cover'    => $post->coverImageUrl,
+                        ':category' => $post->category,
+                        ':tags'     => $tagsJson,
+                        ':blocks'   => $blocksJson,
+                        ':status'   => $post->status,
+                        ':pub_at'   => $publishedAt,
+                        ':upd_at'   => $now,
+                        ':id'       => $post->id,
+                    ]);
+                    return $post->id;
+                }
+
+                $stmt = $this->pdo->prepare(
+                    'INSERT INTO blog_posts (type, title, slug, excerpt, cover_image_url, category, tags_json, blocks_json, status, published_at, created_at, updated_at)
+                     VALUES (:type, :title, :slug, :excerpt, :cover, :category, :tags, :blocks, :status, :pub_at, :cre_at, :upd_at)'
+                );
+                $stmt->execute([
+                    ':type'     => $post->type,
+                    ':title'    => $post->title,
+                    ':slug'     => $uniqueSlug,
+                    ':excerpt'  => $post->excerpt,
+                    ':cover'    => $post->coverImageUrl,
+                    ':category' => $post->category,
+                    ':tags'     => $tagsJson,
+                    ':blocks'   => $blocksJson,
+                    ':status'   => $post->status,
+                    ':pub_at'   => $publishedAt,
+                    ':cre_at'   => $now,
+                    ':upd_at'   => $now,
+                ]);
+
+                return (int)$this->pdo->lastInsertId();
+            } catch (\PDOException $e) {
+                $sqlState = (string)$e->getCode();
+                $isUniqueCollision = in_array($sqlState, ['23000', '23505'], true)
+                    || str_contains(strtolower($e->getMessage()), 'unique');
+                if ($isUniqueCollision && $attempt < $maxAttempts) {
+                    continue;
+                }
+                throw $e;
+            }
         }
-
-        $stmt = $this->pdo->prepare(
-            'INSERT INTO blog_posts (type, title, slug, excerpt, cover_image_url, category, tags_json, blocks_json, status, published_at, created_at, updated_at)
-             VALUES (:type, :title, :slug, :excerpt, :cover, :category, :tags, :blocks, :status, :pub_at, :cre_at, :upd_at)'
-        );
-        $stmt->execute([
-            ':type'     => $post->type,
-            ':title'    => $post->title,
-            ':slug'     => $uniqueSlug,
-            ':excerpt'  => $post->excerpt,
-            ':cover'    => $post->coverImageUrl,
-            ':category' => $post->category,
-            ':tags'     => $tagsJson,
-            ':blocks'   => $blocksJson,
-            ':status'   => $post->status,
-            ':pub_at'   => $publishedAt,
-            ':cre_at'   => $now,
-            ':upd_at'   => $now,
-        ]);
-
-        return (int)$this->pdo->lastInsertId();
     }
 
     public function findById(int $id): ?BlogPostDto

@@ -13,11 +13,11 @@ use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
-use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
 use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 use DomainSystem\Plugins\domain_blog\Services\BlogViewRenderer;
+use DomainSystem\Plugins\domain_blog\Services\ContentBlockValidator;
 use JsonException;
 use Throwable;
 
@@ -29,6 +29,7 @@ final class BlogAdminController
     private readonly BlogReadingTimeCalculator $readingTime;
     private readonly BlogDateFormatter $dateFormatter;
     private readonly BlogViewRenderer $viewRenderer;
+    private readonly ContentBlockValidator $blockValidator;
 
     public function __construct(
         private readonly BlogPostRepositoryInterface $repo,
@@ -36,11 +37,13 @@ final class BlogAdminController
         private readonly ?BlogCategoryRepositoryInterface $categoryRepo = null,
         ?BlogReadingTimeCalculator $readingTime = null,
         ?BlogDateFormatter $dateFormatter = null,
-        ?BlogViewRenderer $viewRenderer = null
+        ?BlogViewRenderer $viewRenderer = null,
+        ?ContentBlockValidator $blockValidator = null
     ) {
         $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
         $this->dateFormatter = $dateFormatter ?? new BlogDateFormatter();
         $this->viewRenderer = $viewRenderer ?? new BlogViewRenderer();
+        $this->blockValidator = $blockValidator ?? new ContentBlockValidator();
     }
 
     public function index(Request $request): ResponseInterface
@@ -268,11 +271,7 @@ final class BlogAdminController
                 if (!is_array($decoded)) {
                     throw new \InvalidArgumentException('Estrutura de blocos inválida: esperado um array JSON.');
                 }
-                foreach ($decoded as $idx => $rawBlock) {
-                    if (is_array($rawBlock)) {
-                        $blocks[] = ContentBlockDto::fromArray($rawBlock, (int)$idx);
-                    }
-                }
+                $blocks = $this->blockValidator->validateAndHydrate($decoded);
             }
 
             $existing = $id > 0 ? $this->repo->findById($id) : null;

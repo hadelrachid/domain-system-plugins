@@ -13,6 +13,7 @@ use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
 use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogProductCatalogProviderInterface;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogAdminController;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
@@ -21,6 +22,7 @@ use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
 use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 use DomainSystem\Plugins\domain_blog\Services\BlogViewRenderer;
+use DomainSystem\Plugins\domain_blog\Services\ContentBlockValidator;
 use Throwable;
 
 /**
@@ -64,8 +66,17 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new BlogViewRenderer();
         });
 
+        $runtime->singleton(ContentBlockValidator::class, static function (): ContentBlockValidator {
+            return new ContentBlockValidator();
+        });
+
         $runtime->singleton(BlockRendererRegistryInterface::class, static function () use ($runtime): BlockRendererRegistryInterface {
-            $registry = BlockRendererRegistry::createDefault();
+            $catalogProvider = $runtime->has(BlogProductCatalogProviderInterface::class)
+                ? $runtime->make(BlogProductCatalogProviderInterface::class)
+                : null;
+            $registry = BlockRendererRegistry::createDefault(
+                $catalogProvider instanceof BlogProductCatalogProviderInterface ? $catalogProvider : null
+            );
             $runtime->emit('domain_blog.blocks.register', $registry);
             return $registry;
         });
@@ -82,7 +93,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 categoryRepo: $runtime->make(BlogCategoryRepositoryInterface::class),
                 readingTime: $runtime->make(BlogReadingTimeCalculator::class),
                 dateFormatter: $runtime->make(BlogDateFormatter::class),
-                viewRenderer: $runtime->make(BlogViewRenderer::class)
+                viewRenderer: $runtime->make(BlogViewRenderer::class),
+                blockValidator: $runtime->make(ContentBlockValidator::class)
             );
         });
 

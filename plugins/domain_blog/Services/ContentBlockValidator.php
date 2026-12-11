@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_blog\Services;
+
+use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+use InvalidArgumentException;
+
+/**
+ * Validador estrutural de blocos do DomainBlog (SRP).
+ * Garante rejeição explícita com a posição do bloco inválido, sem descarte silencioso.
+ */
+final class ContentBlockValidator
+{
+    public const MAX_BLOCKS = 120;
+    public const MAX_TEXT_LENGTH = 20000;
+
+    /**
+     * Valida e converte o array decodificado de `blocks_json` em `list<ContentBlockDto>`.
+     *
+     * @param array<mixed> $rawBlocks
+     * @return list<ContentBlockDto>
+     */
+    public function validateAndHydrate(array $rawBlocks): array
+    {
+        if (count($rawBlocks) > self::MAX_BLOCKS) {
+            throw new InvalidArgumentException('Limite máximo de ' . self::MAX_BLOCKS . ' blocos por conteúdo excedido.');
+        }
+
+        $hydrated = [];
+        foreach (array_values($rawBlocks) as $idx => $rawBlock) {
+            $humanPos = $idx + 1;
+            if (!is_array($rawBlock)) {
+                throw new InvalidArgumentException("Bloco #{$humanPos} inválido: estrutura esperada é um objeto JSON.");
+            }
+
+            $type = strtolower(trim((string)($rawBlock['type'] ?? '')));
+            if ($type === '' || preg_match('/^[a-z0-9_]{2,40}$/', $type) !== 1) {
+                throw new InvalidArgumentException("Bloco #{$humanPos} inválido: tipo de bloco ausente ou malformado.");
+            }
+
+            $data = $rawBlock['data'] ?? [];
+            if (!is_array($data)) {
+                throw new InvalidArgumentException("Bloco #{$humanPos} ({$type}) inválido: campo 'data' deve ser um objeto.");
+            }
+
+            $this->validateByType($type, $data, $humanPos);
+            $hydrated[] = ContentBlockDto::fromArray($rawBlock, $idx);
+        }
+
+        return $hydrated;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function validateByType(string $type, array $data, int $pos): void
+    {
+        switch ($type) {
+            case 'paragraph':
+            case 'heading':
+                $text = (string)($data['text'] ?? '');
+                if (mb_strlen($text, 'UTF-8') > self::MAX_TEXT_LENGTH) {
+                    throw new InvalidArgumentException("Bloco #{$pos} ({$type}) excede o limite de " . self::MAX_TEXT_LENGTH . ' caracteres.');
+                }
+                if ($type === 'heading' && isset($data['level']) && !is_numeric($data['level'])) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (heading): nível inválido.");
+                }
+                break;
+
+            case 'image':
+                $url = trim((string)($data['url'] ?? ''));
+                if ($url !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($url) === '') {
+                    throw new InvalidArgumentException("Bloco #{$pos} (image): URL da imagem inválida ou insegura.");
+                }
+                break;
+
+            case 'product_offer':
+                $pUrl = trim((string)($data['product_url'] ?? ''));
+                if ($pUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($pUrl) === '') {
+                    throw new InvalidArgumentException("Bloco #{$pos} (product_offer): URL do produto inválida ou insegura.");
+                }
+                $imgUrl = trim((string)($data['image_url'] ?? ''));
+                if ($imgUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($imgUrl) === '') {
+                    throw new InvalidArgumentException("Bloco #{$pos} (product_offer): URL da foto inválida ou insegura.");
+                }
+                foreach (['price_brl', 'was_price_brl'] as $priceKey) {
+                    if (isset($data[$priceKey]) && $data[$priceKey] !== '' && (!is_numeric($data[$priceKey]) || (float)$data[$priceKey] < 0.0)) {
+                        throw new InvalidArgumentException("Bloco #{$pos} (product_offer): campo '{$priceKey}' deve ser numérico e não negativo.");
+                    }
+                }
+                break;
+
+            case 'cta_banner':
+                $cUrl = trim((string)($data['cta_url'] ?? ''));
+                if ($cUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($cUrl) === '') {
+                    throw new InvalidArgumentException("Bloco #{$pos} (cta_banner): URL de destino inválida ou insegura.");
+                }
+                break;
+
+            case 'faq':
+                if (isset($data['items']) && !is_array($data['items'])) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (faq): campo 'items' deve ser uma lista.");
+                }
+                if (is_array($data['items'] ?? null)) {
+                    foreach ($data['items'] as $qi => $item) {
+                        if (!is_array($item)) {
+                            $qNum = (int)$qi + 1;
+                            throw new InvalidArgumentException("Bloco #{$pos} (faq): pergunta #{$qNum} malformada.");
+                        }
+                    }
+                }
+                break;
+        }
+    }
+}

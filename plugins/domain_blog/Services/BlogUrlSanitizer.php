@@ -62,6 +62,8 @@ final class BlogUrlSanitizer
 
     /**
      * Garante URL absoluta (https://host/...) para tags Canonical, OpenGraph e JSON-LD.
+     * Prioriza domínio canônico confiável (`APP_URL` / `BASE_URL` absoluto) para prevenir
+     * Host Header Injection via cabeçalhos arbitrários da requisição.
      */
     public static function toAbsoluteUrl(string $pathOrUrl, string $baseUrl = '', ?Request $request = null): string
     {
@@ -74,39 +76,66 @@ final class BlogUrlSanitizer
             return $clean;
         }
 
-        $baseUrl = rtrim(trim($baseUrl), '/');
-        if (preg_match('#^https?://#i', $baseUrl) === 1) {
-            if ($clean === '/') {
-                return $baseUrl;
-            }
-            // Evita duplicar prefixo quando $clean já contém o path de $baseUrl
-            $parsedBase = parse_url($baseUrl);
-            $origin = ($parsedBase['scheme'] ?? 'https') . '://' . ($parsedBase['host'] ?? '')
-                . (isset($parsedBase['port']) ? ':' . $parsedBase['port'] : '');
-            $basePath = rtrim((string)($parsedBase['path'] ?? ''), '/');
-            if ($basePath !== '' && str_starts_with($clean, $basePath . '/')) {
-                return $origin . $clean;
-            }
-            return $baseUrl . $clean;
+        $trustedBase = self::resolveTrustedBaseUrl($baseUrl);
+        if ($trustedBase !== '') {
+            return self::joinBaseAndPath($trustedBase, $clean);
         }
 
+        // Fallback controlado quando APP_URL/BASE_URL absolutos não estão configurados (ex.: dev/testes):
+        // só aceita HTTP_HOST se não houver APP_URL divergente e usa apenas HTTPS real do servidor (não X-Forwarded-Proto arbitrário).
         if ($request !== null) {
             $host = trim((string)($request->server['HTTP_HOST'] ?? ''));
-            if ($host !== '' && preg_match('/^[a-z0-9.\-:]+$/i', $host) === 1) {
+            if ($host !== '' && preg_match('/^[a-z0-9.-]+(?::\d{1,5})?$/i', $host) === 1) {
                 $https = strtolower((string)($request->server['HTTPS'] ?? ''));
-                $fwdProto = strtolower((string)($request->server['HTTP_X_FORWARDED_PROTO'] ?? ''));
-                $scheme = ($https !== '' && $https !== 'off') || $fwdProto === 'https' ? 'https' : 'http';
-                if ($baseUrl !== '' && str_starts_with($baseUrl, '/') && !str_starts_with($clean, $baseUrl . '/')) {
-                    return $scheme . '://' . $host . $baseUrl . $clean;
+                $scheme = ($https !== '' && $https !== 'off') ? 'https' : 'http';
+                $subBase = rtrim(trim($baseUrl), '/');
+                if ($subBase !== '' && str_starts_with($subBase, '/') && !str_starts_with($clean, $subBase . '/')) {
+                    return $scheme . '://' . $host . $subBase . $clean;
                 }
                 return $scheme . '://' . $host . $clean;
             }
         }
 
-        if ($baseUrl !== '' && str_starts_with($baseUrl, '/') && !str_starts_with($clean, $baseUrl . '/')) {
-            return $baseUrl . $clean;
+        $subBase = rtrim(trim($baseUrl), '/');
+        if ($subBase !== '' && str_starts_with($subBase, '/') && !str_starts_with($clean, $subBase . '/')) {
+            return $subBase . $clean;
         }
 
         return $clean;
+    }
+
+    private static function resolveTrustedBaseUrl(string $baseUrl): string
+    {
+        $baseUrl = rtrim(trim($baseUrl), '/');
+        if (preg_match('#^https?://#i', $baseUrl) === 1 && filter_var($baseUrl, FILTER_VALIDATE_URL) !== false) {
+            return $baseUrl;
+        }
+
+        if (defined('APP_URL')) {
+            $appUrl = rtrim(trim((string)APP_URL), '/');
+            if (preg_match('#^https?://#i', $appUrl) === 1 && filter_var($appUrl, FILTER_VALIDATE_URL) !== false) {
+                if ($baseUrl !== '' && str_starts_with($baseUrl, '/') && !str_ends_with($appUrl, $baseUrl)) {
+                    return $appUrl . $baseUrl;
+                }
+                return $appUrl;
+            }
+        }
+
+        return '';
+    }
+
+    private static function joinBaseAndPath(string $absoluteBase, string $cleanPath): string
+    {
+        if ($cleanPath === '/') {
+            return $absoluteBase;
+        }
+        $parsedBase = parse_url($absoluteBase);
+        $origin = ($parsedBase['scheme'] ?? 'https') . '://' . ($parsedBase['host'] ?? '')
+            . (isset($parsedBase['port']) ? ':' . $parsedBase['port'] : '');
+        $basePath = rtrim((string)($parsedBase['path'] ?? ''), '/');
+        if ($basePath !== '' && str_starts_with($cleanPath, $basePath . '/')) {
+            return $origin . $cleanPath;
+        }
+        return $absoluteBase . $cleanPath;
     }
 }

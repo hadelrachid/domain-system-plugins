@@ -8,6 +8,7 @@ use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogProductCatalogProviderInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogAdminController;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
@@ -19,6 +20,7 @@ use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
 use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
+use DomainSystem\Plugins\domain_blog\Services\ContentBlockValidator;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
@@ -441,5 +443,105 @@ final class DomainBlogTest extends TestCase
 
         // BlogPostDto::generateSlug translitera PT-BR sem depender de locale do SO
         $this->assertSame('promocao-de-acessorios-e-calcas', BlogPostDto::generateSlug('Promoção de Acessórios e Calças!'));
+    }
+
+    public function testCanonicalPrioritizesTrustedBaseUrlOverMaliciousHttpHost(): void
+    {
+        $maliciousReq = new Request(server: [
+            'HTTP_HOST'              => 'evil-phishing.com',
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+        ]);
+
+        // Quando há baseUrl confiável absoluta, HTTP_HOST malicioso é ignorado
+        $canonical = BlogUrlSanitizer::toAbsoluteUrl('/blog/meu-artigo', 'https://rachidd.com', $maliciousReq);
+        $this->assertSame('https://rachidd.com/blog/meu-artigo', $canonical);
+
+        // Sem baseUrl confiável e sem HTTPS real do servidor, ignora X-Forwarded-Proto arbitrário
+        $fallback = BlogUrlSanitizer::toAbsoluteUrl('/blog/meu-artigo', '', new Request(server: [
+            'HTTP_HOST'              => 'localhost',
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+        ]));
+        $this->assertSame('http://localhost/blog/meu-artigo', $fallback);
+    }
+
+    public function testContentBlockValidatorRejectsInvalidElementsWithoutSilentDrop(): void
+    {
+        $validator = new ContentBlockValidator();
+
+        // Bloco #2 não é array -> rejeita com posição explícita
+        try {
+            $validator->validateAndHydrate([
+                ['type' => 'paragraph', 'data' => ['text' => 'OK']],
+                'bloco-invalido-string',
+            ]);
+            $this->fail('Deveria rejeitar elemento não-array sem descarte silencioso.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('#2', $e->getMessage());
+        }
+
+        // Preço negativo em product_offer -> rejeita com posição explícita
+        try {
+            $validator->validateAndHydrate([
+                ['type' => 'product_offer', 'data' => ['title' => 'Item', 'price_brl' => -10]],
+            ]);
+            $this->fail('Deveria rejeitar preço negativo em product_offer.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('#1', $e->getMessage());
+        }
+    }
+
+    public function testProductOfferCardUsesLiveCatalogProviderAndHandlesOutOfStock(): void
+    {
+        $catalog = new class implements BlogProductCatalogProviderInterface {
+            public function resolveOffer(string $productRef): ?array
+            {
+                if ($productRef === 'SKU_LIVE') {
+                    return [
+                        'available'     => true,
+                        'title'         => 'Calça Montaria Atualizada',
+                        'product_url'   => 'https://rachidd.com/produto/calca-montaria',
+                        'image_url'     => 'https://cdn.rachidd.com/calca.webp',
+                        'price_brl'     => 92.99,
+                        'was_price_brl' => 129.90,
+                    ];
+                }
+                if ($productRef === 'SKU_SOLD_OUT') {
+                    return [
+                        'available' => false,
+                        'title'     => 'Produto Esgotado',
+                    ];
+                }
+                return null;
+            }
+        };
+
+        $registry = BlockRendererRegistry::createDefault($catalog);
+
+        $liveHtml = $registry->renderAll([
+            new ContentBlockDto('product_offer', [
+                'product_ref' => 'SKU_LIVE',
+                'title'       => 'Título Antigo',
+                'product_url' => 'https://rachidd.com/produto/antigo',
+                'price_brl'   => 69.99,
+            ], 0),
+        ], ['post_slug' => 'guia-calca', 'post_type' => 'article']);
+
+        $this->assertStringContainsString('Calça Montaria Atualizada', $liveHtml);
+        $this->assertStringContainsString('92,99', $liveHtml);
+        $this->assertStringNotContainsString('69,99', $liveHtml);
+        $this->assertStringContainsString('utm_campaign=guia-calca', $liveHtml);
+
+        $outHtml = $registry->renderAll([
+            new ContentBlockDto('product_offer', [
+                'product_ref' => 'SKU_SOLD_OUT',
+                'title'       => 'Produto Esgotado',
+                'product_url' => 'https://rachidd.com/produto/esgotado',
+                'price_brl'   => 50.00,
+            ], 0),
+        ]);
+
+        $this->assertStringContainsString('Indisponível no momento', $outHtml);
+        $this->assertStringNotContainsString('50,00', $outHtml);
+        $this->assertStringNotContainsString('dblog-offer-cta', $outHtml);
     }
 }

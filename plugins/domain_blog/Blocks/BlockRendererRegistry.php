@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_blog\Blocks;
 
 use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogProductCatalogProviderInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ContentBlockRendererInterface;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
 
@@ -26,7 +27,7 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
         }
     }
 
-    public static function createDefault(): self
+    public static function createDefault(?BlogProductCatalogProviderInterface $catalogProvider = null): self
     {
         return new self([
             new ParagraphBlockRenderer(),
@@ -34,7 +35,7 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
             new ImageBlockRenderer(),
             new ProsConsBlockRenderer(),
             new FaqBlockRenderer(),
-            new ProductOfferCardBlockRenderer(),
+            new ProductOfferCardBlockRenderer($catalogProvider),
             new CtaBannerBlockRenderer(),
         ]);
     }
