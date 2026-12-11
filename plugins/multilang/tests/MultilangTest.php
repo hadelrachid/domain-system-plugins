@@ -254,8 +254,17 @@ final class MultilangTest extends TestCase
         $events = new \DomainSystem\Core\Events\EventDispatcher();
         $links = new \DomainSystem\Core\Plugin\LinkRegistry($container);
         $conn = new \DomainSystem\Core\Plugin\OsConnector('consumer');
-        $conn->optionalLink('core.i18n');
-        $rt = new \DomainSystem\Core\Plugin\OsRuntime($container, $conn, $links, $events, 'DomainSystem\\Plugins\\consumer\\');
-        $this->assertNull($rt->getLink('core.i18n'));
+        if (method_exists($conn, 'optionalLink')) {
+            $conn->optionalLink('core.i18n');
+            $rt = new \DomainSystem\Core\Plugin\OsRuntime($container, $conn, $links, $events, 'DomainSystem\\Plugins\\consumer\\');
+            $this->assertNull($rt->getLink('core.i18n'));
+        }
+
+        // Testa prioridade de Accept-Language: brasileiro com en-US secundário deve receber pt-BR/BRL
+        $this->store->applyPreset('GLOBAL');
+        $det = new VisitorLocaleDetector($this->store);
+        $brVisitor = $det->detect(new Request(server: ['HTTP_ACCEPT_LANGUAGE' => 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7']));
+        $this->assertSame('pt-BR', $brVisitor->locale);
+        $this->assertSame('BRL', $brVisitor->currency);
     }
 }

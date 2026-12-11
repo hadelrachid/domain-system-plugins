@@ -40,7 +40,9 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
     {
         $os->requireLink('core.db');
         $os->requireLink('core.session');
-        $os->optionalLink('core.i18n');
+        if (method_exists($os, 'optionalLink')) {
+            $os->optionalLink('core.i18n');
+        }
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
         $os->listenHook('seo.sitemap.collect');

@@ -95,7 +95,7 @@ final class ProductPriceSyncService
         }
 
         try {
-            $resp = $this->apiClient->getProductDetails($aeId, 'pt', 'BRL');
+            $resp = $this->apiClient->getProductDetails($aeId);
             $result = $resp['aliexpress_ds_product_get_response']['result'] ?? ($resp['result'] ?? $resp);
             if (!is_array($result) || empty($result)) {
                 return $this->result(false, $productId, $prod->title, 'error', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, 'Sem resposta válida da API oficial do AliExpress.');

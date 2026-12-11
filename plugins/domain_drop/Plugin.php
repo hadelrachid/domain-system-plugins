@@ -67,7 +67,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->requireLink('core.db');
         $os->requireLink('core.session');
         $os->requireLink('core.theme');
-        $os->optionalLink('core.i18n');
+        if (method_exists($os, 'optionalLink')) {
+            $os->optionalLink('core.i18n');
+        }
         $os->requireLink('core.mailer');
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
@@ -165,7 +167,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     $aeCountry = (string)($reg['ship_to_country'] ?? 'BR');
                     $aeCurrency = (string)($reg['target_currency'] ?? 'BRL');
                     $aeLang = strtolower((string)($reg['target_language'] ?? 'pt'));
-                    $aeLocale = method_exists($i18n, 'getLocaleCode') ? str_replace('-', '_', (string)$i18n->getLocaleCode()) : 'pt_BR';
+                    $aeLocale = method_exists($i18n, 'getConfig')
+                        ? str_replace('-', '_', (string)($i18n->getConfig()->defaultLocale ?: 'pt_BR'))
+                        : 'pt_BR';
                 }
             } catch (\Throwable) {
             }

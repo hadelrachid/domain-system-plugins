@@ -100,16 +100,40 @@ final class VisitorLocaleDetector implements LocaleDetectorInterface
             );
         }
 
-        // 3. Cabeçalho nativo Accept-Language do navegador
+        // 3. Cabeçalho nativo Accept-Language do navegador (respeitando ordem/pesos q)
         $acceptLang = strtolower((string)($request->server['HTTP_ACCEPT_LANGUAGE'] ?? ''));
         if ($acceptLang !== '') {
-            if (preg_match('/\bes(?:-[a-z]{2})?\b/', $acceptLang) === 1 && in_array('es-ES', $cfg->enabledLocales, true)) {
-                $cur = in_array('EUR', $cfg->enabledCurrencies, true) ? 'EUR' : $cfg->defaultCurrency;
-                return new VisitorLocaleDto('es-ES', 'es', 'ES', $cur, 'accept_language');
+            $parsed = [];
+            foreach (explode(',', $acceptLang) as $idx => $part) {
+                $segs = array_map('trim', explode(';', trim($part)));
+                $tag = $segs[0] ?? '';
+                if ($tag === '') {
+                    continue;
+                }
+                $q = 1.0;
+                foreach (array_slice($segs, 1) as $param) {
+                    if (str_starts_with($param, 'q=') && is_numeric(substr($param, 2))) {
+                        $q = (float)substr($param, 2);
+                    }
+                }
+                $parsed[] = ['tag' => $tag, 'q' => $q, 'idx' => $idx];
             }
-            if (preg_match('/\ben(?:-[a-z]{2})?\b/', $acceptLang) === 1 && in_array('en-US', $cfg->enabledLocales, true)) {
-                $cur = in_array('USD', $cfg->enabledCurrencies, true) ? 'USD' : $cfg->defaultCurrency;
-                return new VisitorLocaleDto('en-US', 'en', 'US', $cur, 'accept_language');
+            usort($parsed, static fn (array $a, array $b): int => ($b['q'] <=> $a['q']) ?: ($a['idx'] <=> $b['idx']));
+
+            foreach ($parsed as $item) {
+                $primary = explode('-', $item['tag'])[0] ?? '';
+                if ($primary === 'pt' && in_array('pt-BR', $cfg->enabledLocales, true)) {
+                    $cur = in_array('BRL', $cfg->enabledCurrencies, true) ? 'BRL' : $cfg->defaultCurrency;
+                    return new VisitorLocaleDto('pt-BR', 'pt', 'BR', $cur, 'accept_language');
+                }
+                if ($primary === 'es' && in_array('es-ES', $cfg->enabledLocales, true)) {
+                    $cur = in_array('EUR', $cfg->enabledCurrencies, true) ? 'EUR' : $cfg->defaultCurrency;
+                    return new VisitorLocaleDto('es-ES', 'es', 'ES', $cur, 'accept_language');
+                }
+                if ($primary === 'en' && in_array('en-US', $cfg->enabledLocales, true)) {
+                    $cur = in_array('USD', $cfg->enabledCurrencies, true) ? 'USD' : $cfg->defaultCurrency;
+                    return new VisitorLocaleDto('en-US', 'en', 'US', $cur, 'accept_language');
+                }
             }
         }
 

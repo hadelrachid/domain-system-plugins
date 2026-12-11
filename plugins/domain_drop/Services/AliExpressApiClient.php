@@ -194,10 +194,13 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             $numericId = $matches[1];
         }
 
+        $lang = ($targetLanguage !== null && trim($targetLanguage) !== '') ? trim($targetLanguage) : $this->defaultTargetLanguage;
+        $curr = ($targetCurrency !== null && trim($targetCurrency) !== '') ? strtoupper(trim($targetCurrency)) : $this->defaultTargetCurrency;
+
         $params = [
             'product_id'      => $numericId,
-            'target_language' => $targetLanguage ?? $this->defaultTargetLanguage,
-            'target_currency' => $targetCurrency ?? $this->defaultTargetCurrency,
+            'target_language' => $lang,
+            'target_currency' => $curr,
             'ship_to_country' => $this->defaultShipToCountry,
         ];
 
@@ -375,7 +378,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
                     $pId = (string)($p['itemId'] ?? ($p['item_id'] ?? ($p['product_id'] ?? ($p['productId'] ?? ''))));
                     if ($maxEnrich > 0 && $enrichedCount < $maxEnrich && $pId !== '' && is_numeric($pId)) {
                         try {
-                            $details = $this->getProductDetails($pId, 'pt', 'BRL');
+                            $details = $this->getProductDetails($pId);
                             $unwrappedDetails = \DomainSystem\Plugins\domain_drop\ValueObjects\AliExpressToken::unwrapPayload($details);
                             $productData = $unwrappedDetails['result'] ?? ($details['result'] ?? $unwrappedDetails);
                             if (!empty($productData) && is_array($productData) && (isset($productData['ae_item_base_info_dto']) || isset($productData['ae_multimedia_info_dto']))) {
@@ -410,7 +413,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             $feedProducts = [];
             foreach (array_slice($feedRes['products'], 0, $pageSize) as $pId) {
                 try {
-                    $details = $this->getProductDetails((string)$pId, 'pt', 'BRL');
+                    $details = $this->getProductDetails((string)$pId);
                     $unwrappedDetails = \DomainSystem\Plugins\domain_drop\ValueObjects\AliExpressToken::unwrapPayload($details);
                     $productData = $unwrappedDetails['result'] ?? ($details['result'] ?? $unwrappedDetails);
                     if (!empty($productData) && is_array($productData)) {
@@ -558,9 +561,9 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
                 'productId'     => (string)($deliveryReq['productId'] ?? ($deliveryReq['product_id'] ?? '')),
                 'shipToCountry' => (string)($deliveryReq['shipToCountry'] ?? ($deliveryReq['ship_to_country'] ?? $this->defaultShipToCountry)),
                 'quantity'      => (int)($deliveryReq['quantity'] ?? 1),
-                'language'      => (string)($deliveryReq['language'] ?? 'pt_BR'),
-                'currency'      => (string)($deliveryReq['currency'] ?? 'BRL'),
-                'locale'        => (string)($deliveryReq['locale'] ?? 'pt_BR'),
+                'language'      => (string)($deliveryReq['language'] ?? $this->defaultLocale),
+                'currency'      => (string)($deliveryReq['currency'] ?? $this->defaultTargetCurrency),
+                'locale'        => (string)($deliveryReq['locale'] ?? $this->defaultLocale),
             ];
             if (!empty($deliveryReq['selectedSkuId'])) {
                 $formattedReq['selectedSkuId'] = (string)$deliveryReq['selectedSkuId'];

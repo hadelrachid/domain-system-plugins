@@ -564,6 +564,13 @@ class CheckoutController
         $total = round(($unitPrice * $quantity) + $shippingPrice, 2);
         $gatewayId = strtolower(trim((string)($request->input('gateway') ?? 'mercadopago')));
         $paymentMethod = (string)($request->input('payment_method') ?? 'pix');
+        $activeCurrency = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency();
+        if (strtolower($paymentMethod) === 'pix' && !\DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed($activeCurrency)) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => "O método Pix está disponível apenas para cobranças em BRL (moeda atual da loja: {$activeCurrency}).",
+            ], 422);
+        }
         $payerCpf = preg_replace('/\D/', '', (string)(
             $request->input('payer_cpf')
             ?? ($this->session->get('customer_cpf')

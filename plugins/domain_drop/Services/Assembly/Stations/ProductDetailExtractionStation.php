@@ -42,7 +42,7 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
         if ($this->apiClient !== null && (empty($skus) || $price <= 0.0 || empty($mainImage))) {
             try {
                 if (method_exists($this->apiClient, 'getProductDetails')) {
-                    $detailResponse = $this->apiClient->getProductDetails($id, 'pt', 'BRL');
+                    $detailResponse = $this->apiClient->getProductDetails($id);
                 } elseif (method_exists($this->apiClient, 'getProductDetail')) {
                     $detailResponse = $this->apiClient->getProductDetail($id);
                 } else {

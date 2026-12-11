@@ -165,11 +165,11 @@ class ProductMiningService implements ProductMiningServiceInterface
                         'page_index'        => '1',
                         'sort'              => $sort,
                         'sort_by'           => 'orders,desc',
-                        'local'             => 'pt_BR',
-                        'country_code'      => 'BR',
-                        'country'           => 'BR',
-                        'currency'          => 'BRL',
-                        'ship_to_country'   => 'BR',
+                        'local'             => (string)((method_exists($this->apiClient, 'getRegionContext') ? $this->apiClient->getRegionContext()['local'] : null) ?? 'pt_BR'),
+                        'country_code'      => (string)((method_exists($this->apiClient, 'getRegionContext') ? $this->apiClient->getRegionContext()['ship_to_country'] : null) ?? 'BR'),
+                        'country'           => (string)((method_exists($this->apiClient, 'getRegionContext') ? $this->apiClient->getRegionContext()['ship_to_country'] : null) ?? 'BR'),
+                        'currency'          => (string)((method_exists($this->apiClient, 'getRegionContext') ? $this->apiClient->getRegionContext()['target_currency'] : null) ?? 'BRL'),
+                        'ship_to_country'   => (string)((method_exists($this->apiClient, 'getRegionContext') ? $this->apiClient->getRegionContext()['ship_to_country'] : null) ?? 'BR'),
                     ];
 
                     // O filtro de origem é apenas uma PREFERÊNCIA enviada à API; não é prova de
@@ -991,7 +991,7 @@ class ProductMiningService implements ProductMiningServiceInterface
         // Se o item veio de busca resumida e não tem SKUs ou galeria completa, enriquece sob demanda apenas este item final
         if ($aeId !== '' && is_numeric($aeId) && empty($item['ae_item_sku_info_dtos']) && empty($item['variants'])) {
             try {
-                $details = $this->apiClient->getProductDetails($aeId, 'pt', 'BRL');
+                $details = $this->apiClient->getProductDetails($aeId);
                 $unwrapped = \DomainSystem\Plugins\domain_drop\ValueObjects\AliExpressToken::unwrapPayload($details);
                 $pData = $unwrapped['result'] ?? ($details['result'] ?? $unwrapped);
                 if (is_array($pData) && !empty($pData)) {
