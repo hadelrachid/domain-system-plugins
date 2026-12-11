@@ -181,6 +181,7 @@ class StripeGateway implements PaymentGatewayInterface
                     'status'         => 'approved',
                     'transaction_id' => (string)($session['payment_intent'] ?? $sessionId),
                     'total'          => isset($session['amount_total']) ? ((float)$session['amount_total'] / 100.0) : 0.0,
+                    'currency'       => strtoupper(trim((string)($session['currency'] ?? ''))),
                     'gateway'        => $this->getId(),
                 ];
             }
@@ -282,6 +283,7 @@ class StripeGateway implements PaymentGatewayInterface
             'status'         => $eventType === 'charge.refunded' ? 'refunded' : 'approved',
             'transaction_id' => $txId,
             'total'          => $total,
+            'currency'       => strtoupper(trim((string)($dataObj['currency'] ?? ''))),
             'gateway'        => 'stripe',
         ];
     }

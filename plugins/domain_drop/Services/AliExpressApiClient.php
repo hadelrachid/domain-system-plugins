@@ -436,19 +436,23 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         string $origin = 'ESCROW',
         string $outRef = '',
         string $serviceName = 'CAINIAO',
-        string $toArea = 'BR'
+        ?string $toArea = null
     ): array {
         $logisticsNo = trim($logisticsNo);
         if ($logisticsNo === '' && trim($outRef) === '') {
             return [];
         }
 
+        $resolvedToArea = ($toArea !== null && trim($toArea) !== '')
+            ? strtoupper(trim($toArea))
+            : $this->defaultShipToCountry;
+
         $params = [
             'logistics_no' => $logisticsNo,
             'origin'       => $origin !== '' ? $origin : 'ESCROW',
             'out_ref'      => trim($outRef),
             'service_name' => $serviceName !== '' ? $serviceName : 'CAINIAO',
-            'to_area'      => $toArea !== '' ? strtoupper($toArea) : 'BR',
+            'to_area'      => $resolvedToArea,
         ];
 
         $response = $this->execute('aliexpress.logistics.ds.trackinginfo.query', $params, $this->accessToken);
@@ -466,9 +470,12 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         ];
     }
 
-    public function getOfficialCategories(int|string $categoryId = 0, string $language = 'pt', bool $forceRefresh = false): array
+    public function getOfficialCategories(int|string $categoryId = 0, ?string $language = null, bool $forceRefresh = false): array
     {
-        $langKey = strtolower(trim($language)) ?: 'pt';
+        $resolvedLanguage = ($language !== null && trim($language) !== '')
+            ? trim($language)
+            : $this->defaultTargetLanguage;
+        $langKey = strtolower($resolvedLanguage) ?: 'pt';
         $cacheFile = dirname(__DIR__, 4) . '/storage/cache/aliexpress_categories_' . $langKey . '.json';
 
         if (!$forceRefresh && file_exists($cacheFile)) {
@@ -633,18 +640,22 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         array $logisticsAddress,
         array $productItems,
         bool $tryToPay = true,
-        string $payCurrency = 'BRL'
+        ?string $payCurrency = null
     ): array {
         $placeOrderDto = [
             'logistics_address' => $logisticsAddress,
             'product_items'     => $productItems,
         ];
 
+        $resolvedPayCurrency = ($payCurrency !== null && trim($payCurrency) !== '')
+            ? strtoupper(trim($payCurrency))
+            : $this->defaultTargetCurrency;
+
         $params = [
             'param_place_order_request4_open_api_d_t_o' => json_encode($placeOrderDto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'ds_extend_request' => json_encode([
                 'payment' => [
-                    'pay_currency' => strtoupper(trim($payCurrency)) ?: 'BRL',
+                    'pay_currency' => $resolvedPayCurrency,
                     'try_to_pay'   => $tryToPay ? 'true' : 'false',
                 ],
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

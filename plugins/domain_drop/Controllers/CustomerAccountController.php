@@ -386,7 +386,7 @@ class CustomerAccountController
                         origin: 'ESCROW',
                         outRef: $aliOrderId,
                         serviceName: 'CAINIAO_STANDARD',
-                        toArea: 'BR'
+                        toArea: \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient)
                     );
                     if (!empty($sdkRes['details']) && is_array($sdkRes['details'])) {
                         $sdkEvents = $sdkRes['details'];

@@ -649,6 +649,8 @@ class CheckoutController
             'payment_method' => $paymentMethod,
             'order_ref'      => $orderRef,
             'metadata'       => [
+                'currency'          => $activeCurrency,
+                'country'           => \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry(),
                 'product_title'     => (string)($course['title'] ?? ''),
                 'sku'               => $selectedSku,
                 'quantity'          => $quantity,
@@ -660,6 +662,7 @@ class CheckoutController
                 'customer_phone'    => $payerPhone,
                 'customer_document' => $payerCpf,
                 'shipping_address'  => [
+                    'country'         => strtoupper(trim((string)($request->input('shipping_country') ?: \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry()))),
                     'zip'             => $request->input('shipping_zip'),
                     'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
                     'number'          => $request->input('shipping_number'),
@@ -748,6 +751,7 @@ class CheckoutController
             'item_id'       => $courseId,
             'item_type'     => $itemType,
             'total'         => $total,
+            'currency'      => $activeCurrency,
             'description'   => $isPhysicalOrDropship ? ("Compra{$qtySuffix}: " . $course['title']) : ("Matrícula no Curso: " . $course['title']),
             'student_name'  => $studentName,
             'student_email' => $studentEmail,
@@ -1028,6 +1032,16 @@ class CheckoutController
                     return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
                 }
 
+                $paidCurrency = strtoupper(trim((string)($verified['currency'] ?? '')));
+                $orderMeta = is_array($order['metadata'] ?? null)
+                    ? $order['metadata']
+                    : (is_string($order['metadata'] ?? null) ? (json_decode($order['metadata'], true) ?: []) : []);
+                $expectedCurrency = strtoupper(trim((string)($order['currency'] ?? ($orderMeta['currency'] ?? ''))));
+                if ($paidCurrency !== '' && $expectedCurrency !== '' && $paidCurrency !== $expectedCurrency) {
+                    error_log("[commerce] Moeda divergente no Stripe order={$orderRef} pago={$paidCurrency} esperado={$expectedCurrency}");
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Moeda do pagamento divergente do pedido.'));
+                }
+
                 $txId = (string)($verified['transaction_id'] ?? $sessionId);
                 $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
 
@@ -1089,6 +1103,16 @@ class CheckoutController
                         $expectedTotal
                     ));
                     return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Valor do pagamento divergente do pedido.'));
+                }
+
+                $paidCurrency = strtoupper(trim((string)($captured['currency'] ?? '')));
+                $orderMeta = is_array($order['metadata'] ?? null)
+                    ? $order['metadata']
+                    : (is_string($order['metadata'] ?? null) ? (json_decode($order['metadata'], true) ?: []) : []);
+                $expectedCurrency = strtoupper(trim((string)($order['currency'] ?? ($orderMeta['currency'] ?? ''))));
+                if ($paidCurrency !== '' && $expectedCurrency !== '' && $paidCurrency !== $expectedCurrency) {
+                    error_log("[commerce] Moeda divergente no PayPal order={$orderRef} pago={$paidCurrency} esperado={$expectedCurrency}");
+                    return Response::redirect($fallbackBase . '?payment_status=error&message=' . urlencode('Moeda do pagamento divergente do pedido.'));
                 }
 
                 $txId = (string)($captured['transaction_id'] ?? $token);

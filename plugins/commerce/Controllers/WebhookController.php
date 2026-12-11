@@ -130,6 +130,17 @@ class WebhookController
                 return new JsonResponse(['received' => true, 'action' => 'amount_mismatch'], 200);
             }
 
+            // Validação de moeda: impede pagamento em moeda de menor valor nominal (ex: 100 BRL para pedido 100 EUR)
+            $paidCurrency = strtoupper(trim((string)($result['currency'] ?? '')));
+            $orderMeta = is_array($order['metadata'] ?? null)
+                ? $order['metadata']
+                : (is_string($order['metadata'] ?? null) ? (json_decode($order['metadata'], true) ?: []) : []);
+            $expectedCurrency = strtoupper(trim((string)($order['currency'] ?? ($orderMeta['currency'] ?? ''))));
+            if ($paidCurrency !== '' && $expectedCurrency !== '' && $paidCurrency !== $expectedCurrency) {
+                error_log("[commerce] Moeda divergente order={$orderRef} pago={$paidCurrency} esperado={$expectedCurrency}");
+                return new JsonResponse(['received' => true, 'action' => 'currency_mismatch'], 200);
+            }
+
             if ($this->approvalCoordinator === null) {
                 error_log('[commerce] EventDispatcher/PaymentApprovalCoordinator indisponível no webhook order=' . $orderRef);
                 return new JsonResponse(['received' => false, 'error' => 'dispatcher_unavailable'], 500);

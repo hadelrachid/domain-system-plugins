@@ -79,7 +79,21 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
      *   error_code?: string
      * }
      */
-    public function dispatchOrder(string $orderRef, bool $tryToPay = true, string $payCurrency = 'BRL'): array
+    private const COUNTRY_PHONE_CODES = [
+        'BR' => '+55',
+        'ES' => '+34',
+        'GB' => '+44',
+        'US' => '+1',
+        'CA' => '+1',
+        'PT' => '+351',
+        'FR' => '+33',
+        'DE' => '+49',
+        'IT' => '+39',
+        'MX' => '+52',
+        'AR' => '+54',
+    ];
+
+    public function dispatchOrder(string $orderRef, bool $tryToPay = true, ?string $payCurrency = null): array
     {
         $orderRef = trim($orderRef);
         if ($orderRef === '') {
@@ -126,10 +140,15 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $aeProductId = preg_replace('/\D/', '', $rawAeProductId) ?: '';
 
         $shipAddr = $this->normalizeShippingAddress($order['shipping_address'] ?? []);
-        $validationError = $this->validateBrazilianAddress($order, $shipAddr);
+        $country = $this->resolveOrderCountry($order, $shipAddr);
+        $validationError = $this->validateShippingAddress($order, $shipAddr, $country);
         if ($validationError !== null) {
             return ['success' => false, 'message' => $validationError];
         }
+
+        $resolvedPayCurrency = ($payCurrency !== null && trim($payCurrency) !== '')
+            ? strtoupper(trim($payCurrency))
+            : \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
 
         $logisticsAddress = $this->buildLogisticsAddress($order, $shipAddr);
         $productItems = $this->buildProductItems($order, $aeProductId);
@@ -143,7 +162,7 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
 
         try {
             if ($this->apiClient instanceof AliExpressOrderCreatorInterface) {
-                $response = $this->apiClient->createDropshipOrder($logisticsAddress, $productItems, $tryToPay, $payCurrency);
+                $response = $this->apiClient->createDropshipOrder($logisticsAddress, $productItems, $tryToPay, $resolvedPayCurrency);
             } else {
                 $raw = $this->apiClient->execute('aliexpress.ds.order.create', [
                     'param_place_order_request4_open_api_d_t_o' => json_encode([
@@ -152,7 +171,7 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'ds_extend_request' => json_encode([
                         'payment' => [
-                            'pay_currency' => strtoupper(trim($payCurrency)) ?: 'BRL',
+                            'pay_currency' => $resolvedPayCurrency,
                             'try_to_pay'   => $tryToPay ? 'true' : 'false',
                         ],
                     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -240,20 +259,56 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
      * @param array<string, mixed> $order
      * @param array<string, mixed> $shipAddr
      */
-    private function validateBrazilianAddress(array $order, array $shipAddr): ?string
+    private function resolveOrderCountry(array $order, array $shipAddr): string
+    {
+        $candidate = strtoupper(trim((string)(
+            $shipAddr['country']
+            ?? ($shipAddr['country_code']
+            ?? ($order['shipping_country']
+            ?? ($order['country'] ?? '')))
+        )));
+        if (strlen($candidate) === 2 && ctype_alpha($candidate)) {
+            return $candidate;
+        }
+        return \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient);
+    }
+
+    /**
+     * Valida o endereço conforme as regras logísticas do país de destino (BR exige CPF + CEP 8 dígitos;
+     * ES/GB/US/internacional aceitam códigos postais locais alfanuméricos e não exigem CPF).
+     *
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $shipAddr
+     */
+    private function validateShippingAddress(array $order, array $shipAddr, string $country): ?string
     {
         $street = trim((string)($shipAddr['street'] ?? ''));
         $city = trim((string)($shipAddr['city'] ?? ''));
-        $state = trim((string)($shipAddr['state'] ?? ''));
-        $zip = preg_replace('/\D/', '', (string)($shipAddr['zip'] ?? '')) ?: '';
-        $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
+        $state = trim((string)($shipAddr['state'] ?? ($shipAddr['province'] ?? '')));
+        $rawZip = trim((string)($shipAddr['zip'] ?? ($shipAddr['postal_code'] ?? '')));
 
-        if ($street === '' || $city === '' || $state === '' || strlen($zip) < 8) {
-            return 'Endereço de entrega incompleto (rua, cidade, estado e CEP de 8 dígitos são obrigatórios para enviar ao AliExpress).';
+        if ($country === 'BR') {
+            $zip = preg_replace('/\D/', '', $rawZip) ?: '';
+            $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
+
+            if ($street === '' || $city === '' || $state === '' || strlen($zip) < 8) {
+                return 'Endereço de entrega incompleto (rua, cidade, estado e CEP de 8 dígitos são obrigatórios para enviar ao AliExpress).';
+            }
+
+            if (strlen($cpf) !== 11 && strlen($cpf) !== 14) {
+                return 'CPF (11 dígitos) ou CNPJ (14 dígitos) do comprador é obrigatório pela Receita Federal para pedidos AliExpress no Brasil.';
+            }
+
+            return null;
         }
 
-        if (strlen($cpf) !== 11 && strlen($cpf) !== 14) {
-            return 'CPF (11 dígitos) ou CNPJ (14 dígitos) do comprador é obrigatório pela Receita Federal para pedidos AliExpress no Brasil.';
+        // Destinos internacionais (ES, GB, US, etc.)
+        $cleanZip = trim((string)preg_replace('/[^A-Za-z0-9 -]/', '', $rawZip));
+        if ($street === '' || $city === '' || strlen($cleanZip) < 3 || strlen($cleanZip) > 12) {
+            return "Endereço de entrega incompleto para {$country} (rua, cidade e código postal válido são obrigatórios para enviar ao AliExpress).";
+        }
+        if ($country !== 'GB' && $state === '') {
+            return "Província/Estado de entrega é obrigatório para envios AliExpress em {$country}.";
         }
 
         return null;
@@ -266,35 +321,52 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
      */
     public function buildLogisticsAddress(array $order, array $shipAddr): array
     {
+        $country = $this->resolveOrderCountry($order, $shipAddr);
         $name = trim((string)($order['customer_name'] ?? 'Cliente'));
         $street = trim((string)($shipAddr['street'] ?? ''));
         $number = trim((string)($shipAddr['number'] ?? ''));
         $complement = trim((string)($shipAddr['complement'] ?? ''));
         $neighborhood = trim((string)($shipAddr['neighborhood'] ?? ''));
         $city = trim((string)($shipAddr['city'] ?? ''));
-        $rawState = strtoupper(trim((string)($shipAddr['state'] ?? '')));
-        $province = self::BR_STATES[$rawState] ?? ($rawState !== '' ? $rawState : 'Sao Paulo');
-        $zip = preg_replace('/\D/', '', (string)($shipAddr['zip'] ?? '')) ?: '';
+        $rawState = trim((string)($shipAddr['state'] ?? ($shipAddr['province'] ?? '')));
+        $rawZip = trim((string)($shipAddr['zip'] ?? ($shipAddr['postal_code'] ?? '')));
         $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
-        $phone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '11999999999';
+        $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '';
 
+        if ($country === 'BR') {
+            $stateKey = strtoupper($rawState);
+            $province = self::BR_STATES[$stateKey] ?? ($rawState !== '' ? $rawState : 'Sao Paulo');
+            $zip = preg_replace('/\D/', '', $rawZip) ?: '';
+            $phone = $rawPhone !== '' ? $rawPhone : '11999999999';
+        } else {
+            $province = $rawState !== '' ? $rawState : $city;
+            $zip = trim((string)preg_replace('/[^A-Za-z0-9 -]/', '', $rawZip));
+            $phone = $rawPhone !== '' ? $rawPhone : '000000000';
+        }
+
+        $phoneCountry = self::COUNTRY_PHONE_CODES[$country] ?? '+1';
         $addressLine1 = $number !== '' ? "{$street}, {$number}" : $street;
         $addressLine2Parts = array_values(array_filter([$neighborhood, $complement]));
         $addressLine2 = implode(' - ', $addressLine2Parts);
 
-        return [
+        $payload = [
             'address'        => $addressLine1,
             'address2'       => $addressLine2,
             'city'           => $city,
             'contact_person' => $name,
-            'country'        => 'BR',
-            'cpf'            => $cpf,
+            'country'        => $country,
             'full_name'      => $name,
             'mobile_no'      => $phone,
-            'phone_country'  => '+55',
+            'phone_country'  => $phoneCountry,
             'province'       => $province,
             'zip'            => $zip,
         ];
+
+        if ($country === 'BR' || $cpf !== '') {
+            $payload['cpf'] = $cpf;
+        }
+
+        return $payload;
     }
 
     /**

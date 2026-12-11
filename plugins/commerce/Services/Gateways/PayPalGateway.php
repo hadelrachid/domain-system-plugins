@@ -216,6 +216,7 @@ class PayPalGateway implements PaymentGatewayInterface
                     'status'         => 'approved',
                     'transaction_id' => (string)($capture['id'] ?? $paypalOrderId),
                     'total'          => (float)($capture['amount']['value'] ?? 0.0),
+                    'currency'       => strtoupper(trim((string)($capture['amount']['currency_code'] ?? ''))),
                     'gateway'        => $this->getId(),
                 ];
             }
@@ -312,7 +313,9 @@ class PayPalGateway implements PaymentGatewayInterface
         $payload = $request->json();
         $eventType = (string)($payload['event_type'] ?? '');
 
-        if ($eventType !== 'CHECKOUT.ORDER.APPROVED' && $eventType !== 'PAYMENT.CAPTURE.COMPLETED') {
+        // Aprova exclusivamente após captura financeira efetiva (PAYMENT.CAPTURE.COMPLETED).
+        // CHECKOUT.ORDER.APPROVED ocorre antes da captura (/capture) e não representa liquidação.
+        if ($eventType !== 'PAYMENT.CAPTURE.COMPLETED') {
             return null;
         }
 
@@ -358,13 +361,11 @@ class PayPalGateway implements PaymentGatewayInterface
             return null;
         }
 
-        // Confirma o pagamento e valor diretamente na API do PayPal (nunca confia em campos do payload sem validação)
-        $endpoint = $eventType === 'PAYMENT.CAPTURE.COMPLETED'
-            ? '/v2/payments/captures/' . urlencode($txId)
-            : '/v2/checkout/orders/' . urlencode($txId);
+        // Confirma a captura, valor e moeda diretamente na API do PayPal (zero trust no payload)
+        $endpoint = '/v2/payments/captures/' . urlencode($txId);
         $verified = $this->sendHttpRequest('GET', $endpoint, [], $token);
         $remoteStatus = strtoupper((string)($verified['status'] ?? ''));
-        if (!in_array($remoteStatus, ['COMPLETED', 'APPROVED'], true)) {
+        if ($remoteStatus !== 'COMPLETED') {
             return null;
         }
 
@@ -377,12 +378,17 @@ class PayPalGateway implements PaymentGatewayInterface
 
         $total = (float)($verified['amount']['value']
             ?? ($verified['purchase_units'][0]['amount']['value'] ?? 0.0));
+        $currency = strtoupper(trim((string)(
+            $verified['amount']['currency_code']
+            ?? ($verified['purchase_units'][0]['amount']['currency_code'] ?? '')
+        )));
 
         return [
             'order_ref'      => $orderRef,
             'status'         => 'approved',
             'transaction_id' => $txId,
             'total'          => $total,
+            'currency'       => $currency,
             'gateway'        => 'paypal',
         ];
     }

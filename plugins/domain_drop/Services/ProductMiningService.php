@@ -1154,6 +1154,7 @@ class ProductMiningService implements ProductMiningServiceInterface
             }
         }
 
+        $storeCurrency = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
         $costBrl = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($item['cost_price_brl'] ?? 0.0);
         $rawCurrency = strtoupper(trim((string)(
             $item['salePriceCurrency']
@@ -1162,6 +1163,13 @@ class ProductMiningService implements ProductMiningServiceInterface
             ?? ($item['currency_code']
             ?? ($baseInfo['currency_code'] ?? ''))))
         )));
+        if ($rawCurrency === 'R$') {
+            $rawCurrency = 'BRL';
+        } elseif ($rawCurrency === '€') {
+            $rawCurrency = 'EUR';
+        } elseif ($rawCurrency === '£') {
+            $rawCurrency = 'GBP';
+        }
 
         $candidatePrice = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse(
             $item['targetSalePrice']
@@ -1174,30 +1182,42 @@ class ProductMiningService implements ProductMiningServiceInterface
             ?? ($item['original_price'] ?? 10.0)))))))
         );
 
-        if ($costBrl <= 0.0 && ($rawCurrency === 'BRL' || $rawCurrency === 'R$')) {
+        // Se a moeda retornada pela API já é a moeda base da loja (ex: EUR em loja ES, GBP em GB, USD em US, BRL em BR)
+        if ($costBrl <= 0.0 && $rawCurrency !== '' && $rawCurrency === $storeCurrency) {
             $costBrl = $candidatePrice;
+        } elseif ($costBrl <= 0.0 && $rawCurrency !== '' && $rawCurrency !== 'USD' && $rawCurrency !== $storeCurrency) {
+            // Conversão explícita moeda externa (ex: EUR/GBP) -> moeda base da loja
+            $fxToStore = $this->currencyConverter->getExchangeRate($rawCurrency, $storeCurrency);
+            if ($fxToStore > 0.0) {
+                $costBrl = round($candidatePrice * $fxToStore, 2);
+            }
         }
 
         $config = $this->loadConfig();
         $markup = isset($config['default_markup_percent']) ? (float)$config['default_markup_percent'] : 100.0;
         $volatility = isset($config['volatility_index_percent']) ? (float)$config['volatility_index_percent'] : (isset($config['default_volatility_percent']) ? (float)$config['default_volatility_percent'] : 12.0);
 
-        $liveRate = $this->currencyConverter->getExchangeRate('USD', 'BRL');
+        $liveRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrency);
         if ($liveRate <= 0.0) {
-            $liveRate = 5.75;
+            $liveRate = match ($storeCurrency) {
+                'BRL' => 5.75,
+                'EUR' => 0.92,
+                'GBP' => 0.79,
+                default => 1.0,
+            };
         }
 
         $providedUsd = !empty($item['cost_price_usd'])
             ? \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($item['cost_price_usd'])
             : 0.0;
-        // Nunca aceita `cost_price_usd` contaminado com valor em BRL (ex.: raw_price BRL salvo como USD)
-        $isCorruptedBrlInUsd = ($costBrl > 0.0 && ($rawCurrency === 'BRL' || $rawCurrency === 'R$' || abs($providedUsd - $costBrl) < 0.05 || $providedUsd > ($costBrl * 0.5)));
+        // Nunca aceita `cost_price_usd` contaminado com valor em BRL
+        $isCorruptedBrlInUsd = ($storeCurrency === 'BRL' && $costBrl > 0.0 && ($rawCurrency === 'BRL' || abs($providedUsd - $costBrl) < 0.05 || $providedUsd > ($costBrl * 0.5)));
 
         if ($providedUsd > 0.0 && !$isCorruptedBrlInUsd) {
             $costPriceUsd = $providedUsd;
         } elseif ($costBrl > 0.0) {
             $costPriceUsd = round($costBrl / $liveRate, 2);
-        } elseif ($candidatePrice > 0.0 && $rawCurrency !== 'BRL' && $rawCurrency !== 'R$') {
+        } elseif ($candidatePrice > 0.0 && ($rawCurrency === '' || $rawCurrency === 'USD')) {
             $costPriceUsd = $candidatePrice;
         } else {
             $costPriceUsd = $candidatePrice > 0.0 ? $candidatePrice : 10.0;
@@ -1205,6 +1225,9 @@ class ProductMiningService implements ProductMiningServiceInterface
 
         if ($costBrl > 0.0) {
             $salePriceBrl = $this->currencyConverter->calculateSalePriceFromBrl($costBrl, $markup, $volatility);
+        } elseif ($storeCurrency !== 'BRL') {
+            $convertedLocal = round($costPriceUsd * $liveRate, 2);
+            $salePriceBrl = $this->currencyConverter->calculateSalePriceFromBrl($convertedLocal, $markup, $volatility);
         } else {
             $salePriceBrl = $this->currencyConverter->calculateSalePrice($costPriceUsd, $markup, null, $volatility);
         }
@@ -1369,12 +1392,23 @@ class ProductMiningService implements ProductMiningServiceInterface
                 }
                 $skuId = (string)($sku['sku_id'] ?? ($sku['id'] ?? uniqid('sku_')));
                 $rawSkuPrice = (float)($sku['offer_sale_price'] ?? ($sku['sku_price'] ?? $costPriceUsd));
-                $skuCurrency = strtoupper((string)($sku['currency'] ?? $rawCurrency));
-                $skuCostBrl = (float)($sku['cost_price_brl'] ?? (($skuCurrency === 'BRL' || $skuCurrency === 'R$') ? $rawSkuPrice : 0.0));
-                $skuPriceUsd = $skuCostBrl > 0.0 ? round($skuCostBrl / 5.75, 2) : $rawSkuPrice;
-                $skuPriceBrl = $skuCostBrl > 0.0
-                    ? $this->currencyConverter->calculateSalePriceFromBrl($skuCostBrl, $markup, $volatility)
-                    : $this->currencyConverter->calculateSalePrice($skuPriceUsd, $markup, null, $volatility);
+                $skuCurrency = strtoupper(trim((string)($sku['currency_code'] ?? ($sku['currency'] ?? $rawCurrency))));
+                if ($skuCurrency === 'R$') {
+                    $skuCurrency = 'BRL';
+                }
+                $skuCostBrl = (float)($sku['cost_price_brl'] ?? ($skuCurrency === $storeCurrency ? $rawSkuPrice : 0.0));
+                if ($skuCostBrl <= 0.0 && $skuCurrency !== '' && $skuCurrency !== 'USD' && $skuCurrency !== $storeCurrency) {
+                    $skuFx = $this->currencyConverter->getExchangeRate($skuCurrency, $storeCurrency);
+                    $skuCostBrl = round($rawSkuPrice * ($skuFx > 0.0 ? $skuFx : 1.0), 2);
+                }
+                $skuPriceUsd = $skuCostBrl > 0.0 ? round($skuCostBrl / $liveRate, 2) : $rawSkuPrice;
+                if ($skuCostBrl > 0.0) {
+                    $skuPriceBrl = $this->currencyConverter->calculateSalePriceFromBrl($skuCostBrl, $markup, $volatility);
+                } elseif ($storeCurrency !== 'BRL') {
+                    $skuPriceBrl = $this->currencyConverter->calculateSalePriceFromBrl(round($skuPriceUsd * $liveRate, 2), $markup, $volatility);
+                } else {
+                    $skuPriceBrl = $this->currencyConverter->calculateSalePrice($skuPriceUsd, $markup, null, $volatility);
+                }
                 $skuRawImg = !empty($sku['sku_image']) ? $sku['sku_image'] : (!empty($sku['sku_image_url']) ? $sku['sku_image_url'] : '');
                 $skuImage = !empty($skuRawImg) ? $this->cleanImageUrl((string)$skuRawImg) : $mainImage;
                 $skuStock = (int)($sku['sku_available_stock'] ?? ($sku['sku_stock'] ?? 100));
@@ -2385,12 +2419,24 @@ class ProductMiningService implements ProductMiningServiceInterface
                             $remotePrice = $minSkuCost;
                         }
 
+                        $storeCurrencySync = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
+                        $normalizedRemoteCurrency = ($remoteCurrency === 'R$') ? 'BRL' : $remoteCurrency;
                         if ($remotePrice > 0.0) {
-                            if ($remoteCurrency === 'BRL' || $remoteCurrency === 'R$') {
+                            if ($normalizedRemoteCurrency === $storeCurrencySync) {
                                 $newCostBrl = $remotePrice;
-                                $newCostUsd = round($remotePrice / $liveRate, 2);
+                                $usdRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrencySync);
+                                $newCostUsd = round($remotePrice / ($usdRate > 0.0 ? $usdRate : 1.0), 2);
+                            } elseif ($normalizedRemoteCurrency !== '' && $normalizedRemoteCurrency !== 'USD') {
+                                $fx = $this->currencyConverter->getExchangeRate($normalizedRemoteCurrency, $storeCurrencySync);
+                                $newCostBrl = round($remotePrice * ($fx > 0.0 ? $fx : 1.0), 2);
+                                $usdRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrencySync);
+                                $newCostUsd = round($newCostBrl / ($usdRate > 0.0 ? $usdRate : 1.0), 2);
                             } else {
                                 $newCostUsd = $remotePrice;
+                                if ($storeCurrencySync !== 'BRL') {
+                                    $usdRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrencySync);
+                                    $newCostBrl = round($remotePrice * ($usdRate > 0.0 ? $usdRate : 1.0), 2);
+                                }
                             }
                         }
                     }

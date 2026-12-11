@@ -758,7 +758,7 @@ class DropshipFrontController
                     origin: 'ESCROW',
                     outRef: $aliExpressOrderId,
                     serviceName: $serviceName,
-                    toArea: 'BR'
+                    toArea: \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient)
                 );
                 if (!empty($sdkRes['details']) && is_array($sdkRes['details'])) {
                     $sdkEvents = $sdkRes['details'];

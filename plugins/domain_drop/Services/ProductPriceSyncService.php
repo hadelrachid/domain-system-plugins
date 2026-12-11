@@ -114,8 +114,14 @@ final class ProductPriceSyncService
                 $skuList = [$skuList];
             }
 
+            $storeCurrency = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
+            $currencySymbol = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::currencySymbol($storeCurrency);
+
             $minPrice = null;
-            $detectedSkuCurrency = strtoupper(trim((string)($result['target_sale_price_currency'] ?? ($baseInfo['currency_code'] ?? 'BRL'))));
+            $detectedSkuCurrency = strtoupper(trim((string)($result['target_sale_price_currency'] ?? ($baseInfo['currency_code'] ?? $storeCurrency))));
+            if ($detectedSkuCurrency === 'R$') {
+                $detectedSkuCurrency = 'BRL';
+            }
             $totalStock = 0;
             foreach ($skuList as $sku) {
                 if (!is_array($sku)) {
@@ -153,20 +159,41 @@ final class ProductPriceSyncService
             }
 
             $markupMultiplier = $this->resolveMarkupMultiplier($config);
-            $minMarginBrl = max(0.0, (float)($config['min_profit_margin_brl'] ?? 0.0));
-            $usdToBrl = ($this->currencyConverter !== null) ? (float)$this->currencyConverter->getExchangeRate('USD', 'BRL') : 0.0;
-            if ($usdToBrl <= 0.0) {
-                $usdToBrl = 5.80;
+            $minMarginLocal = max(0.0, (float)($config['min_profit_margin_brl'] ?? 0.0));
+
+            // Converte apenas se a moeda retornada pelo SKU divergir da moeda base da loja
+            if ($detectedSkuCurrency === $storeCurrency) {
+                $newCostBrl = round($minPrice, 2);
+            } else {
+                $fxToStore = ($this->currencyConverter !== null)
+                    ? (float)$this->currencyConverter->getExchangeRate($detectedSkuCurrency, $storeCurrency)
+                    : 0.0;
+                if ($fxToStore <= 0.0) {
+                    $fxToStore = ($detectedSkuCurrency === 'USD' && $storeCurrency === 'BRL') ? 5.80 : 1.0;
+                }
+                $newCostBrl = round($minPrice * $fxToStore, 2);
             }
 
             if ($detectedSkuCurrency === 'USD') {
                 $newCostUsd = round($minPrice, 2);
-                $newCostBrl = round($minPrice * $usdToBrl, 2);
+            } elseif ($storeCurrency === 'USD') {
+                $newCostUsd = $newCostBrl;
             } else {
-                $newCostBrl = round($minPrice, 2);
-                $newCostUsd = round($newCostBrl / $usdToBrl, 2);
+                $usdToStore = ($this->currencyConverter !== null)
+                    ? (float)$this->currencyConverter->getExchangeRate('USD', $storeCurrency)
+                    : 0.0;
+                if ($usdToStore <= 0.0) {
+                    $usdToStore = match ($storeCurrency) {
+                        'BRL' => 5.80,
+                        'EUR' => 0.92,
+                        'GBP' => 0.79,
+                        default => 1.0,
+                    };
+                }
+                $newCostUsd = round($newCostBrl / $usdToStore, 2);
             }
-            $newSaleBrl = round(max($newCostBrl * $markupMultiplier, $newCostBrl + $minMarginBrl), 2);
+
+            $newSaleBrl = round(max($newCostBrl * $markupMultiplier, $newCostBrl + $minMarginLocal), 2);
 
             if (abs($newSaleBrl - $prod->salePriceBrl) < 0.05 && abs($newCostUsd - $prod->costPriceUsd) < 0.02) {
                 return $this->result(
@@ -178,12 +205,13 @@ final class ProductPriceSyncService
                     $prod->salePriceBrl,
                     $newCostBrl,
                     $totalStock,
-                    sprintf('Preço conferido (R$ %s) — sem alteração.', number_format($prod->salePriceBrl, 2, ',', '.'))
+                    sprintf('Preço conferido (%s %s) — sem alteração.', $currencySymbol, number_format($prod->salePriceBrl, 2, ',', '.'))
                 );
             }
 
             $attrs = $prod->attributes;
             $attrs['cost_price_brl'] = $newCostBrl;
+            $attrs['store_currency'] = $storeCurrency;
             $attrs['price_synced_at'] = date('Y-m-d H:i:s');
             if ($totalStock > 0) {
                 $attrs['stock_quantity'] = $totalStock;
@@ -201,9 +229,12 @@ final class ProductPriceSyncService
                 $newCostBrl,
                 $totalStock,
                 sprintf(
-                    'Atualizado: R$ %s → R$ %s (custo fornecedor R$ %s)',
+                    'Atualizado: %s %s → %s %s (custo fornecedor %s %s)',
+                    $currencySymbol,
                     number_format($prod->salePriceBrl, 2, ',', '.'),
+                    $currencySymbol,
                     number_format($newSaleBrl, 2, ',', '.'),
+                    $currencySymbol,
                     number_format($newCostBrl, 2, ',', '.')
                 )
             );

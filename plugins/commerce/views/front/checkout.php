@@ -11,6 +11,10 @@ $isPhysicalOrDropship = !empty($isPhysicalOrDropship);
 $unitPrice = (float)($unitPrice ?? ($course['price'] ?? 0.0));
 $quantity = $isPhysicalOrDropship ? max(1, (int)($quantity ?? 1)) : 1;
 $total = (float)($total ?? round($unitPrice * $quantity, 2));
+$activeCurrency = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency();
+$activeCountry = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry();
+$addrProfile = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::getAddressFieldProfile($activeCountry);
+$currencySymbol = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::getCurrencySymbol($activeCurrency);
 $formattedUnit = number_format($unitPrice, 2, ',', '.');
 $formattedTotal = number_format($total, 2, ',', '.');
 $sellerInfo = is_array($sellerInfo ?? null) ? $sellerInfo : null;
@@ -377,7 +381,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                             </div>
                             <div>
                                 <label for="payer_phone" class="ds-field-label">WhatsApp / Telefone</label>
-                                <input type="tel" id="payer_phone" name="payer_phone" value="<?= !empty($savedPhone) ? $savedPhone : $userPhone ?>" inputmode="tel" maxlength="15" placeholder="(11) 99999-9999" oninput="formatPhoneInput(this)" class="ds-field-input">
+                                <input type="tel" id="payer_phone" name="payer_phone" value="<?= !empty($savedPhone) ? $savedPhone : $userPhone ?>" inputmode="tel" maxlength="<?= $addrProfile['is_br'] ? 15 : 24 ?>" placeholder="<?= htmlspecialchars($addrProfile['phone_placeholder']) ?>" oninput="formatPhoneInput(this)" class="ds-field-input">
                             </div>
                         </div>
                     </div>
@@ -404,9 +408,10 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                             </div>
                         <?php endif; ?>
 
+                        <input type="hidden" name="shipping_country" value="<?= htmlspecialchars($addrProfile['country']) ?>">
                         <div class="ds-field-group">
-                            <label for="shipping_zip" class="ds-field-label">CEP (Busca automática)</label>
-                            <input type="text" id="shipping_zip" name="shipping_zip" value="<?= $savedZip ?>" placeholder="00000-000" maxlength="9" oninput="formatCepAndSearch(this)" class="ds-field-input ds-field-input-cep" required>
+                            <label for="shipping_zip" class="ds-field-label"><?= htmlspecialchars($addrProfile['zip_label']) ?></label>
+                            <input type="text" id="shipping_zip" name="shipping_zip" value="<?= $savedZip ?>" placeholder="<?= htmlspecialchars($addrProfile['zip_placeholder']) ?>" maxlength="<?= (int)$addrProfile['zip_maxlength'] ?>" oninput="formatCepAndSearch(this)" class="ds-field-input ds-field-input-cep" required>
                         </div>
                         <div class="ds-field-group">
                             <label for="shipping_address" class="ds-field-label">Rua / Logradouro</label>
@@ -423,8 +428,8 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                             </div>
                         </div>
                         <div class="ds-field-group">
-                            <label for="shipping_neighborhood" class="ds-field-label">Bairro</label>
-                            <input type="text" id="shipping_neighborhood" name="shipping_neighborhood" value="<?= $savedNeighborhood ?>" placeholder="Bairro" class="ds-field-input" required>
+                            <label for="shipping_neighborhood" class="ds-field-label">Bairro<?= $addrProfile['neighborhood_required'] ? '' : ' (Opcional)' ?></label>
+                            <input type="text" id="shipping_neighborhood" name="shipping_neighborhood" value="<?= $savedNeighborhood ?>" placeholder="Bairro" class="ds-field-input" <?= $addrProfile['neighborhood_required'] ? 'required' : '' ?>>
                         </div>
                         <div class="ds-field-row ds-field-row-city">
                             <div>
@@ -432,8 +437,8 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                 <input type="text" id="shipping_city" name="shipping_city" value="<?= $savedCity ?>" placeholder="Cidade" class="ds-field-input" required>
                             </div>
                             <div>
-                                <label for="shipping_state" class="ds-field-label">UF</label>
-                                <input type="text" id="shipping_state" name="shipping_state" value="<?= $savedState ?>" placeholder="SP" maxlength="2" class="ds-field-input" style="text-transform: uppercase; text-align: center;" required>
+                                <label for="shipping_state" class="ds-field-label"><?= htmlspecialchars($addrProfile['state_label']) ?></label>
+                                <input type="text" id="shipping_state" name="shipping_state" value="<?= $savedState ?>" placeholder="<?= htmlspecialchars($addrProfile['state_placeholder']) ?>" maxlength="<?= (int)$addrProfile['state_maxlength'] ?>" class="ds-field-input" style="<?= $addrProfile['is_br'] ? 'text-transform: uppercase; text-align: center;' : '' ?>" <?= $addrProfile['state_required'] ? 'required' : '' ?>>
                             </div>
                         </div>
 
@@ -807,7 +812,10 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
             }
         }
 
+        const DS_IS_BR = <?= $addrProfile['is_br'] ? 'true' : 'false' ?>;
+
         function formatPhoneInput(el) {
+            if (!DS_IS_BR) return;
             var v = el.value.replace(/\D/g, '').slice(0, 11);
             if (v.length > 10) {
                 el.value = v.replace(/(\d{2})(\d{5})(\d{1,4})/, '($1) $2-$3');
@@ -823,6 +831,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
         }
 
         function formatCepAndSearch(el) {
+            if (!DS_IS_BR) return;
             var v = el.value.replace(/\D/g, '').slice(0, 8);
             if (v.length > 5) {
                 el.value = v.replace(/(\d{5})(\d{1,3})/, '$1-$2');

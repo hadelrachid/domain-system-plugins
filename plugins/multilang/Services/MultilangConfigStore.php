@@ -110,7 +110,7 @@ final class MultilangConfigStore
                 baseCurrency: 'BRL',
                 autoDetect: true,
                 enabledLocales: ['pt-BR', 'es-ES', 'en-US'],
-                enabledCurrencies: ['BRL', 'EUR', 'USD'],
+                enabledCurrencies: ['BRL', 'EUR', 'USD', 'GBP'],
                 exchangeRates: $rates
             ),
             default => new MultilangConfigDto(

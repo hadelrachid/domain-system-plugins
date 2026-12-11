@@ -16,6 +16,11 @@ $shippingTotal = (float)($validation['shipping_total'] ?? 0.0);
 $grandTotal = (float)($validation['total'] ?? ($subtotal + $shippingTotal));
 $pixLogo = trim((string)($pixLogoUrl ?? ''));
 $infinitePayLogo = trim((string)($infinitePayLogoUrl ?? ''));
+$activeCurrency = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency();
+$activeCountry = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry();
+$addrProfile = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::getAddressFieldProfile($activeCountry);
+$pixAllowed = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::isPixAllowed($activeCurrency);
+$fmtPrice = static fn (float $v): string => \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::formatAmount($v, $activeCurrency);
 
 $gwIds = [];
 foreach ($gateways as $gw) {
@@ -24,15 +29,25 @@ foreach ($gateways as $gw) {
     }
 }
 // Fallback amigável caso nenhum gateway tenha sido retornado no ambiente local
-$hasMercadoPago = $gwIds === [] || in_array('mercadopago', $gwIds, true);
+$hasMercadoPago = $pixAllowed && ($gwIds === [] || in_array('mercadopago', $gwIds, true));
 $hasPayPal = $gwIds === [] || in_array('paypal', $gwIds, true);
 $hasStripe = in_array('stripe', $gwIds, true);
-$hasInfinitePay = in_array('infinitepay', $gwIds, true);
+$hasInfinitePay = $pixAllowed && in_array('infinitepay', $gwIds, true);
 
-// Seleção inicial padrão: PIX Brasil (via Mercado Pago ou InfinitePay) -> PayPal -> Stripe
-$defaultChoice = 'pix';
-$defaultGateway = 'mercadopago';
-$defaultMethod = 'pix';
+// Seleção inicial padrão: PIX Brasil (se BRL) -> Stripe -> PayPal
+if ($hasMercadoPago) {
+    $defaultChoice = 'pix';
+    $defaultGateway = 'mercadopago';
+    $defaultMethod = 'pix';
+} elseif ($hasStripe) {
+    $defaultChoice = 'stripe';
+    $defaultGateway = 'stripe';
+    $defaultMethod = 'credit_card';
+} else {
+    $defaultChoice = 'paypal';
+    $defaultGateway = 'paypal';
+    $defaultMethod = 'paypal';
+}
 if ($hasMercadoPago) {
     $defaultChoice = 'pix';
     $defaultGateway = 'mercadopago';
@@ -170,23 +185,23 @@ if ($hasMercadoPago) {
                 <div class="ds-co-seller-box">
                     <div style="font-size:13px; font-weight:700; color:#F0D060; margin-bottom:6px;">
                         🏪 <?= htmlspecialchars((string)$grp['seller_name']) ?>
-                        <span style="color:#94a3b8; font-weight:400;">— Subtotal: R$ <?= number_format((float)$grp['seller_total'], 2, ',', '.') ?></span>
+                        <span style="color:#94a3b8; font-weight:400;">— Subtotal: <?= htmlspecialchars($fmtPrice((float)$grp['seller_total'])) ?></span>
                     </div>
                     <?php foreach ($grp['items'] as $it): ?>
                         <div style="display:flex; justify-content:space-between; padding:4px 0; font-size:13px; gap:10px;">
                             <span><?= (int)$it['quantity'] ?>x <?= htmlspecialchars((string)$it['title']) ?><?= !empty($it['sku']) ? ' (' . htmlspecialchars((string)$it['sku']) . ')' : '' ?></span>
-                            <strong style="white-space:nowrap;">R$ <?= number_format((float)$it['subtotal'], 2, ',', '.') ?></strong>
+                            <strong style="white-space:nowrap;"><?= htmlspecialchars($fmtPrice((float)$it['subtotal'])) ?></strong>
                         </div>
                     <?php endforeach; ?>
                 </div>
             <?php endforeach; ?>
             <div style="display:flex; justify-content:space-between; padding-top:10px; font-size:14px; color:#94a3b8;">
                 <span>Frete Total</span>
-                <strong><?= $shippingTotal > 0 ? ('R$ ' . number_format($shippingTotal, 2, ',', '.')) : 'Grátis' ?></strong>
+                <strong><?= $shippingTotal > 0 ? htmlspecialchars($fmtPrice($shippingTotal)) : 'Grátis' ?></strong>
             </div>
             <div style="display:flex; justify-content:space-between; padding-top:10px; font-size:21px; color:#F0D060;">
                 <strong>Total a Pagar</strong>
-                <strong>R$ <?= number_format($grandTotal, 2, ',', '.') ?></strong>
+                <strong><?= htmlspecialchars($fmtPrice($grandTotal)) ?></strong>
             </div>
         </div>
 
@@ -194,20 +209,21 @@ if ($hasMercadoPago) {
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <input type="hidden" name="gateway" id="cart-gateway-input" value="<?= htmlspecialchars($defaultGateway) ?>">
             <input type="hidden" name="payment_method" id="cart-method-input" value="<?= htmlspecialchars($defaultMethod) ?>">
+            <input type="hidden" name="shipping_country" value="<?= htmlspecialchars($addrProfile['country']) ?>">
 
             <h3 style="margin-top:0; font-size:16px;">Dados do Comprador &amp; Entrega</h3>
             <div class="ds-co-grid">
                 <div><label>Nome completo</label><input type="text" name="customer_name" value="<?= htmlspecialchars($prefill['name'] ?? '') ?>" required></div>
                 <div><label>E-mail</label><input type="email" name="customer_email" value="<?= htmlspecialchars($prefill['email'] ?? '') ?>" required></div>
-                <div><label>CPF</label><input type="text" name="customer_cpf" id="co-cpf" placeholder="000.000.000-00" value="<?= htmlspecialchars($prefill['cpf'] ?? '') ?>" required></div>
-                <div><label>Telefone / WhatsApp</label><input type="tel" name="customer_phone" placeholder="(11) 99999-9999" value="<?= htmlspecialchars($prefill['phone'] ?? '') ?>"></div>
-                <div><label>CEP</label><input type="text" name="shipping_zip" id="co-zip" placeholder="00000-000" value="<?= htmlspecialchars($prefill['zip'] ?? '') ?>" required></div>
+                <div id="co-cpf-wrap" style="<?= $addrProfile['cpf_required'] ? '' : 'display:none;' ?>"><label>CPF</label><input type="text" name="customer_cpf" id="co-cpf" placeholder="000.000.000-00" value="<?= htmlspecialchars($prefill['cpf'] ?? '') ?>" <?= $addrProfile['cpf_required'] ? 'required' : '' ?>></div>
+                <div><label>Telefone / WhatsApp</label><input type="tel" name="customer_phone" placeholder="<?= htmlspecialchars($addrProfile['phone_placeholder']) ?>" value="<?= htmlspecialchars($prefill['phone'] ?? '') ?>"></div>
+                <div><label><?= htmlspecialchars($addrProfile['zip_label']) ?></label><input type="text" name="shipping_zip" id="co-zip" maxlength="<?= (int)$addrProfile['zip_maxlength'] ?>" placeholder="<?= htmlspecialchars($addrProfile['zip_placeholder']) ?>" value="<?= htmlspecialchars($prefill['zip'] ?? '') ?>" required></div>
                 <div><label>Endereço</label><input type="text" name="shipping_street" id="co-street" value="<?= htmlspecialchars($prefill['street'] ?? '') ?>" required></div>
                 <div><label>Número</label><input type="text" name="shipping_number" id="co-number" value="<?= htmlspecialchars($prefill['number'] ?? '') ?>" required></div>
                 <div><label>Complemento</label><input type="text" name="shipping_complement" value="<?= htmlspecialchars($prefill['complement'] ?? '') ?>"></div>
-                <div><label>Bairro</label><input type="text" name="shipping_neighborhood" id="co-neighborhood" value="<?= htmlspecialchars($prefill['neighborhood'] ?? '') ?>"></div>
+                <div><label>Bairro<?= $addrProfile['neighborhood_required'] ? '' : ' (Opcional)' ?></label><input type="text" name="shipping_neighborhood" id="co-neighborhood" value="<?= htmlspecialchars($prefill['neighborhood'] ?? '') ?>" <?= $addrProfile['neighborhood_required'] ? 'required' : '' ?>></div>
                 <div><label>Cidade</label><input type="text" name="shipping_city" id="co-city" value="<?= htmlspecialchars($prefill['city'] ?? '') ?>" required></div>
-                <div><label>UF</label><input type="text" name="shipping_state" id="co-state" maxlength="2" value="<?= htmlspecialchars($prefill['state'] ?? '') ?>" required></div>
+                <div><label><?= htmlspecialchars($addrProfile['state_label']) ?></label><input type="text" name="shipping_state" id="co-state" maxlength="<?= (int)$addrProfile['state_maxlength'] ?>" placeholder="<?= htmlspecialchars($addrProfile['state_placeholder']) ?>" value="<?= htmlspecialchars($prefill['state'] ?? '') ?>" <?= $addrProfile['state_required'] ? 'required' : '' ?>></div>
             </div>
 
             <h3 style="margin-top:24px; margin-bottom:14px; font-size:16px;">Escolha como deseja pagar</h3>
@@ -309,7 +325,7 @@ if ($hasMercadoPago) {
             </div>
 
             <button type="submit" id="btn-submit-cart-checkout" class="ds-co-btn-primary">
-                Confirmar e Pagar R$ <?= number_format($grandTotal, 2, ',', '.') ?>
+                Confirmar e Pagar <?= htmlspecialchars($fmtPrice($grandTotal)) ?>
             </button>
             <div id="checkout-feedback"></div>
         </form>
@@ -318,6 +334,7 @@ if ($hasMercadoPago) {
 <script>
 document.title = 'Concluir Compra — Loja';
 const CART_BASE = <?= json_encode($baseUrl) ?>;
+const DS_IS_BR = <?= $addrProfile['is_br'] ? 'true' : 'false' ?>;
 let selectedMpSubMethod = 'credit_card';
 
 function selectPaymentOption(btn) {
@@ -338,6 +355,13 @@ function selectPaymentOption(btn) {
         if (mpBox) mpBox.classList.remove('is-visible');
     }
 
+    // CPF só é obrigatório no Brasil para gateways locais (Mercado Pago / InfinitePay)
+    const cpfWrap = document.getElementById('co-cpf-wrap');
+    const cpfInput = document.getElementById('co-cpf');
+    const needsCpf = DS_IS_BR && (gw === 'mercadopago' || gw === 'infinitepay');
+    if (cpfWrap) cpfWrap.style.display = needsCpf ? '' : 'none';
+    if (cpfInput) cpfInput.required = needsCpf;
+
     document.getElementById('cart-gateway-input').value = gw;
     document.getElementById('cart-method-input').value = method;
 }
@@ -352,8 +376,9 @@ function selectMpSubMethod(btn) {
     document.getElementById('cart-method-input').value = selectedMpSubMethod;
 }
 
-// Autopreenchimento de endereço por CEP (ViaCEP)
+// Autopreenchimento de endereço por CEP (ViaCEP — apenas Brasil)
 (function () {
+    if (!DS_IS_BR) return;
     const zipEl = document.getElementById('co-zip');
     if (!zipEl) return;
     zipEl.addEventListener('blur', async function () {

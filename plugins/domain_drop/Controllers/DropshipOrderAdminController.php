@@ -252,7 +252,7 @@ class DropshipOrderAdminController
                 origin: 'ESCROW',
                 outRef: $aeOrderId,
                 serviceName: preg_match('/BR$/i', $trackingCode) ? 'CORREIOS' : 'CAINIAO',
-                toArea: 'BR'
+                toArea: \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient)
             );
 
             $slaCalc = $this->slaService ?? new OrderSlaProgressService();

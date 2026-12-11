@@ -51,7 +51,7 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
                 origin: 'ESCROW',
                 outRef: $providerOrderId,
                 serviceName: $carrier,
-                toArea: 'BR'
+                toArea: \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient)
             );
             if (!is_array($res)) {
                 return null;

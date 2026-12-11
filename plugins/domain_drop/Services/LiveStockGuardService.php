@@ -260,7 +260,7 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
         }
 
         try {
-            $response = $this->apiClient->getProductDetails($aeProductId, 'pt', 'USD');
+            $response = $this->apiClient->getProductDetails($aeProductId);
         } catch (Throwable $e) {
             error_log("[DomainDrop][LiveStockGuard] Timeout/erro na API AliExpress (product={$aeProductId}): " . $e->getMessage());
             return null;

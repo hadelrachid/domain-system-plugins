@@ -70,6 +70,7 @@ class DropshipOAuthAdminController
         }
 
         try {
+            $regionCtx = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolve();
             $client = ($this->apiClient !== null && !$this->apiClient instanceof \DomainSystem\Plugins\domain_drop\Services\AliExpressApiClient)
                 ? $this->apiClient
                 : new \DomainSystem\Plugins\domain_drop\Services\AliExpressApiClient(
@@ -77,7 +78,11 @@ class DropshipOAuthAdminController
                     appSecret: $appSecret,
                     gatewayUrl: $gatewayUrl,
                     timeout: 10,
-                    accessToken: $accessToken !== '' ? $accessToken : null
+                    accessToken: $accessToken !== '' ? $accessToken : null,
+                    defaultShipToCountry: $regionCtx['ship_to_country'],
+                    defaultTargetCurrency: $regionCtx['target_currency'],
+                    defaultTargetLanguage: $regionCtx['target_language'],
+                    defaultLocale: $regionCtx['local']
                 );
 
             // Testa endpoint de detalhes de produto no gateway oficial do AliExpress

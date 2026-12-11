@@ -99,14 +99,20 @@ class ProductMediaSyncService implements ProductMediaSyncInterface
         $polishedTitle = $this->aiEnricher->polishTitle($scraped->rawTitle, $scraped->category);
         $slug = $existing->slug ?: $this->slugify($polishedTitle . '-' . substr($sourceId, -4));
 
-        // Conversão e atualização de preço com base na oferta ativa do fornecedor (Black Friday / Promoção do Dia)
-        // Regra Oficial do Lojista: 2x o produto (Custo + Custo / 100% markup sem embutir frete)
+        // Conversão e atualização de preço na moeda base da loja (BRL, EUR, GBP ou USD)
+        $storeCurrency = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
         $costBrl = (float)($scraped->attributes['cost_price_brl'] ?? 0.0);
         $costUsd = $scraped->costPriceUsd > 0 ? $scraped->costPriceUsd : $existing->costPriceUsd;
 
         if ($costBrl <= 0.0 && $costUsd > 0.0) {
-            $rate = $this->currencyConverter->getExchangeRate('USD', 'BRL');
-            $costBrl = $costUsd * ($rate > 0 ? $rate : 5.75);
+            $rate = $this->currencyConverter->getExchangeRate('USD', $storeCurrency);
+            $fallback = match ($storeCurrency) {
+                'BRL' => 5.75,
+                'EUR' => 0.92,
+                'GBP' => 0.79,
+                default => 1.0,
+            };
+            $costBrl = $costUsd * ($rate > 0 ? $rate : $fallback);
         }
         if ($costBrl <= 0.0) {
             $costBrl = (float)($existing->attributes['cost_price_brl'] ?? 0.0);
@@ -356,13 +362,26 @@ class ProductMediaSyncService implements ProductMediaSyncInterface
             }
         }
 
+        $storeCurrency = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
+        $detectedCurrency = strtoupper(trim((string)($root['target_sale_price_currency'] ?? ($baseInfo['currency_code'] ?? $storeCurrency))));
+        if ($detectedCurrency === 'R$') {
+            $detectedCurrency = 'BRL';
+        }
         $mainImage = $images[0] ?? $existing->mainImageUrl;
-        $costUsd = (float)($baseInfo['offer_sale_price'] ?? ($baseInfo['target_sale_price'] ?? ($minSkuCost ?? $existing->costPriceUsd)));
+        $rawApiPrice = (float)($baseInfo['offer_sale_price'] ?? ($baseInfo['target_sale_price'] ?? ($minSkuCost ?? 0.0)));
 
         // Metadados do Vendedor e Link Direto
         $storeInfo = $root['ae_store_info'] ?? ($root['store_info'] ?? []);
         $attrs = is_array($existing->attributes) ? $existing->attributes : [];
         $attrs['sdk_synced_at'] = time();
+        $attrs['store_currency'] = $storeCurrency;
+        if ($rawApiPrice > 0.0 && $detectedCurrency === $storeCurrency) {
+            $attrs['cost_price_brl'] = round($rawApiPrice, 2);
+            $usdRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrency);
+            $costUsd = round($rawApiPrice / ($usdRate > 0.0 ? $usdRate : 1.0), 2);
+        } else {
+            $costUsd = $rawApiPrice > 0.0 ? $rawApiPrice : $existing->costPriceUsd;
+        }
         if (!empty($storeInfo['store_name'])) {
             $attrs['store_name'] = (string)$storeInfo['store_name'];
         }
@@ -373,15 +392,16 @@ class ProductMediaSyncService implements ProductMediaSyncInterface
         if (!empty($storeInfo['store_country_code'])) {
             $attrs['store_country'] = (string)$storeInfo['store_country_code'];
         }
+        $regionalUrl = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::buildAliExpressProductUrl($sourceId, $this->apiClient);
         if (!empty($root['itemUrl'])) {
             $attrs['aliexpress_url'] = (string)$root['itemUrl'];
         } elseif (!empty($sourceId) && is_numeric($sourceId)) {
-            $attrs['aliexpress_url'] = "https://pt.aliexpress.com/item/{$sourceId}.html?country=BR&locale=pt_BR&currency=BRL";
+            $attrs['aliexpress_url'] = $regionalUrl;
         }
 
         return new ScrapedProductDto(
             sourceId: $sourceId,
-            sourceUrl: $attrs['aliexpress_url'] ?? "https://pt.aliexpress.com/item/{$sourceId}.html?country=BR&locale=pt_BR&currency=BRL",
+            sourceUrl: $attrs['aliexpress_url'] ?? $regionalUrl,
             rawTitle: $rawTitle,
             mainImageUrl: $mainImage,
             galleryImages: $images,

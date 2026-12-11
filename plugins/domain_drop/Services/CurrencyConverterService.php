@@ -106,7 +106,25 @@ class CurrencyConverterService implements CurrencyConverterInterface
             // Silencia para fallback defensivo
         }
 
-        // 3. Fallback defensivo para não travar a loja offline
+        // 3. Fallback defensivo por par de moedas (via cross-rate USD) para não travar offline
+        return $this->getDefensiveFallbackRate(strtoupper(trim($from)), strtoupper(trim($to)));
+    }
+
+    private function getDefensiveFallbackRate(string $from, string $to): float
+    {
+        if ($from === $to) {
+            return 1.0;
+        }
+        // Taxas aproximadas relativas a 1 USD (apenas fallback offline)
+        $perUsd = [
+            'USD' => 1.0,
+            'BRL' => $this->fallbackUsdRate > 0.0 ? $this->fallbackUsdRate : 5.80,
+            'EUR' => 0.92,
+            'GBP' => 0.79,
+        ];
+        if (isset($perUsd[$from], $perUsd[$to]) && $perUsd[$from] > 0.0) {
+            return round($perUsd[$to] / $perUsd[$from], 4);
+        }
         return $this->fallbackUsdRate;
     }
 

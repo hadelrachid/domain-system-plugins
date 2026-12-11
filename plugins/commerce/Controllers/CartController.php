@@ -485,6 +485,11 @@ final class CartController
             ? sprintf('%s (+%d item(ns))', (string)($firstItem['title'] ?? 'Produto'), count($validatedItems) - 1)
             : (string)($firstItem['title'] ?? 'Produto');
 
+        $activeCountry = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry();
+        if (empty($shippingAddress['country'])) {
+            $shippingAddress['country'] = strtoupper(trim((string)($request->input('shipping_country', '') ?: $activeCountry)));
+        }
+
         $orderId = $this->orderRepo->createOrder([
             'user_id'        => $userId,
             'item_type'      => (string)$firstItem['item_type'],
@@ -495,6 +500,8 @@ final class CartController
             'payment_method' => $paymentMethod,
             'order_ref'      => $orderRef,
             'metadata'       => [
+                'currency'          => $activeCurrency,
+                'country'           => $shippingAddress['country'],
                 'cart_id'           => (string)$cart['id'],
                 'items_count'       => count($validatedItems),
                 'item_title'        => $summaryTitle,
@@ -578,6 +585,7 @@ final class CartController
                     'is_cart'        => true,
                     'total'          => $total,
                     'amount'         => $total,
+                    'currency'       => $activeCurrency,
                     'description'    => sprintf('Pedido #%s (%d itens)', $orderRef, count($validatedItems)),
                     'student_name'   => $customerName,
                     'student_email'  => $customerEmail,

@@ -116,12 +116,18 @@ final class VisitorLocaleDetector implements LocaleDetectorInterface
                         $q = (float)substr($param, 2);
                     }
                 }
+                // RFC 9110 §12.4.2: q=0 significa explicitamente não aceitável
+                if ($q <= 0.0) {
+                    continue;
+                }
                 $parsed[] = ['tag' => $tag, 'q' => $q, 'idx' => $idx];
             }
             usort($parsed, static fn (array $a, array $b): int => ($b['q'] <=> $a['q']) ?: ($a['idx'] <=> $b['idx']));
 
             foreach ($parsed as $item) {
-                $primary = explode('-', $item['tag'])[0] ?? '';
+                $parts = explode('-', $item['tag']);
+                $primary = $parts[0] ?? '';
+                $region = strtoupper($parts[1] ?? '');
                 if ($primary === 'pt' && in_array('pt-BR', $cfg->enabledLocales, true)) {
                     $cur = in_array('BRL', $cfg->enabledCurrencies, true) ? 'BRL' : $cfg->defaultCurrency;
                     return new VisitorLocaleDto('pt-BR', 'pt', 'BR', $cur, 'accept_language');
@@ -131,6 +137,12 @@ final class VisitorLocaleDetector implements LocaleDetectorInterface
                     return new VisitorLocaleDto('es-ES', 'es', 'ES', $cur, 'accept_language');
                 }
                 if ($primary === 'en' && in_array('en-US', $cfg->enabledLocales, true)) {
+                    if ($region === 'GB') {
+                        $cur = in_array('GBP', $cfg->enabledCurrencies, true)
+                            ? 'GBP'
+                            : (in_array('USD', $cfg->enabledCurrencies, true) ? 'USD' : $cfg->defaultCurrency);
+                        return new VisitorLocaleDto('en-US', 'en', 'GB', $cur, 'accept_language');
+                    }
                     $cur = in_array('USD', $cfg->enabledCurrencies, true) ? 'USD' : $cfg->defaultCurrency;
                     return new VisitorLocaleDto('en-US', 'en', 'US', $cur, 'accept_language');
                 }

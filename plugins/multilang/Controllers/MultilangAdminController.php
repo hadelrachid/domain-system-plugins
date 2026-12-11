@@ -107,6 +107,11 @@ final class MultilangAdminController
         $entityType = preg_replace('/[^a-z0-9_-]/', '', strtolower(trim((string)($request->request['entity_type'] ?? 'product')))) ?: 'product';
         $entityId = trim((string)($request->request['entity_id'] ?? ''));
         $locale = trim((string)($request->request['locale'] ?? 'es-ES'));
+        $allowedLocales = array_unique(array_merge(['pt-BR', 'es-ES', 'en-US'], $this->configStore->load()->enabledLocales));
+        if (!in_array($locale, $allowedLocales, true) || strlen($locale) > 16) {
+            $this->setFlash('multilang_error', 'Idioma (locale) inválido. Utilize pt-BR, es-ES ou en-US.');
+            return new Response('', 302, ['Location' => $baseUrl . '/admin/multilang']);
+        }
         $title = trim((string)($request->request['title'] ?? ''));
         $subtitle = trim((string)($request->request['subtitle'] ?? ''));
         $description = trim((string)($request->request['description'] ?? ''));

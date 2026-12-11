@@ -80,14 +80,18 @@ $loggedIn = (bool)($isLoggedIn ?? false);
                 </div>
             <?php endif; ?>
 
+            <?php
+            $activeCartCurrency = \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCurrency();
+            $fmtCart = static fn (float $v): string => \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::formatAmount($v, $activeCartCurrency);
+            ?>
             <?php foreach ($groups as $grp): ?>
                 <div class="ds-cart-card">
                     <div class="ds-cart-seller-hdr">
                         <span class="ds-cart-seller-badge">🏪 Vendedor: <?= htmlspecialchars((string)$grp['seller_name']) ?></span>
                         <span class="ds-cart-seller-sub">
-                            <?= (int)$grp['total_quantity'] ?> item(ns) • Subtotal: <strong>R$ <?= number_format((float)$grp['items_subtotal'], 2, ',', '.') ?></strong>
+                            <?= (int)$grp['total_quantity'] ?> item(ns) • Subtotal: <strong><?= htmlspecialchars($fmtCart((float)$grp['items_subtotal'])) ?></strong>
                             <?php if ((float)$grp['shipping_total'] > 0): ?>
-                                + Frete: R$ <?= number_format((float)$grp['shipping_total'], 2, ',', '.') ?>
+                                + Frete: <?= htmlspecialchars($fmtCart((float)$grp['shipping_total'])) ?>
                             <?php endif; ?>
                         </span>
                     </div>
@@ -103,7 +107,7 @@ $loggedIn = (bool)($isLoggedIn ?? false);
                                     <?php if (!empty($it['sku'])): ?>
                                         <div class="ds-cart-muted">Variação: <?= htmlspecialchars((string)$it['sku']) ?></div>
                                     <?php endif; ?>
-                                    <div class="ds-cart-muted">Unitário: R$ <?= number_format((float)$it['unit_price'], 2, ',', '.') ?></div>
+                                    <div class="ds-cart-muted">Unitário: <?= htmlspecialchars($fmtCart((float)$it['unit_price'])) ?></div>
                                 </div>
                             </div>
                             <div class="ds-cart-qty">
@@ -113,7 +117,7 @@ $loggedIn = (bool)($isLoggedIn ?? false);
                                 <button type="button" class="ds-cart-btn-link" onclick="removeCartItem('<?= htmlspecialchars((string)$it['item_type'], ENT_QUOTES) ?>', <?= (int)$it['item_id'] ?>, '<?= htmlspecialchars((string)$it['sku'], ENT_QUOTES) ?>')">Remover</button>
                             </div>
                             <div style="min-width:96px; text-align:right;">
-                                <strong>R$ <?= number_format((float)$it['subtotal'], 2, ',', '.') ?></strong>
+                                <strong><?= htmlspecialchars($fmtCart((float)$it['subtotal'])) ?></strong>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -123,15 +127,15 @@ $loggedIn = (bool)($isLoggedIn ?? false);
             <div class="ds-cart-card">
                 <div class="ds-cart-summary-row">
                     <span>Subtotal dos Produtos (<?= (int)($cart['total_quantity'] ?? 0) ?> item(ns) • <?= count($groups) ?> vendedor(es))</span>
-                    <strong>R$ <?= number_format($subtotal, 2, ',', '.') ?></strong>
+                    <strong><?= htmlspecialchars($fmtCart($subtotal)) ?></strong>
                 </div>
                 <div class="ds-cart-summary-row">
                     <span>Frete Total</span>
-                    <strong><?= $shippingTotal > 0 ? ('R$ ' . number_format($shippingTotal, 2, ',', '.')) : 'Grátis' ?></strong>
+                    <strong><?= $shippingTotal > 0 ? htmlspecialchars($fmtCart($shippingTotal)) : 'Grátis' ?></strong>
                 </div>
                 <div class="ds-cart-summary-total">
                     <span>Total Geral</span>
-                    <span>R$ <?= number_format($grandTotal, 2, ',', '.') ?></span>
+                    <span><?= htmlspecialchars($fmtCart($grandTotal)) ?></span>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 18px; flex-wrap: wrap; gap: 10px;">
                     <button type="button" class="ds-cart-btn-link" onclick="clearCartAll()">Limpar carrinho</button>

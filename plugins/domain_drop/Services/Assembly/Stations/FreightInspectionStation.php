@@ -76,7 +76,7 @@ class FreightInspectionStation implements AssemblyStationInterface
                     }
                     $freightReq = [
                         'productId'     => $id,
-                        'shipToCountry' => 'BR',
+                        'shipToCountry' => \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient),
                         'quantity'      => 1
                     ];
                     if ($selectedSku !== '') {
