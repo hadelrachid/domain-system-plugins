@@ -195,5 +195,11 @@ final class MultilangTest extends TestCase
         $layout = $events->applyFilters('theme.layout.data', []);
         $this->assertArrayHasKey('i18n', $layout);
         $this->assertSame('/i18n/switch', $layout['i18n']['switch_url']);
+
+        $adminCtrl = $runtime->make(\DomainSystem\Plugins\multilang\Controllers\MultilangAdminController::class);
+        $adminResp = $adminCtrl->index(new Request());
+        $this->assertInstanceOf(\DomainSystem\Core\Http\Responses\ViewResponse::class, $adminResp);
+        $this->assertSame(200, $adminResp->getStatusCode());
+        $this->assertStringContainsString('DomainMultiLang', $adminResp->getContent());
     }
 }

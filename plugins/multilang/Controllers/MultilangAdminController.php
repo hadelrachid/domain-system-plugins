@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\multilang\Controllers;
 
+use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
+use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\multilang\Contracts\ContentTranslationRepositoryInterface;
 use DomainSystem\Plugins\multilang\Contracts\CurrencyFormatterInterface;
 use DomainSystem\Plugins\multilang\DTO\MultilangConfigDto;
@@ -25,7 +27,7 @@ final class MultilangAdminController
     ) {
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request): ResponseInterface
     {
         $config = $this->configStore->load();
         $translations = $this->translationRepo->listAll(100);
@@ -39,7 +41,7 @@ final class MultilangAdminController
         require dirname(__DIR__) . '/views/admin/index.php';
         $html = (string)ob_get_clean();
 
-        return new Response($html, 200);
+        return new ViewResponse($html, true);
     }
 
     public function applyPreset(Request $request): Response

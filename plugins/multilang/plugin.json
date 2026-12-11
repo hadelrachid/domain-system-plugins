@@ -1,6 +1,6 @@
 {
     "name": "multilang",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "Rachid",
     "description": "Plugin oficial Multi-Idioma (PT-BR, ES-ES, EN-US) e Multi-Moeda (BRL, EUR, USD, GBP) para o Domain-System OS — presets 1-clique Brasil/Espanha/EUA, detecção zero-latência, formatação monetária local, conversão cambial e cache de traduções de catálogo.",
     "display_name": "DomainMultiLang (Idiomas & Moedas)",
