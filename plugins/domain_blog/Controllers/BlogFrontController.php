@@ -118,6 +118,28 @@ final class BlogFrontController
             }
         }
 
+        $pageTitle = $categoryName !== ''
+            ? "{$categoryName} — Blog & Guias de Compra"
+            : ($searchQ !== '' ? "Busca: {$searchQ} — Blog" : 'Blog & Guias de Compra');
+        $metaDesc = $activeCatDto !== null && $activeCatDto->description !== ''
+            ? $activeCatDto->description
+            : 'Reviews honestos, comparativos detalhados e guias de compra organizados por categoria.';
+        $listingPath = $activeCatDto !== null
+            ? ('/blog/categoria/' . $activeCatDto->slug)
+            : '/blog';
+        $canonicalUrl = BlogUrlSanitizer::toAbsoluteUrl($listingPath, $baseUrl, $request);
+
+        $this->applySeoMetadata(
+            title: $pageTitle,
+            description: $metaDesc,
+            canonicalUrl: $canonicalUrl,
+            ogType: 'website',
+            imageUrl: $featuredPost !== null
+                ? BlogUrlSanitizer::toAbsoluteUrl($featuredPost->coverImageUrl, $baseUrl, $request)
+                : '',
+            jsonLdList: []
+        );
+
         $html = $this->viewRenderer->render(dirname(__DIR__) . '/views/front/index.php', [
             'baseUrl'          => $baseUrl,
             'posts'            => $gridPosts,
@@ -176,6 +198,39 @@ final class BlogFrontController
             $jsonLdList[] = $extraLd;
         }
 
+        if ($type === BlogPostDto::TYPE_ARTICLE) {
+            $blogHomeAbs = BlogUrlSanitizer::toAbsoluteUrl('/blog', $baseUrl, $request);
+            $breadcrumbItems = [
+                ['@type' => 'ListItem', 'position' => 1, 'name' => 'Início', 'item' => BlogUrlSanitizer::toAbsoluteUrl('/', $baseUrl, $request)],
+                ['@type' => 'ListItem', 'position' => 2, 'name' => 'Blog', 'item' => $blogHomeAbs],
+            ];
+            if ($categoryDto !== null) {
+                $breadcrumbItems[] = [
+                    '@type'    => 'ListItem',
+                    'position' => 3,
+                    'name'     => $categoryDto->name,
+                    'item'     => BlogUrlSanitizer::toAbsoluteUrl('/blog/categoria/' . $categoryDto->slug, $baseUrl, $request),
+                ];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 4, 'name' => $post->title, 'item' => $canonicalUrl];
+            } else {
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $post->title, 'item' => $canonicalUrl];
+            }
+            $jsonLdList[] = [
+                '@context'        => 'https://schema.org',
+                '@type'           => 'BreadcrumbList',
+                'itemListElement' => $breadcrumbItems,
+            ];
+        }
+
+        $seoInjected = $this->applySeoMetadata(
+            title: $post->title,
+            description: $post->excerpt !== '' ? $post->excerpt : $post->title,
+            canonicalUrl: $canonicalUrl,
+            ogType: $type === BlogPostDto::TYPE_LANDING_PAGE ? 'website' : 'article',
+            imageUrl: $absoluteCoverUrl,
+            jsonLdList: $jsonLdList
+        );
+
         $html = $this->viewRenderer->render(dirname(__DIR__) . '/views/front/post.php', [
             'baseUrl'          => $baseUrl,
             'canonicalUrl'     => $canonicalUrl,
@@ -184,6 +239,7 @@ final class BlogFrontController
             'post'             => $post,
             'renderedBlocks'   => $renderedBlocks,
             'jsonLdList'       => $jsonLdList,
+            'seoInjected'      => $seoInjected,
             'relatedPosts'     => $relatedPosts,
             'categoryDto'      => $categoryDto,
             'readingTime'      => $this->readingTime,
@@ -191,5 +247,58 @@ final class BlogFrontController
         ]);
 
         return new ViewResponse($html, false);
+    }
+
+    /**
+     * Injeta metadados SEO (Title, Description, Canonical, SocialCard e JSON-LD) no DomainSEO
+     * sem acoplamento rígido caso o plugin `seo` esteja desativado.
+     *
+     * @param list<array<string, mixed>> $jsonLdList
+     */
+    private function applySeoMetadata(
+        string $title,
+        string $description,
+        string $canonicalUrl,
+        string $ogType,
+        string $imageUrl,
+        array $jsonLdList
+    ): bool {
+        try {
+            if (!isset($GLOBALS['app']) || !method_exists($GLOBALS['app'], 'getContainer')) {
+                return false;
+            }
+            $container = $GLOBALS['app']->getContainer();
+            $seoContract = \DomainSystem\Plugins\seo\Contracts\SeoManagerInterface::class;
+            if (!interface_exists($seoContract) || !$container->has($seoContract)) {
+                return false;
+            }
+            $seo = $container->make($seoContract);
+            if ($title !== '' && method_exists($seo, 'setTitle')) {
+                $seo->setTitle($title);
+            }
+            if ($description !== '' && method_exists($seo, 'setDescription')) {
+                $seo->setDescription(mb_substr($description, 0, 160));
+            }
+            if ($canonicalUrl !== '' && method_exists($seo, 'setCanonical')) {
+                $seo->setCanonical($canonicalUrl);
+            }
+            if (method_exists($seo, 'setSocialCard')) {
+                $seo->setSocialCard([
+                    'type'        => $ogType,
+                    'title'       => $title,
+                    'description' => mb_substr($description, 0, 160),
+                    'image'       => $imageUrl,
+                    'url'         => $canonicalUrl,
+                ]);
+            }
+            if (method_exists($seo, 'addJsonLd')) {
+                foreach ($jsonLdList as $ld) {
+                    $seo->addJsonLd($ld);
+                }
+            }
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }
