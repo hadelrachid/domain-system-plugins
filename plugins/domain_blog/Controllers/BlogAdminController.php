@@ -155,7 +155,7 @@ final class BlogAdminController
         return Response::redirect($baseUrl . '/admin/blog/categories');
     }
 
-    public function deleteCategory(Request $request, int|string $id): ResponseInterface
+    public function deleteCategory(Request $request, mixed $id): ResponseInterface
     {
         $id = (int)$id;
         $baseUrl = $this->resolveBaseUrl();
@@ -203,7 +203,7 @@ final class BlogAdminController
         ]), true);
     }
 
-    public function edit(Request $request, int|string $id): ResponseInterface
+    public function edit(Request $request, mixed $id): ResponseInterface
     {
         $id = (int)$id;
         $baseUrl = $this->resolveBaseUrl();
@@ -303,7 +303,7 @@ final class BlogAdminController
         }
     }
 
-    public function delete(Request $request, int|string $id): ResponseInterface
+    public function delete(Request $request, mixed $id): ResponseInterface
     {
         $id = (int)$id;
         $baseUrl = $this->resolveBaseUrl();
