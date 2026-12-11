@@ -27,10 +27,14 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     .dblog-mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; }
     .dblog-mode-tab { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
     .dblog-mode-tab.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
-    .dblog-web-preview { display: none; background: #ffffff; color: #0f172a; border-radius: 14px; padding: 28px 32px; line-height: 1.75; border: 1px solid rgba(15,23,42,0.15); }
-    .dblog-web-preview h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.25; color: #0f172a; }
-    .dblog-web-preview .pv-lead { margin: 0 0 18px; font-size: 15.5px; color: #475569; }
-    .dblog-web-preview .pv-cover { width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; margin-bottom: 20px; display: block; }
+    .dblog-web-preview { display: none; background: #ffffff; color: #0f172a; border-radius: 16px; padding: 28px 32px; line-height: 1.75; border: 1px solid rgba(15,23,42,0.15); box-shadow: 0 12px 32px rgba(2,6,23,0.2); }
+    .dblog-web-preview h1, .dblog-web-preview h2, .dblog-web-preview h3, .dblog-web-preview h4 { color: #0f172a; font-weight: 800; line-height: 1.28; }
+    .dblog-web-preview h1 { margin: 0 0 10px; font-size: 28px; }
+    .dblog-web-preview p, .dblog-web-preview li { color: #1e293b; font-size: 16px; }
+    .dblog-web-preview strong, .dblog-web-preview summary { color: #0f172a; }
+    .dblog-web-preview .pv-lead { margin: 0 0 18px; font-size: 16px; color: #334155; }
+    .dblog-web-preview .pv-cover { width: 100%; aspect-ratio: 16 / 9; max-height: 380px; object-fit: cover; border-radius: 12px; margin-bottom: 22px; display: block; }
+    .dblog-field-lbl { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 3px; }
     @media (max-width: 860px) {
         .dblog-editor-shell { grid-template-columns: 1fr; }
         .dblog-toolbox { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
@@ -391,14 +395,14 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     <input type="text" placeholder="Título / Legenda do vídeo (opcional)" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                 </div>`;
             } else if (b.type === 'product_offer') {
-                fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                    <input type="text" placeholder="Nome do Produto" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="text" placeholder="URL na loja (https://sua-loja.com/produto/...)" value="${esc(d.product_url)}" oninput="updBlock(${i},'product_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="text" placeholder="URL da Foto" value="${esc(d.image_url)}" oninput="updBlock(${i},'image_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="text" placeholder="Selo (ex: Oferta Recomendada)" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="number" step="0.01" placeholder="Preço De (R$ riscado - opcional)" value="${esc(d.was_price_brl)}" oninput="updBlock(${i},'was_price_brl',parseFloat(this.value)||0)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="number" step="0.01" placeholder="Preço Por (R$)" value="${esc(d.price_brl)}" oninput="updBlock(${i},'price_brl',parseFloat(this.value)||0)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
-                    <input type="text" placeholder="Texto do Botão (ex: Comprar na Loja Oficial →)" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="grid-column:span 2;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
+                fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div><label class="dblog-field-lbl">Nome do Produto *</label><input type="text" placeholder="Ex: Calça Feminina Cintura Alta..." value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">URL na Loja (https://...) *</label><input type="url" placeholder="https://rachidd.com/produto/..." value="${esc(d.product_url)}" oninput="updBlock(${i},'product_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">URL da Foto do Produto (https://...)</label><input type="url" placeholder="https://..." value="${esc(d.image_url)}" oninput="updBlock(${i},'image_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Selo de Destaque</label><input type="text" placeholder="Ex: Envio Brasil • Compra Protegida" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Preço De (R$ riscado - opcional)</label><input type="number" step="0.01" placeholder="129.90" value="${esc(d.was_price_brl)}" oninput="updBlock(${i},'was_price_brl',parseFloat(this.value)||0)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Preço Por (R$ atual da loja)</label><input type="number" step="0.01" placeholder="92.99" value="${esc(d.price_brl)}" oninput="updBlock(${i},'price_brl',parseFloat(this.value)||0)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Texto do Botão de Compra</label><input type="text" placeholder="Ex: Ver Tamanhos e Comprar Agora →" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                 </div>`;
             } else if (b.type === 'pros_cons') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
