@@ -14,7 +14,19 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
 $blocksArray = array_map(static fn ($b) => $b->toArray(), $post->blocks);
 $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
 ?>
-<div style="max-width: 1080px; margin: 0 auto; padding: 24px 18px; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;">
+<style>
+    .dblog-editor-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .dblog-toolbox { position: sticky; top: 18px; background: #141a22; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
+    .dblog-tool-btn { width: 100%; text-align: left; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; padding: 8px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+    .dblog-tool-btn:hover { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.28); }
+    @media (max-width: 860px) {
+        .dblog-editor-shell { grid-template-columns: 1fr; }
+        .dblog-toolbox { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
+        .dblog-toolbox .dblog-toolbox-head { width: 100%; margin-bottom: 2px; }
+        .dblog-tool-btn { width: auto; padding: 6px 9px; font-size: 11.5px; }
+    }
+</style>
+<div style="max-width: 1220px; margin: 0 auto; padding: 24px 18px; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
         <h1 style="margin: 0; font-size: 22px; font-weight: 800;">🧱 Editor de Blocos — DomainBlog</h1>
         <a href="<?= $esc($baseUrl) ?>/admin/blog" style="color: #94a3b8; text-decoration: none; font-size: 13px;">← Voltar à lista</a>
@@ -101,21 +113,33 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
             </div>
         </section>
 
-        <!-- Barra de Inserção de Blocos -->
-        <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 18px;">
-            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px;">
-                <strong style="font-size: 13px; color: #fbbf24; margin-right: 6px;">+ Adicionar Bloco:</strong>
-                <button type="button" onclick="addBlogBlock('heading')" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">H2 Subtítulo</button>
-                <button type="button" onclick="addBlogBlock('paragraph')" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">¶ Parágrafo</button>
-                <button type="button" onclick="addBlogBlock('image')" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">🖼️ Imagem</button>
-                <button type="button" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.2); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">🛍️ Card de Oferta (UTM)</button>
-                <button type="button" onclick="addBlogBlock('pros_cons')" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">⚖️ Prós &amp; Contras</button>
-                <button type="button" onclick="addBlogBlock('faq')" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">❓ FAQ (Schema.org)</button>
-                <button type="button" onclick="addBlogBlock('cta_banner')" style="background: rgba(245,158,11,0.2); border: 1px solid rgba(245,158,11,0.5); color: #fcd34d; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">⚡ Banner CTA</button>
-            </div>
+        <!-- Área de Blocos com Paleta Fixa Lateral (Estilo Flex Builder / Gutenberg) -->
+        <div class="dblog-editor-shell">
+            <aside class="dblog-toolbox" aria-label="Paleta de Blocos">
+                <div class="dblog-toolbox-head" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                    <strong style="font-size: 12.5px; color: #fbbf24; text-transform: uppercase; letter-spacing: 0.4px;">🧱 Blocos</strong>
+                    <span id="dblogBlockCount" style="font-size: 11px; color: #94a3b8; background: rgba(255,255,255,0.07); padding: 2px 7px; border-radius: 99px;">0</span>
+                </div>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('heading')">H2 Subtítulo</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('paragraph')">¶ Parágrafo</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image')">🖼️ Imagem</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛍️ Card de Oferta (UTM)</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('pros_cons')">⚖️ Prós &amp; Contras</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('faq')" style="background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: #7dd3fc;">❓ FAQ (Schema.org)</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('cta_banner')" style="background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.45); color: #fcd34d;">⚡ Banner CTA</button>
+                <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.1); margin: 4px 0; width: 100%;">
+                <button type="submit" style="width: 100%; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer;">💾 Salvar</button>
+                <button type="button" onclick="publishBlogNow()" style="width: 100%; background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 800; cursor: pointer;">🚀 Publicar Agora</button>
+                <?php if ($post->id !== null && $post->status === 'published' && $post->slug !== ''): ?>
+                    <?php $viewUrl = $baseUrl . ($post->type === 'landing_page' ? '/lp/' : '/blog/') . $post->slug; ?>
+                    <a href="<?= $esc($viewUrl) ?>" target="_blank" rel="noopener" style="display: block; text-align: center; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.4); color: #7dd3fc; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 700;">👁️ Ver no Blog</a>
+                <?php endif; ?>
+            </aside>
 
-            <div id="dblogBlocksContainer" style="display: grid; gap: 12px;"></div>
-        </section>
+            <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 18px;">
+                <div id="dblogBlocksContainer" style="display: grid; gap: 12px;"></div>
+            </section>
+        </div>
 
         <div style="display: flex; justify-content: flex-end;">
             <button type="submit" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 12px 26px; border-radius: 8px; font-size: 14px; font-weight: 800; cursor: pointer;">💾 Salvar Conteúdo</button>
@@ -212,11 +236,27 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     function syncJson() {
         blocks.forEach((b, idx) => { b.position = idx; });
         document.getElementById('dblogBlocksJson').value = JSON.stringify(blocks);
+        const badge = document.getElementById('dblogBlockCount');
+        if (badge) badge.textContent = String(blocks.length);
     }
+
+    window.publishBlogNow = function () {
+        const form = document.getElementById('dblogEditorForm');
+        const statusEl = form ? form.querySelector('select[name="status"]') : null;
+        if (statusEl) statusEl.value = 'published';
+        syncJson();
+        if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
+    };
 
     window.addBlogBlock = function (type) {
         blocks.push({ type: type, data: type === 'faq' ? { items: [{ q: '', a: '' }] } : {}, position: blocks.length });
         renderBlocks();
+        const container = document.getElementById('dblogBlocksContainer');
+        if (container && container.lastElementChild) {
+            container.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const firstInput = container.lastElementChild.querySelector('input, textarea');
+            if (firstInput) firstInput.focus({ preventScroll: true });
+        }
     };
     window.updBlock = function (i, k, v) { blocks[i].data[k] = v; syncJson(); };
     window.updFaq = function (i, qi, k, v) {
