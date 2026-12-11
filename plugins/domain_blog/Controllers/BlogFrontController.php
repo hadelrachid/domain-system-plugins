@@ -86,10 +86,10 @@ final class BlogFrontController
         $posts = $this->repo->listPublished($filters, $perPage, $offset);
         $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
 
-        // Artigo destaque na Home Editorial (página 1 sem filtros)
+        // Artigo destaque na Home Editorial (página 1 sem filtros e com >= 2 artigos, para sempre exibir grid de cards)
         $featuredPost = null;
         $gridPosts = $posts;
-        if ($page === 1 && $categoryName === '' && $searchQ === '' && count($posts) > 0) {
+        if ($page === 1 && $categoryName === '' && $searchQ === '' && count($posts) >= 2) {
             $featuredPost = array_shift($gridPosts);
         }
 

@@ -44,6 +44,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('seo.sitemap.collect');
         $os->listenHook('theme.layout.data');
+        $os->listenHook('theme.home.data');
         $os->provideHook('domain_blog.blocks.register');
     }
 
@@ -229,6 +230,41 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 ];
             }
             $data['nav_extensions'] = $extensions;
+            return $data;
+        });
+
+        $runtime->onHook('theme.home.data', static function (array $data, mixed $context = '') use ($runtime): array {
+            try {
+                $baseUrl = is_string($context)
+                    ? rtrim($context, '/')
+                    : (defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '');
+                /** @var BlogPostRepositoryInterface $repo */
+                $repo = $runtime->make(BlogPostRepositoryInterface::class);
+                /** @var BlogReadingTimeCalculator $calc */
+                $calc = $runtime->make(BlogReadingTimeCalculator::class);
+                /** @var BlogDateFormatter $fmt */
+                $fmt = $runtime->make(BlogDateFormatter::class);
+
+                $recent = $repo->listPublished(['type' => BlogPostDto::TYPE_ARTICLE], 6, 0);
+                $cards = [];
+                foreach ($recent as $post) {
+                    $cards[] = [
+                        'title'        => $post->title,
+                        'slug'         => $post->slug,
+                        'url'          => $baseUrl . '/blog/' . $post->slug,
+                        'category'     => $post->category,
+                        'excerpt'      => $post->excerpt,
+                        'cover_image'  => \DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer::sanitizeHttpOrLocalPath($post->coverImageUrl),
+                        'published_br' => $fmt->formatPublishedBr($post->publishedAt ?? $post->createdAt),
+                        'reading_min'  => $calc->estimateMinutes($post),
+                    ];
+                }
+                if ($cards !== []) {
+                    $data['blog_recent_posts'] = $cards;
+                }
+            } catch (Throwable $e) {
+                error_log('[DomainBlog][theme.home.data] ' . $e->getMessage());
+            }
             return $data;
         });
     }
