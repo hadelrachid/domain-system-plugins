@@ -283,6 +283,11 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     };
     window.removeBlock = function (i) { blocks.splice(i, 1); renderBlocks(); };
 
+    const editorForm = document.getElementById('dblogEditorForm');
+    if (editorForm) {
+        editorForm.addEventListener('submit', syncJson);
+    }
+
     renderBlocks();
 })();
 </script>

@@ -18,7 +18,9 @@ final class BlogUrlSanitizer
      */
     public static function sanitizeHttpOrLocalPath(string $url): string
     {
-        $url = trim($url);
+        // Remove espaços comuns, NBSP (\xC2\xA0) e caracteres invisíveis de cópia/cola (ZWSP, BOM)
+        $url = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $url) ?? $url;
+        $url = preg_replace('/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $url) ?? trim($url);
         if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url) === 1) {
             return '';
         }

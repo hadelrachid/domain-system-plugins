@@ -250,6 +250,11 @@ final class DomainBlogTest extends TestCase
         $this->assertSame('', BlogUrlSanitizer::sanitizeHttpOrLocalPath('data:text/html,<script>alert(1)</script>'));
         $this->assertSame('/assets/foto.webp', BlogUrlSanitizer::sanitizeHttpOrLocalPath('/assets/foto.webp'));
         $this->assertSame('https://loja.com/p/1', BlogUrlSanitizer::sanitizeHttpOrLocalPath('https://loja.com/p/1'));
+        // Limpa caracteres invisíveis de copiar/colar (ZWSP, BOM, NBSP)
+        $this->assertSame(
+            'https://rachidd.com/produto/calca-4341',
+            BlogUrlSanitizer::sanitizeHttpOrLocalPath("\u{FEFF}\u{200B}https://rachidd.com/produto/calca-4341\u{00A0}")
+        );
 
         $utm = BlogUrlSanitizer::appendUtm('https://loja.com/p/1?cor=preto#specs', ['utm_source' => 'blog', 'utm_medium' => 'article']);
         $this->assertSame('https://loja.com/p/1?cor=preto&utm_source=blog&utm_medium=article#specs', $utm);
