@@ -766,4 +766,34 @@ MD;
         $this->assertStringNotContainsString('<script>', $html);
         $this->assertStringNotContainsString(':---:', $html);
     }
+
+    public function testFrontPostIncludesReaderAccessibilityControlsAndEditorUsesIsolatedPreviewIframe(): void
+    {
+        $this->repo->save(new BlogPostDto(
+            title: 'Artigo Acessível',
+            slug: 'artigo-acessivel',
+            type: BlogPostDto::TYPE_ARTICLE,
+            blocks: [new ContentBlockDto('paragraph', ['text' => 'Leitura confortável.'], 0)],
+            status: 'published'
+        ));
+
+        $front = new BlogFrontController($this->repo, $this->registry);
+        $resp = $front->showPost(new Request(), 'artigo-acessivel');
+        $this->assertSame(200, $resp->getStatusCode());
+        $body = $resp->getContent();
+        $this->assertStringContainsString('data-dblog-theme="light"', $body);
+        $this->assertStringContainsString('dblogSetReaderTheme(\'dark\')', $body);
+        $this->assertStringContainsString('dblogSetReaderTheme(\'contrast\')', $body);
+        $this->assertStringContainsString('dblogSetReaderFont(\'lg\')', $body);
+
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('tok_a11y');
+        $admin = new BlogAdminController($this->repo, $session);
+        $editResp = $admin->create(new Request());
+        $this->assertSame(200, $editResp->getStatusCode());
+        $editBody = $editResp->getContent();
+        $this->assertStringContainsString('id="dblogWebPreviewFrame"', $editBody);
+        $this->assertStringContainsString('sandbox="allow-same-origin"', $editBody);
+        $this->assertStringContainsString('setPreviewViewport(\'mobile\')', $editBody);
+    }
 }

@@ -13,6 +13,7 @@ declare(strict_types=1);
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 $blocksArray = array_map(static fn ($b) => $b->toArray(), $post->blocks);
 $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+$sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.php');
 ?>
 <style>
     .dblog-editor-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -27,22 +28,12 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     .dblog-mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; }
     .dblog-mode-tab { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
     .dblog-mode-tab.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
-    .dblog-pv-themes { display: none; gap: 6px; align-items: center; }
+    .dblog-pv-themes { display: none; flex-wrap: wrap; gap: 6px; align-items: center; }
     .dblog-pv-theme-btn { background: #0c1117; border: 1px solid rgba(255,255,255,0.2); color: #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
     .dblog-pv-theme-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
-    .dblog-web-preview { display: none; border-radius: 16px; padding: 28px 32px; line-height: 1.75; border: 1px solid rgba(15,23,42,0.18); box-shadow: 0 12px 32px rgba(2,6,23,0.25); }
-    .dblog-web-preview.pv-light { background: #ffffff !important; color: #0f172a !important; }
-    .dblog-web-preview.pv-light h1, .dblog-web-preview.pv-light h2, .dblog-web-preview.pv-light h3, .dblog-web-preview.pv-light h4, .dblog-web-preview.pv-light strong, .dblog-web-preview.pv-light summary { color: #0f172a !important; }
-    .dblog-web-preview.pv-light p, .dblog-web-preview.pv-light li { color: #1e293b !important; }
-    .dblog-web-preview.pv-dark { background: #0f172a !important; color: #f8fafc !important; border-color: rgba(255,255,255,0.16); }
-    .dblog-web-preview.pv-dark h1, .dblog-web-preview.pv-dark h2, .dblog-web-preview.pv-dark h3, .dblog-web-preview.pv-dark h4, .dblog-web-preview.pv-dark strong, .dblog-web-preview.pv-dark summary { color: #ffffff !important; }
-    .dblog-web-preview.pv-dark p, .dblog-web-preview.pv-dark li { color: #e2e8f0 !important; }
-    .dblog-web-preview.pv-contrast { background: #000000 !important; color: #ffffff !important; border: 2px solid #fde047; }
-    .dblog-web-preview.pv-contrast h1, .dblog-web-preview.pv-contrast h2, .dblog-web-preview.pv-contrast h3, .dblog-web-preview.pv-contrast h4, .dblog-web-preview.pv-contrast strong, .dblog-web-preview.pv-contrast summary { color: #fde047 !important; }
-    .dblog-web-preview.pv-contrast p, .dblog-web-preview.pv-contrast li { color: #ffffff !important; }
-    .dblog-web-preview h1 { margin: 0 0 10px; font-size: 28px; font-weight: 800; line-height: 1.25; }
-    .dblog-web-preview .pv-lead { margin: 0 0 18px; font-size: 16px; opacity: 0.9; }
-    .dblog-web-preview .pv-cover { width: 100%; aspect-ratio: 16 / 9; max-height: 380px; object-fit: cover; border-radius: 12px; margin-bottom: 22px; display: block; }
+    .dblog-web-preview-wrap { display: none; background: #0b0f17; border-radius: 14px; padding: 12px; border: 1px solid rgba(212,175,55,0.28); text-align: center; }
+    .dblog-web-preview-frame { width: 100%; min-height: 540px; border: 0; border-radius: 10px; background: #ffffff; display: block; margin: 0 auto; transition: width 0.25s ease; }
+    .dblog-web-preview-frame.is-mobile { width: 390px; max-width: 100%; border: 2px solid rgba(212,175,55,0.55); box-shadow: 0 12px 32px rgba(0,0,0,0.45); }
     .dblog-field-lbl { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 3px; }
     @media (max-width: 860px) {
         .dblog-editor-shell { grid-template-columns: 1fr; }
@@ -170,14 +161,19 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                         <button type="button" id="dblogTabPreview" class="dblog-mode-tab" onclick="setEditorMode('preview')">Visualizar na Web (Ao Vivo)</button>
                     </div>
                     <div id="dblogPvThemes" class="dblog-pv-themes">
-                        <span style="font-size: 11.5px; color: #94a3b8;">Fundo:</span>
-                        <button type="button" id="dblogPvLight" class="dblog-pv-theme-btn active" onclick="setPreviewTheme('light')">Claro</button>
-                        <button type="button" id="dblogPvDark" class="dblog-pv-theme-btn" onclick="setPreviewTheme('dark')">Escuro</button>
-                        <button type="button" id="dblogPvContrast" class="dblog-pv-theme-btn" onclick="setPreviewTheme('contrast')">Alto Contraste</button>
+                        <span style="font-size: 11.5px; color: #94a3b8;">Leitura:</span>
+                        <button type="button" id="dblogPvLight" class="dblog-pv-theme-btn active" onclick="setPreviewTheme('light')">☀️ Claro</button>
+                        <button type="button" id="dblogPvDark" class="dblog-pv-theme-btn" onclick="setPreviewTheme('dark')">🌙 Escuro</button>
+                        <button type="button" id="dblogPvContrast" class="dblog-pv-theme-btn" onclick="setPreviewTheme('contrast')">👁️ Alto Contraste</button>
+                        <span style="font-size: 11.5px; color: #94a3b8; margin-left: 6px;">Tela:</span>
+                        <button type="button" id="dblogPvDesktop" class="dblog-pv-theme-btn active" onclick="setPreviewViewport('desktop')">🖥️ Desktop</button>
+                        <button type="button" id="dblogPvMobile" class="dblog-pv-theme-btn" onclick="setPreviewViewport('mobile')">📱 Mobile</button>
                     </div>
                 </div>
                 <div id="dblogBlocksContainer" style="display: grid; gap: 12px;"></div>
-                <div id="dblogWebPreview" class="dblog-web-preview pv-light" aria-live="polite"></div>
+                <div id="dblogWebPreview" class="dblog-web-preview-wrap" aria-live="polite">
+                    <iframe id="dblogWebPreviewFrame" class="dblog-web-preview-frame" sandbox="allow-same-origin" title="Pré-visualização fiel do artigo na Web"></iframe>
+                </div>
             </section>
         </div>
 
@@ -288,22 +284,27 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         return s.replace(/\n/g, '<br>');
     }
 
+    const BLOG_ARTICLE_CSS = <?= json_encode($sharedArticleCss, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    let currentPreviewTheme = 'light';
+    let currentPreviewViewport = 'desktop';
+
     function renderWebPreview() {
-        const pv = document.getElementById('dblogWebPreview');
-        if (!pv) return;
+        const frame = document.getElementById('dblogWebPreviewFrame');
+        if (!frame) return;
         const form = document.getElementById('dblogEditorForm');
         const title = (form && form.querySelector('input[name="title"]')) ? form.querySelector('input[name="title"]').value : '';
         const excerpt = (form && form.querySelector('textarea[name="excerpt"]')) ? form.querySelector('textarea[name="excerpt"]').value : '';
         const cover = (form && form.querySelector('input[name="cover_image_url"]')) ? form.querySelector('input[name="cover_image_url"]').value.trim() : '';
+        const catSel = (form && form.querySelector('select[name="category"]')) ? form.querySelector('select[name="category"]').value : 'Blog';
 
-        let out = '';
-        if (title) out += '<h1>' + esc(title) + '</h1>';
-        if (excerpt) out += '<p class="pv-lead">' + esc(excerpt) + '</p>';
+        let out = '<div class="dblog-meta-bar"><span class="dblog-cat-chip">' + esc(catSel) + '</span><span>📅 Pré-visualização ao vivo</span></div>';
+        if (title) out += '<h1 class="dblog-h1">' + esc(title) + '</h1>';
+        if (excerpt) out += '<p class="dblog-lead">' + esc(excerpt) + '</p>';
         if (cover && /^(https?:\/\/|\/(?!\/|\\))/i.test(cover)) {
-            out += '<img src="' + esc(cover) + '" alt="" class="pv-cover">';
+            out += '<img src="' + esc(cover) + '" alt="" class="dblog-cover">';
         }
         if (!blocks.length) {
-            out += '<p style="color:#64748b;text-align:center;padding:24px;border:1px dashed #cbd5e1;border-radius:10px;">Adicione blocos para ver a pré-visualização aqui.</p>';
+            out += '<p class="dblog-paragraph" style="text-align:center;padding:24px;border:1px dashed currentColor;border-radius:10px;opacity:0.7;">Adicione blocos para ver a pré-visualização fiel aqui.</p>';
         }
         blocks.forEach((b) => {
             const d = b.data || {};
@@ -311,23 +312,23 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
             const stAttr = st ? ' style="' + st + '"' : '';
             if (b.type === 'heading' && (d.text || '').trim()) {
                 const lv = [2, 3, 4].includes(Number(d.level)) ? Number(d.level) : 2;
-                out += '<h' + lv + ' style="margin:24px 0 10px;' + st + '">' + esc(d.text) + '</h' + lv + '>';
+                out += '<h' + lv + ' class="dblog-heading dblog-h' + lv + '"' + stAttr + '>' + esc(d.text) + '</h' + lv + '>';
             } else if (b.type === 'paragraph' && (d.text || '').trim()) {
                 out += renderMarkdownBlockPreview(d.text, st);
             } else if (b.type === 'image' && (d.url || '').trim() && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.url.trim())) {
-                out += '<figure style="margin:20px 0;"><img src="' + esc(d.url.trim()) + '" alt="' + esc(d.alt || d.caption || '') + '" style="width:100%;border-radius:10px;display:block;">'
-                    + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '')
+                out += '<figure class="dblog-figure"><img src="' + esc(d.url.trim()) + '" alt="' + esc(d.alt || d.caption || '') + '" class="dblog-img">'
+                    + (d.caption ? '<figcaption class="dblog-caption">' + esc(d.caption) + '</figcaption>' : '')
                     + '</figure>';
             } else if (b.type === 'video' && (d.url || '').trim()) {
                 const vu = d.url.trim();
                 const yt = vu.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([a-zA-Z0-9_-]{11})/i);
                 const vm = vu.match(/vimeo\.com\/(?:video\/)?(\d{6,15})/i);
                 if (yt) {
-                    out += '<figure style="margin:20px 0;"><div style="aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0f172a;"><iframe src="https://www.youtube-nocookie.com/embed/' + yt[1] + '" style="width:100%;height:100%;border:0;" loading="lazy" allowfullscreen></iframe></div>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
+                    out += '<figure class="dblog-figure"><div class="dblog-video-wrap"><iframe src="https://www.youtube-nocookie.com/embed/' + yt[1] + '" loading="lazy" allowfullscreen></iframe></div>' + (d.caption ? '<figcaption class="dblog-caption">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
                 } else if (vm) {
-                    out += '<figure style="margin:20px 0;"><div style="aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0f172a;"><iframe src="https://player.vimeo.com/video/' + vm[1] + '?dnt=1" style="width:100%;height:100%;border:0;" loading="lazy" allowfullscreen></iframe></div>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
+                    out += '<figure class="dblog-figure"><div class="dblog-video-wrap"><iframe src="https://player.vimeo.com/video/' + vm[1] + '?dnt=1" loading="lazy" allowfullscreen></iframe></div>' + (d.caption ? '<figcaption class="dblog-caption">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
                 } else if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(vu) && /^(https?:\/\/|\/(?!\/|\\))/i.test(vu)) {
-                    out += '<figure style="margin:20px 0;"><video controls preload="metadata" src="' + esc(vu) + '" style="width:100%;border-radius:12px;display:block;background:#0f172a;"></video>' + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
+                    out += '<figure class="dblog-figure"><div class="dblog-video-wrap"><video controls preload="metadata" playsinline src="' + esc(vu) + '"></video></div>' + (d.caption ? '<figcaption class="dblog-caption">' + esc(d.caption) + '</figcaption>' : '') + '</figure>';
                 }
             } else if (b.type === 'table') {
                 const splitCells = (line) => String(line || '').trim().replace(/^[\*\-•]\s+/, '').replace(/^\|+|\|+$/g, '').split('|').map(s => s.trim());
@@ -335,52 +336,75 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 const rawRows = Array.isArray(d.rows) ? d.rows : String(d.rows || '').split(/\r?\n/).filter(l => l.trim() !== '').map(splitCells);
                 const rows = rawRows.filter(r => r.length && !r.every(c => /^:?-{2,}:?$/.test(c)));
                 if (headers.length || rows.length) {
-                    out += '<figure style="margin:24px 0;">';
-                    if (d.caption) out += '<div style="font-size:14.5px;font-weight:800;margin-bottom:8px;">' + esc(d.caption) + '</div>';
-                    out += '<div style="width:100%;overflow-x:auto;border-radius:12px;border:1.5px solid rgba(212,175,55,0.5);background:#ffffff;">';
-                    out += '<table style="width:100%;border-collapse:collapse;font-size:14px;color:#1e293b;">';
+                    out += '<figure class="dblog-block dblog-table-block">';
+                    if (d.caption) out += '<div class="dblog-table-caption">' + esc(d.caption) + '</div>';
+                    out += '<div class="dblog-table-scroll"><table class="dblog-table">';
                     if (headers.length) {
-                        out += '<thead><tr>' + headers.map(h => '<th style="background:#0f172a;color:#F0D060;font-weight:800;text-align:left;padding:11px 14px;border-bottom:2px solid #D4AF37;white-space:nowrap;">' + formatInlinePreview(h) + '</th>').join('') + '</tr></thead>';
+                        out += '<thead><tr>' + headers.map(h => '<th>' + formatInlinePreview(h) + '</th>').join('') + '</tr></thead>';
                     }
-                    out += '<tbody>' + rows.map((r, ri) => '<tr style="background:' + (ri % 2 === 1 ? '#f8fafc' : '#ffffff') + ';">' + r.map((c, ci) => '<td style="padding:10px 14px;border-bottom:1px solid rgba(15,23,42,0.08);' + (ci === 0 ? 'font-weight:800;color:#0f172a;white-space:nowrap;' : '') + '">' + formatInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody>';
+                    out += '<tbody>' + rows.map((r, ri) => '<tr' + (ri % 2 === 1 ? ' class="dblog-table-alt"' : '') + '>' + r.map((c, ci) => '<td' + (ci === 0 ? ' class="dblog-table-key"' : '') + '>' + formatInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody>';
                     out += '</table></div></figure>';
                 }
             } else if (b.type === 'product_offer' && (d.title || '').trim()) {
-                out += '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:#ecfdf5;border:2px solid #059669;border-radius:14px;padding:18px;margin:22px 0;">'
-                    + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<img src="' + esc(d.image_url.trim()) + '" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:10px;">' : '')
-                    + '<div style="flex:1 1 200px;"><span style="display:inline-block;background:#059669;color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;margin-bottom:6px;">' + esc(d.badge || 'Oferta Recomendada') + '</span>'
-                    + '<h3 style="margin:0 0 6px;font-size:18px;">' + esc(d.title) + '</h3>'
-                    + (Number(d.price_brl) > 0 ? '<div style="margin-bottom:10px;font-size:22px;font-weight:900;color:#047857;">R$ ' + Number(d.price_brl).toFixed(2).replace('.', ',') + '</div>' : '')
-                    + '<span style="display:inline-block;background:#059669;color:#fff;padding:10px 18px;border-radius:8px;font-weight:800;font-size:14px;">' + esc(d.cta_label || 'Comprar na Loja Oficial →') + '</span></div></div>';
+                out += '<div class="dblog-offer-card">'
+                    + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<div class="dblog-offer-media"><img src="' + esc(d.image_url.trim()) + '" alt=""></div>' : '')
+                    + '<div class="dblog-offer-body"><span class="dblog-offer-badge">' + esc(d.badge || 'Oferta Recomendada') + '</span>'
+                    + '<h3 class="dblog-offer-title">' + esc(d.title) + '</h3>'
+                    + (Number(d.price_brl) > 0 ? '<div class="dblog-offer-prices"><span class="dblog-offer-now">R$ ' + Number(d.price_brl).toFixed(2).replace('.', ',') + '</span></div>' : '')
+                    + '<span class="dblog-offer-cta">' + esc(d.cta_label || 'Comprar na Loja Oficial →') + '</span></div></div>';
             } else if (b.type === 'pros_cons') {
                 const pros = (Array.isArray(d.pros) ? d.pros : String(d.pros || '').split('\n')).map(x => x.trim()).filter(Boolean);
                 const cons = (Array.isArray(d.cons) ? d.cons : String(d.cons || '').split('\n')).map(x => x.trim()).filter(Boolean);
-                out += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:20px 0;">'
-                    + '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px;"><strong>Pontos Positivos</strong><ul>' + pros.map(p => '<li>' + esc(p) + '</li>').join('') + '</ul></div>'
-                    + '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px;"><strong>Pontos de Atenção</strong><ul>' + cons.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>'
+                out += '<div class="dblog-pros-cons">'
+                    + '<div class="dblog-pros"><strong>Pontos Positivos</strong><ul>' + pros.map(p => '<li>' + esc(p) + '</li>').join('') + '</ul></div>'
+                    + '<div class="dblog-cons"><strong>Pontos de Atenção</strong><ul>' + cons.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>'
                     + '</div>';
             } else if (b.type === 'faq' && Array.isArray(d.items)) {
-                out += '<div style="margin:22px 0;">' + d.items.filter(it => (it.q || '').trim()).map(it =>
-                    '<details open style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:8px;"><summary style="font-weight:800;">' + esc(it.q) + '</summary><p style="margin:8px 0 0;color:#334155;">' + esc(it.a || '') + '</p></details>'
+                out += '<div class="dblog-faq">' + d.items.filter(it => (it.q || '').trim()).map(it =>
+                    '<details open class="dblog-faq-item"><summary>' + esc(it.q) + '</summary><p>' + esc(it.a || '') + '</p></details>'
                 ).join('') + '</div>';
             } else if (b.type === 'cta_banner' && (d.title || '').trim()) {
-                out += '<div style="background:#0f172a;color:#fff;border-radius:14px;padding:24px;text-align:center;margin:24px 0;' + st + '"><h3 style="margin:0 0 8px;color:inherit;">' + esc(d.title) + '</h3>'
-                    + (d.subtitle ? '<p style="margin:0 0 12px;color:inherit;opacity:0.88;">' + esc(d.subtitle) + '</p>' : '')
-                    + '<span style="display:inline-block;background:#f59e0b;color:#0f172a;padding:10px 22px;border-radius:999px;font-weight:900;">' + esc(d.cta_label || 'Aproveitar Oferta →') + '</span></div>';
+                out += '<div class="dblog-cta-banner"' + stAttr + '><h3>' + esc(d.title) + '</h3>'
+                    + (d.subtitle ? '<p>' + esc(d.subtitle) + '</p>' : '')
+                    + '<span class="dblog-cta-btn">' + esc(d.cta_label || 'Aproveitar Oferta →') + '</span></div>';
             }
         });
-        pv.innerHTML = out;
+
+        const pageBg = currentPreviewTheme === 'dark' ? '#0b0f17' : (currentPreviewTheme === 'contrast' ? '#000000' : '#f1f5f9');
+        const docHtml = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            + '<style>html,body{margin:0;padding:0;background:' + pageBg + ';}' + BLOG_ARTICLE_CSS + '</style></head>'
+            + '<body><div class="dblog-post-page" data-dblog-theme="' + esc(currentPreviewTheme) + '" data-dblog-font="md">'
+            + '<div class="dblog-post-wrap"><article class="dblog-article"><div class="dblog-content">' + out + '</div></article></div></div></body></html>';
+
+        frame.onload = function () {
+            try {
+                const h = frame.contentDocument && frame.contentDocument.documentElement
+                    ? frame.contentDocument.documentElement.scrollHeight
+                    : 640;
+                frame.style.height = Math.max(540, h + 32) + 'px';
+            } catch (e) {}
+        };
+        frame.srcdoc = docHtml;
     }
 
     window.setPreviewTheme = function (theme) {
-        const boxPrev = document.getElementById('dblogWebPreview');
-        if (!boxPrev) return;
-        boxPrev.classList.remove('pv-light', 'pv-dark', 'pv-contrast');
-        boxPrev.classList.add('pv-' + theme);
+        currentPreviewTheme = (theme === 'dark' || theme === 'contrast') ? theme : 'light';
         ['Light', 'Dark', 'Contrast'].forEach((k) => {
             const btn = document.getElementById('dblogPv' + k);
-            if (btn) btn.classList.toggle('active', k.toLowerCase() === theme);
+            if (btn) btn.classList.toggle('active', k.toLowerCase() === currentPreviewTheme);
         });
+        renderWebPreview();
+    };
+
+    window.setPreviewViewport = function (vp) {
+        currentPreviewViewport = vp === 'mobile' ? 'mobile' : 'desktop';
+        const frame = document.getElementById('dblogWebPreviewFrame');
+        if (frame) frame.classList.toggle('is-mobile', currentPreviewViewport === 'mobile');
+        const bDesk = document.getElementById('dblogPvDesktop');
+        const bMob = document.getElementById('dblogPvMobile');
+        if (bDesk) bDesk.classList.toggle('active', currentPreviewViewport === 'desktop');
+        if (bMob) bMob.classList.toggle('active', currentPreviewViewport === 'mobile');
+        renderWebPreview();
     };
 
     window.setEditorMode = function (mode) {
@@ -524,8 +548,9 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
 
     function renderMarkdownBlockPreview(rawText, extraStyle) {
         const text = String(rawText || '').trim();
+        const stAttr = extraStyle ? ' style="' + extraStyle + '"' : '';
         if (!/(?:^|\n)\s*(?:#{1,4}\s+|>\s+|(?:\*|-|\d+\.)\s+|\|[^\n]+\|)/.test(text)) {
-            return '<p style="margin:0 0 16px;font-size:16.5px;' + extraStyle + '">' + formatInlinePreview(text) + '</p>';
+            return '<p class="dblog-paragraph"' + stAttr + '>' + formatInlinePreview(text) + '</p>';
         }
         const isSep = (l) => {
             const t = String(l || '').trim().replace(/^\|+|\|+$/g, '');
@@ -542,7 +567,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
             const hm = cur.match(/^(#{1,4})\s+(.+)$/);
             if (hm) {
                 const lv = Math.min(4, Math.max(2, hm[1].length));
-                html += '<h' + lv + ' style="margin:22px 0 10px;">' + formatInlinePreview(hm[2]) + '</h' + lv + '>';
+                html += '<h' + lv + ' class="dblog-heading dblog-h' + lv + '">' + formatInlinePreview(hm[2]) + '</h' + lv + '>';
                 i++; continue;
             }
             if ((cur.match(/\|/g) || []).length >= 2 && i + 1 < lines.length && isSep(lines[i + 1])) {
@@ -553,9 +578,9 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     if (!isSep(lines[i])) rws.push(splitC(lines[i]));
                     i++;
                 }
-                html += '<figure style="margin:22px 0;"><div style="width:100%;overflow-x:auto;border-radius:12px;border:1.5px solid rgba(212,175,55,0.5);background:#ffffff;"><table style="width:100%;border-collapse:collapse;font-size:14px;color:#1e293b;">';
-                html += '<thead><tr>' + hdrs.map(h => '<th style="background:#0f172a;color:#F0D060;font-weight:800;text-align:left;padding:11px 14px;border-bottom:2px solid #D4AF37;white-space:nowrap;">' + formatInlinePreview(h) + '</th>').join('') + '</tr></thead>';
-                html += '<tbody>' + rws.map((r, ri) => '<tr style="background:' + (ri % 2 === 1 ? '#f8fafc' : '#ffffff') + ';">' + r.map((c, ci) => '<td style="padding:10px 14px;border-bottom:1px solid rgba(15,23,42,0.08);' + (ci === 0 ? 'font-weight:800;color:#0f172a;white-space:nowrap;' : '') + '">' + formatInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></figure>';
+                html += '<figure class="dblog-block dblog-table-block"><div class="dblog-table-scroll"><table class="dblog-table">';
+                html += '<thead><tr>' + hdrs.map(h => '<th>' + formatInlinePreview(h) + '</th>').join('') + '</tr></thead>';
+                html += '<tbody>' + rws.map((r, ri) => '<tr' + (ri % 2 === 1 ? ' class="dblog-table-alt"' : '') + '>' + r.map((c, ci) => '<td' + (ci === 0 ? ' class="dblog-table-key"' : '') + '>' + formatInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></figure>';
                 continue;
             }
             if (/^>\s?/.test(cur)) {
@@ -564,7 +589,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     ql.push(lines[i].trim().replace(/^>\s?/, ''));
                     i++;
                 }
-                html += '<blockquote style="margin:20px 0;padding:14px 18px;background:#fffbeb;border-left:4px solid #D4AF37;border-radius:0 10px 10px 0;color:#1e293b;">' + formatInlinePreview(ql.join('\n')) + '</blockquote>';
+                html += '<blockquote class="dblog-quote">' + formatInlinePreview(ql.join('\n')) + '</blockquote>';
                 continue;
             }
             if (/^[\*\-]\s+/.test(cur)) {
@@ -573,7 +598,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     li.push('<li>' + formatInlinePreview(lines[i].trim().replace(/^[\*\-]\s+/, '')) + '</li>');
                     i++;
                 }
-                html += '<ul style="margin:0 0 16px;padding-left:22px;">' + li.join('') + '</ul>';
+                html += '<ul class="dblog-list">' + li.join('') + '</ul>';
                 continue;
             }
             if (/^\d+\.\s+/.test(cur)) {
@@ -582,7 +607,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     li.push('<li>' + formatInlinePreview(lines[i].trim().replace(/^\d+\.\s+/, '')) + '</li>');
                     i++;
                 }
-                html += '<ol style="margin:0 0 16px;padding-left:22px;">' + li.join('') + '</ol>';
+                html += '<ol class="dblog-list">' + li.join('') + '</ol>';
                 continue;
             }
             const pl = [];
@@ -592,7 +617,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 pl.push(lines[i]);
                 i++;
             }
-            if (pl.length) html += '<p style="margin:0 0 16px;font-size:16.5px;' + extraStyle + '">' + formatInlinePreview(pl.join('\n')) + '</p>';
+            if (pl.length) html += '<p class="dblog-paragraph"' + stAttr + '>' + formatInlinePreview(pl.join('\n')) + '</p>';
         }
         return html;
     }
