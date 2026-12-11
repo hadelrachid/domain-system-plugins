@@ -127,7 +127,8 @@ final class ContentBlockValidator
             case 'product_offer':
                 $pUrl = trim((string)($data['product_url'] ?? ''));
                 if ($pUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($pUrl) === '') {
-                    throw new InvalidArgumentException("Bloco #{$pos} (product_offer): URL do produto inválida ou insegura.");
+                    $preview = mb_substr(preg_replace('/\s+/', ' ', $pUrl) ?? $pUrl, 0, 60, 'UTF-8');
+                    throw new InvalidArgumentException("Bloco #{$pos} (product_offer): URL do produto inválida ou insegura (recebido: \"{$preview}\") — use https://... ou /produto/...");
                 }
                 $imgUrl = trim((string)($data['image_url'] ?? ''));
                 if ($imgUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($imgUrl) === '') {

@@ -22,8 +22,15 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
     .dblog-stylebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); border-radius: 7px; padding: 6px 8px; margin-bottom: 8px; font-size: 11.5px; color: #cbd5e1; }
     .dblog-stylebar select, .dblog-stylebar button { background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #f8fafc; border-radius: 5px; padding: 3px 7px; font-size: 11.5px; cursor: pointer; }
     .dblog-stylebar button.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
-    .dblog-color-chip { display: inline-flex; align-items: center; gap: 4px; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 2px 5px; }
-    .dblog-color-chip input[type="color"] { width: 20px; height: 20px; border: none; background: transparent; padding: 0; cursor: pointer; }
+    .dblog-color-chip { display: inline-flex; align-items: center; gap: 5px; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 2px 7px; font-weight: 600; }
+    .dblog-color-chip input[type="color"] { width: 18px; height: 18px; border: none; background: transparent; padding: 0; cursor: pointer; }
+    .dblog-mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; }
+    .dblog-mode-tab { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .dblog-mode-tab.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; font-weight: 800; }
+    .dblog-web-preview { display: none; background: #ffffff; color: #0f172a; border-radius: 14px; padding: 28px 32px; line-height: 1.75; border: 1px solid rgba(15,23,42,0.15); }
+    .dblog-web-preview h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.25; color: #0f172a; }
+    .dblog-web-preview .pv-lead { margin: 0 0 18px; font-size: 15.5px; color: #475569; }
+    .dblog-web-preview .pv-cover { width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; margin-bottom: 20px; display: block; }
     @media (max-width: 860px) {
         .dblog-editor-shell { grid-template-columns: 1fr; }
         .dblog-toolbox { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
@@ -142,7 +149,12 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
             </aside>
 
             <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 18px;">
+                <div class="dblog-mode-tabs" role="tablist">
+                    <button type="button" id="dblogTabEdit" class="dblog-mode-tab active" onclick="setEditorMode('edit')">Modo Edição</button>
+                    <button type="button" id="dblogTabPreview" class="dblog-mode-tab" onclick="setEditorMode('preview')">Visualizar na Web (Ao Vivo)</button>
+                </div>
                 <div id="dblogBlocksContainer" style="display: grid; gap: 12px;"></div>
+                <div id="dblogWebPreview" class="dblog-web-preview" aria-live="polite"></div>
             </section>
         </div>
 
@@ -171,61 +183,163 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         const al = st.text_align || '';
         const sz = st.font_size || '';
         const inlineTools = b.type === 'paragraph'
-            ? `<span style="opacity:0.4;">|</span>
-               <button type="button" title="Negrito (**texto**)" onclick="wrapSel(${i},'**','**')"><b>B</b></button>
-               <button type="button" title="Itálico (*texto*)" onclick="wrapSel(${i},'*','*')"><i>I</i></button>
-               <button type="button" title="Marca-texto (==texto==)" onclick="wrapSel(${i},'==','==')">🖍️</button>
-               <button type="button" title="Link ([texto](https://...))" onclick="wrapLink(${i})">🔗</button>`
+            ? `<span style="opacity:0.35;">|</span>
+               <button type="button" title="Aplicar negrito no texto selecionado" onclick="wrapSel(${i},'**','**')"><b>Negrito</b></button>
+               <button type="button" title="Aplicar itálico no texto selecionado" onclick="wrapSel(${i},'*','*')"><i>Itálico</i></button>
+               <button type="button" title="Destacar texto selecionado com marca-texto" onclick="wrapSel(${i},'==','==')"><span style="background:#fef08a;color:#0f172a;padding:0 4px;border-radius:3px;font-weight:700;">Marca-texto</span></button>
+               <button type="button" title="Inserir link no texto selecionado" onclick="wrapLink(${i})">Inserir Link</button>`
             : '';
         const sizeSelect = b.type === 'paragraph'
-            ? `<select title="Tamanho" onchange="updStyle(${i},'font_size',this.value)">
-                <option value="" ${sz===''?'selected':''}>Tam.</option>
-                <option value="sm" ${sz==='sm'?'selected':''}>P (14px)</option>
-                <option value="md" ${sz==='md'?'selected':''}>M (16px)</option>
-                <option value="lg" ${sz==='lg'?'selected':''}>G (19px)</option>
-                <option value="xl" ${sz==='xl'?'selected':''}>GG (22px)</option>
+            ? `<select title="Tamanho do texto" onchange="updStyle(${i},'font_size',this.value)">
+                <option value="" ${sz===''?'selected':''}>Tamanho</option>
+                <option value="sm" ${sz==='sm'?'selected':''}>Pequeno (14px)</option>
+                <option value="md" ${sz==='md'?'selected':''}>Médio (16px)</option>
+                <option value="lg" ${sz==='lg'?'selected':''}>Grande (19px)</option>
+                <option value="xl" ${sz==='xl'?'selected':''}>Extra (22px)</option>
                </select>`
             : '';
         return `<div class="dblog-stylebar">
-            <span class="dblog-color-chip" title="Cor do Texto">🎨
+            <span class="dblog-color-chip" title="Cor do Texto">Cor Texto
                 <input type="color" value="${esc(tc || '#0f172a')}" onchange="updStyle(${i},'text_color',this.value)">
-                ${tc ? `<button type="button" style="border:none;padding:0 3px;" title="Limpar cor" onclick="updStyle(${i},'text_color','')">×</button>` : ''}
+                ${tc ? `<button type="button" style="border:none;padding:0 3px;" title="Limpar cor do texto" onclick="updStyle(${i},'text_color','')">×</button>` : ''}
             </span>
-            <span class="dblog-color-chip" title="Cor de Fundo">🖍️
+            <span class="dblog-color-chip" title="Cor de Fundo do Bloco">Fundo
                 <input type="color" value="${esc(bc || '#fef3c7')}" onchange="updStyle(${i},'bg_color',this.value)">
-                ${bc ? `<button type="button" style="border:none;padding:0 3px;" title="Limpar fundo" onclick="updStyle(${i},'bg_color','')">×</button>` : ''}
+                ${bc ? `<button type="button" style="border:none;padding:0 3px;" title="Limpar cor de fundo" onclick="updStyle(${i},'bg_color','')">×</button>` : ''}
             </span>
-            <select title="Peso / Negrito" onchange="updStyle(${i},'font_weight',this.value)">
+            <select title="Grau de Negrito" onchange="updStyle(${i},'font_weight',this.value)">
                 <option value="" ${fw===''?'selected':''}>Peso</option>
                 <option value="400" ${fw==='400'?'selected':''}>400 Normal</option>
-                <option value="600" ${fw==='600'?'selected':''}>600 Semi</option>
+                <option value="600" ${fw==='600'?'selected':''}>600 Seminegrito</option>
                 <option value="700" ${fw==='700'?'selected':''}>700 Negrito</option>
-                <option value="800" ${fw==='800'?'selected':''}>800 Extra</option>
+                <option value="800" ${fw==='800'?'selected':''}>800 Extranegrito</option>
                 <option value="900" ${fw==='900'?'selected':''}>900 Pesado</option>
             </select>
-            <button type="button" class="${fs==='italic'?'active':''}" title="Itálico no bloco" onclick="updStyle(${i},'font_style','${fs==='italic'?'':'italic'}')"><i>I</i></button>
-            <button type="button" class="${al==='left'?'active':''}" title="Alinhar à esquerda" onclick="updStyle(${i},'text_align','left')">⬅</button>
-            <button type="button" class="${al==='center'?'active':''}" title="Centralizar" onclick="updStyle(${i},'text_align','center')">⬌</button>
-            <button type="button" class="${al==='right'?'active':''}" title="Alinhar à direita" onclick="updStyle(${i},'text_align','right')">➡</button>
-            <button type="button" class="${al==='justify'?'active':''}" title="Justificar" onclick="updStyle(${i},'text_align','justify')">☰</button>
+            <button type="button" class="${fs==='italic'?'active':''}" title="Aplicar itálico em todo este bloco" onclick="updStyle(${i},'font_style','${fs==='italic'?'':'italic'}')"><i>Itálico (Bloco)</i></button>
+            <button type="button" class="${al==='left'?'active':''}" onclick="updStyle(${i},'text_align','left')">Esquerda</button>
+            <button type="button" class="${al==='center'?'active':''}" onclick="updStyle(${i},'text_align','center')">Centro</button>
+            <button type="button" class="${al==='right'?'active':''}" onclick="updStyle(${i},'text_align','right')">Direita</button>
+            <button type="button" class="${al==='justify'?'active':''}" onclick="updStyle(${i},'text_align','justify')">Justificado</button>
             ${sizeSelect}
             ${inlineTools}
         </div>`;
     }
 
-    function buildPreviewStyle(b) {
+    function buildSafeStyleCss(b, forWeb) {
         const st = (b.data && typeof b.data.style === 'object' && b.data.style) ? b.data.style : {};
         const hexRe = /^#[0-9a-f]{6}$/i;
         const okWeights = ['400', '500', '600', '700', '800', '900'];
         const okAligns = ['left', 'center', 'right', 'justify'];
+        const sizeMap = { sm: '14px', md: '16.5px', lg: '19px', xl: '22px' };
         let css = '';
         if (typeof st.text_color === 'string' && hexRe.test(st.text_color)) css += 'color:' + st.text_color + ';';
-        if (typeof st.bg_color === 'string' && hexRe.test(st.bg_color)) css += 'background:' + st.bg_color + ';';
+        if (typeof st.bg_color === 'string' && hexRe.test(st.bg_color)) {
+            css += (forWeb ? 'background-image:none;background-color:' : 'background:') + st.bg_color + ';';
+            if (forWeb) css += 'padding:12px 16px;border-radius:10px;';
+        }
         if (typeof st.font_weight === 'string' && okWeights.includes(st.font_weight)) css += 'font-weight:' + st.font_weight + ';';
         if (st.font_style === 'italic' || st.font_style === 'normal') css += 'font-style:' + st.font_style + ';';
         if (typeof st.text_align === 'string' && okAligns.includes(st.text_align)) css += 'text-align:' + st.text_align + ';';
+        if (forWeb && typeof st.font_size === 'string' && sizeMap[st.font_size]) css += 'font-size:' + sizeMap[st.font_size] + ';';
         return css;
     }
+
+    function buildPreviewStyle(b) {
+        return buildSafeStyleCss(b, false);
+    }
+
+    function formatInlinePreview(raw) {
+        let s = esc(raw || '');
+        const tokens = [];
+        s = s.replace(/\[([^\]]{1,160})\]\(([^)\s]{1,500})\)/g, function (_, label, url) {
+            const safeUrl = /^(https?:\/\/|\/(?!\/|\\))/i.test(url) ? url : '';
+            if (!safeUrl) return label;
+            const tok = '\u0000L' + tokens.length + '\u0000';
+            tokens.push('<a href="' + safeUrl + '" target="_blank" rel="noopener" style="color:#059669;font-weight:700;text-decoration:underline;">' + label + '</a>');
+            return tok;
+        });
+        s = s.replace(/==([^=\n]+?)==/g, '<mark style="background:#fef08a;color:#0f172a;padding:1px 5px;border-radius:4px;">$1</mark>');
+        s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+        s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>');
+        tokens.forEach((html, idx) => { s = s.replace('\u0000L' + idx + '\u0000', html); });
+        return s.replace(/\n/g, '<br>');
+    }
+
+    function renderWebPreview() {
+        const pv = document.getElementById('dblogWebPreview');
+        if (!pv) return;
+        const form = document.getElementById('dblogEditorForm');
+        const title = (form && form.querySelector('input[name="title"]')) ? form.querySelector('input[name="title"]').value : '';
+        const excerpt = (form && form.querySelector('textarea[name="excerpt"]')) ? form.querySelector('textarea[name="excerpt"]').value : '';
+        const cover = (form && form.querySelector('input[name="cover_image_url"]')) ? form.querySelector('input[name="cover_image_url"]').value.trim() : '';
+
+        let out = '';
+        if (title) out += '<h1>' + esc(title) + '</h1>';
+        if (excerpt) out += '<p class="pv-lead">' + esc(excerpt) + '</p>';
+        if (cover && /^(https?:\/\/|\/(?!\/|\\))/i.test(cover)) {
+            out += '<img src="' + esc(cover) + '" alt="" class="pv-cover">';
+        }
+        if (!blocks.length) {
+            out += '<p style="color:#64748b;text-align:center;padding:24px;border:1px dashed #cbd5e1;border-radius:10px;">Adicione blocos para ver a pré-visualização aqui.</p>';
+        }
+        blocks.forEach((b) => {
+            const d = b.data || {};
+            const st = buildSafeStyleCss(b, true);
+            const stAttr = st ? ' style="' + st + '"' : '';
+            if (b.type === 'heading' && (d.text || '').trim()) {
+                const lv = [2, 3, 4].includes(Number(d.level)) ? Number(d.level) : 2;
+                out += '<h' + lv + ' style="margin:24px 0 10px;' + st + '">' + esc(d.text) + '</h' + lv + '>';
+            } else if (b.type === 'paragraph' && (d.text || '').trim()) {
+                out += '<p style="margin:0 0 16px;font-size:16.5px;color:#1e293b;' + st + '">' + formatInlinePreview(d.text) + '</p>';
+            } else if (b.type === 'image' && (d.url || '').trim() && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.url.trim())) {
+                out += '<figure style="margin:20px 0;"><img src="' + esc(d.url.trim()) + '" alt="' + esc(d.alt || d.caption || '') + '" style="width:100%;border-radius:10px;display:block;">'
+                    + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '')
+                    + '</figure>';
+            } else if (b.type === 'product_offer' && (d.title || '').trim()) {
+                out += '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:#ecfdf5;border:2px solid #059669;border-radius:14px;padding:18px;margin:22px 0;">'
+                    + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<img src="' + esc(d.image_url.trim()) + '" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:10px;">' : '')
+                    + '<div style="flex:1 1 200px;"><span style="display:inline-block;background:#059669;color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;margin-bottom:6px;">' + esc(d.badge || 'Oferta Recomendada') + '</span>'
+                    + '<h3 style="margin:0 0 6px;font-size:18px;">' + esc(d.title) + '</h3>'
+                    + (Number(d.price_brl) > 0 ? '<div style="margin-bottom:10px;font-size:22px;font-weight:900;color:#047857;">R$ ' + Number(d.price_brl).toFixed(2).replace('.', ',') + '</div>' : '')
+                    + '<span style="display:inline-block;background:#059669;color:#fff;padding:10px 18px;border-radius:8px;font-weight:800;font-size:14px;">' + esc(d.cta_label || 'Comprar na Loja Oficial →') + '</span></div></div>';
+            } else if (b.type === 'pros_cons') {
+                const pros = (Array.isArray(d.pros) ? d.pros : String(d.pros || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                const cons = (Array.isArray(d.cons) ? d.cons : String(d.cons || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                out += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:20px 0;">'
+                    + '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px;"><strong>Pontos Positivos</strong><ul>' + pros.map(p => '<li>' + esc(p) + '</li>').join('') + '</ul></div>'
+                    + '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px;"><strong>Pontos de Atenção</strong><ul>' + cons.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>'
+                    + '</div>';
+            } else if (b.type === 'faq' && Array.isArray(d.items)) {
+                out += '<div style="margin:22px 0;">' + d.items.filter(it => (it.q || '').trim()).map(it =>
+                    '<details open style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:8px;"><summary style="font-weight:800;">' + esc(it.q) + '</summary><p style="margin:8px 0 0;color:#334155;">' + esc(it.a || '') + '</p></details>'
+                ).join('') + '</div>';
+            } else if (b.type === 'cta_banner' && (d.title || '').trim()) {
+                out += '<div style="background:#0f172a;color:#fff;border-radius:14px;padding:24px;text-align:center;margin:24px 0;' + st + '"><h3 style="margin:0 0 8px;color:inherit;">' + esc(d.title) + '</h3>'
+                    + (d.subtitle ? '<p style="margin:0 0 12px;color:inherit;opacity:0.88;">' + esc(d.subtitle) + '</p>' : '')
+                    + '<span style="display:inline-block;background:#f59e0b;color:#0f172a;padding:10px 22px;border-radius:999px;font-weight:900;">' + esc(d.cta_label || 'Aproveitar Oferta →') + '</span></div>';
+            }
+        });
+        pv.innerHTML = out;
+    }
+
+    window.setEditorMode = function (mode) {
+        const boxEdit = document.getElementById('dblogBlocksContainer');
+        const boxPrev = document.getElementById('dblogWebPreview');
+        const tEdit = document.getElementById('dblogTabEdit');
+        const tPrev = document.getElementById('dblogTabPreview');
+        if (mode === 'preview') {
+            renderWebPreview();
+            if (boxEdit) boxEdit.style.display = 'none';
+            if (boxPrev) boxPrev.style.display = 'block';
+            if (tEdit) tEdit.classList.remove('active');
+            if (tPrev) tPrev.classList.add('active');
+        } else {
+            if (boxEdit) boxEdit.style.display = 'grid';
+            if (boxPrev) boxPrev.style.display = 'none';
+            if (tEdit) tEdit.classList.add('active');
+            if (tPrev) tPrev.classList.remove('active');
+        }
+    };
 
     function renderBlocks() {
         const container = document.getElementById('dblogBlocksContainer');

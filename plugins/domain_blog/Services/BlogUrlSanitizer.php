@@ -18,9 +18,9 @@ final class BlogUrlSanitizer
      */
     public static function sanitizeHttpOrLocalPath(string $url): string
     {
-        // Remove espaços comuns, NBSP (\xC2\xA0) e caracteres invisíveis de cópia/cola (ZWSP, BOM)
+        // Remove espaços comuns, NBSP (\xC2\xA0), caracteres invisíveis (ZWSP, BOM) e aspas/crases acidentais nas pontas
         $url = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $url) ?? $url;
-        $url = preg_replace('/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $url) ?? trim($url);
+        $url = preg_replace('/^[\s\x{00A0}"\'`]+|[\s\x{00A0}"\'`]+$/u', '', $url) ?? trim($url);
         if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url) === 1) {
             return '';
         }
@@ -32,8 +32,19 @@ final class BlogUrlSanitizer
             return $url;
         }
 
-        if (preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false) {
-            return $url;
+        if (preg_match('#^https?://#i', $url) === 1) {
+            if (filter_var($url, FILTER_VALIDATE_URL) !== false) {
+                return $url;
+            }
+            // Permite URLs http(s) válidas com acentos UTF-8 no path/query (ex.: /produto/calça-...)
+            $encoded = preg_replace_callback(
+                '/[^\x21-\x7E]/u',
+                static fn (array $m): string => rawurlencode($m[0]),
+                $url
+            ) ?? $url;
+            if (filter_var($encoded, FILTER_VALIDATE_URL) !== false) {
+                return $encoded;
+            }
         }
 
         return '';
