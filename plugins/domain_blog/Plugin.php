@@ -82,9 +82,21 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $catalogProvider = $runtime->has(BlogProductCatalogProviderInterface::class)
                 ? $runtime->make(BlogProductCatalogProviderInterface::class)
                 : null;
+            $moneyFormatter = null;
+            try {
+                if (method_exists($runtime, 'getLink')) {
+                    $i18n = $runtime->getLink('core.i18n');
+                    if (is_object($i18n) && method_exists($i18n, 'formatFromBase')) {
+                        $moneyFormatter = static fn (float $v): string => (string)$i18n->formatFromBase($v);
+                    }
+                }
+            } catch (Throwable) {
+                $moneyFormatter = null;
+            }
             $registry = BlockRendererRegistry::createDefault(
                 $catalogProvider instanceof BlogProductCatalogProviderInterface ? $catalogProvider : null,
-                $runtime->make(BlockStyleRendererInterface::class)
+                $runtime->make(BlockStyleRendererInterface::class),
+                $moneyFormatter
             );
             $runtime->dispatchHook('domain_blog.blocks.register', $registry);
             return $registry;

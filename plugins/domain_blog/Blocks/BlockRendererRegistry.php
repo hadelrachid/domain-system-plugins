@@ -29,9 +29,13 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
         }
     }
 
+    /**
+     * @param ?\Closure(float): string $moneyFormatter
+     */
     public static function createDefault(
         ?BlogProductCatalogProviderInterface $catalogProvider = null,
-        ?BlockStyleRendererInterface $styleRenderer = null
+        ?BlockStyleRendererInterface $styleRenderer = null,
+        ?\Closure $moneyFormatter = null
     ): self {
         $styler = $styleRenderer ?? new BlogBlockStyleRenderer();
         return new self([
@@ -42,7 +46,7 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
             new TableBlockRenderer($styler),
             new ProsConsBlockRenderer(),
             new FaqBlockRenderer(),
-            new ProductOfferCardBlockRenderer($catalogProvider),
+            new ProductOfferCardBlockRenderer($catalogProvider, $moneyFormatter),
             new CtaBannerBlockRenderer($styler),
         ]);
     }

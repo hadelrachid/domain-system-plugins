@@ -796,4 +796,26 @@ MD;
         $this->assertStringContainsString('sandbox="allow-same-origin"', $editBody);
         $this->assertStringContainsString('setPreviewViewport(\'mobile\')', $editBody);
     }
+
+    public function testProductOfferCardUsesInjectedMultiCurrencyFormatter(): void
+    {
+        $eurRegistry = BlockRendererRegistry::createDefault(
+            null,
+            null,
+            static fn (float $v): string => number_format($v, 2, ',', '.') . ' €'
+        );
+
+        $html = $eurRegistry->renderAll([
+            new ContentBlockDto('product_offer', [
+                'title'         => 'Pantalón Montaria',
+                'product_url'   => '/produto/pantalon-montaria',
+                'price_brl'     => 19.90,
+                'was_price_brl' => 29.90,
+            ], 0),
+        ]);
+
+        $this->assertStringContainsString('19,90 €', $html);
+        $this->assertStringContainsString('29,90 €', $html);
+        $this->assertStringNotContainsString('R$', $html);
+    }
 }

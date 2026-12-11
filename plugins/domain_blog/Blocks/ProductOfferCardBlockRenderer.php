@@ -15,8 +15,12 @@ use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
  */
 final class ProductOfferCardBlockRenderer implements ContentBlockRendererInterface
 {
+    /**
+     * @param ?\Closure(float): string $moneyFormatter
+     */
     public function __construct(
-        private readonly ?BlogProductCatalogProviderInterface $catalogProvider = null
+        private readonly ?BlogProductCatalogProviderInterface $catalogProvider = null,
+        private readonly ?\Closure $moneyFormatter = null
     ) {
     }
 
@@ -97,13 +101,14 @@ final class ProductOfferCardBlockRenderer implements ContentBlockRendererInterfa
         }
         $html .= '<h3 class="dblog-offer-title">' . $esc($title) . '</h3>';
         if ($priceBrl > 0.0) {
+            $fmt = $this->moneyFormatter ?? static fn (float $v): string => 'R$ ' . number_format($v, 2, ',', '.');
             $html .= '<div class="dblog-offer-prices">';
             if ($wasPriceBrl > $priceBrl) {
                 $disc = (int)round((1 - ($priceBrl / $wasPriceBrl)) * 100);
-                $html .= '<span class="dblog-offer-was">R$ ' . number_format($wasPriceBrl, 2, ',', '.') . '</span>';
+                $html .= '<span class="dblog-offer-was">' . $esc($fmt($wasPriceBrl)) . '</span>';
                 $html .= '<span class="dblog-offer-disc">-' . $disc . '%</span>';
             }
-            $html .= '<strong class="dblog-offer-now">R$ ' . number_format($priceBrl, 2, ',', '.') . '</strong>';
+            $html .= '<strong class="dblog-offer-now">' . $esc($fmt($priceBrl)) . '</strong>';
             $html .= '</div>';
         }
         $html .= '<a href="' . $esc($trackedUrl) . '" class="dblog-offer-cta" rel="noopener">' . $esc($ctaLabel) . '</a>';
