@@ -10,15 +10,18 @@ use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
 use DomainSystem\Plugins\domain_blog\Blocks\BlockRendererRegistry;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogAdminController;
 use DomainSystem\Plugins\domain_blog\Controllers\BlogFrontController;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
+use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogCategoryRepository;
 use DomainSystem\Plugins\domain_blog\Repositories\PdoBlogPostRepository;
+use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 use Throwable;
 
 /**
- * Plugin Ring 3: DomainBlog — Motor de Artigos, Reviews e Landing Pages em Blocos (OCP / DIP).
+ * Plugin Ring 3: DomainBlog — Portal Editorial, Categorias, Reviews & Landing Pages em Blocos (OCP / DIP).
  */
 final class Plugin extends AbstractPlugin implements OsExtensionInterface
 {
@@ -42,6 +45,14 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new PdoBlogPostRepository($runtime->getLink('core.db'));
         });
 
+        $runtime->singleton(BlogCategoryRepositoryInterface::class, static function () use ($runtime): BlogCategoryRepositoryInterface {
+            return new PdoBlogCategoryRepository($runtime->getLink('core.db'));
+        });
+
+        $runtime->singleton(BlogReadingTimeCalculator::class, static function (): BlogReadingTimeCalculator {
+            return new BlogReadingTimeCalculator();
+        });
+
         $runtime->singleton(BlockRendererRegistry::class, static function (): BlockRendererRegistry {
             return BlockRendererRegistry::createDefault();
         });
@@ -49,23 +60,32 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->singleton(BlogAdminController::class, static function () use ($runtime): BlogAdminController {
             return new BlogAdminController(
                 repo: $runtime->make(BlogPostRepositoryInterface::class),
-                session: $runtime->getLink('core.session')
+                session: $runtime->getLink('core.session'),
+                categoryRepo: $runtime->make(BlogCategoryRepositoryInterface::class),
+                readingTime: $runtime->make(BlogReadingTimeCalculator::class)
             );
         });
 
         $runtime->singleton(BlogFrontController::class, static function () use ($runtime): BlogFrontController {
             return new BlogFrontController(
                 repo: $runtime->make(BlogPostRepositoryInterface::class),
-                renderer: $runtime->make(BlockRendererRegistry::class)
+                renderer: $runtime->make(BlockRendererRegistry::class),
+                categoryRepo: $runtime->make(BlogCategoryRepositoryInterface::class),
+                readingTime: $runtime->make(BlogReadingTimeCalculator::class)
             );
         });
 
         $runtime->onHook('admin.menu', static function (array $menus, string $role = 'guest'): array {
             if ($role === 'admin') {
                 $menus[] = [
-                    'title' => 'Blog & Landing Pages',
-                    'url'   => '/admin/blog',
-                    'icon'  => '✍️',
+                    'title'   => 'Blog & Landing Pages',
+                    'url'     => '#',
+                    'icon'    => '✍️',
+                    'submenu' => [
+                        ['title' => 'Todos os Artigos', 'url' => '/admin/blog', 'icon' => '📝'],
+                        ['title' => 'Novo Artigo', 'url' => '/admin/blog/new?type=article', 'icon' => '➕'],
+                        ['title' => 'Categorias', 'url' => '/admin/blog/categories', 'icon' => '🏷️'],
+                    ],
                 ];
             }
             return $menus;
@@ -77,8 +97,12 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/blog/{id}/edit', [BlogAdminController::class, 'edit'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/save', [BlogAdminController::class, 'save'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/delete', [BlogAdminController::class, 'delete'], 'domain_blog', ['admin']);
+            $router->addRoute('GET', '/admin/blog/categories', [BlogAdminController::class, 'categories'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/categories/save', [BlogAdminController::class, 'saveCategory'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/categories/{id}/delete', [BlogAdminController::class, 'deleteCategory'], 'domain_blog', ['admin']);
 
             $router->addRoute('GET', '/blog', [BlogFrontController::class, 'index'], 'domain_blog');
+            $router->addRoute('GET', '/blog/categoria/{slug}', [BlogFrontController::class, 'byCategory'], 'domain_blog');
             $router->addRoute('GET', '/blog/{slug}', [BlogFrontController::class, 'showPost'], 'domain_blog');
             $router->addRoute('GET', '/lp/{slug}', [BlogFrontController::class, 'showLandingPage'], 'domain_blog');
         });
@@ -106,6 +130,15 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                         'lastmod'    => substr((string)($post->updatedAt ?? $post->publishedAt ?? date('Y-m-d')), 0, 10),
                         'changefreq' => 'weekly',
                         'priority'   => $post->type === BlogPostDto::TYPE_LANDING_PAGE ? '0.9' : '0.8',
+                    ];
+                }
+                /** @var BlogCategoryRepositoryInterface $catRepo */
+                $catRepo = $runtime->make(BlogCategoryRepositoryInterface::class);
+                foreach ($catRepo->listAll() as $cat) {
+                    $urls[] = [
+                        'loc'        => $cleanBase . '/blog/categoria/' . $cat->slug,
+                        'changefreq' => 'weekly',
+                        'priority'   => '0.7',
                     ];
                 }
             } catch (Throwable $e) {

@@ -132,8 +132,12 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             $params[':type'] = (string)$filters['type'];
         }
         if (!empty($filters['category'])) {
-            $where[] = 'category = :category';
-            $params[':category'] = (string)$filters['category'];
+            $where[] = 'LOWER(category) = LOWER(:category)';
+            $params[':category'] = trim((string)$filters['category']);
+        }
+        if (!empty($filters['q'])) {
+            $where[] = '(LOWER(title) LIKE LOWER(:q) OR LOWER(COALESCE(excerpt, \'\')) LIKE LOWER(:q))';
+            $params[':q'] = '%' . trim((string)$filters['q']) . '%';
         }
 
         $sql = 'SELECT * FROM blog_posts';
@@ -153,6 +157,52 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             }
         }
         return $result;
+    }
+
+    public function countPublished(array $filters = []): int
+    {
+        $this->ensureSchema();
+        $where = ['status = :status'];
+        $params = [':status' => 'published'];
+
+        if (!empty($filters['type'])) {
+            $where[] = 'type = :type';
+            $params[':type'] = (string)$filters['type'];
+        }
+        if (!empty($filters['category'])) {
+            $where[] = 'LOWER(category) = LOWER(:category)';
+            $params[':category'] = trim((string)$filters['category']);
+        }
+        if (!empty($filters['q'])) {
+            $where[] = '(LOWER(title) LIKE LOWER(:q) OR LOWER(COALESCE(excerpt, \'\')) LIKE LOWER(:q))';
+            $params[':q'] = '%' . trim((string)$filters['q']) . '%';
+        }
+
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM blog_posts WHERE ' . implode(' AND ', $where));
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    }
+
+    public function listRelated(int $excludeId, string $category, int $limit = 3): array
+    {
+        $this->ensureSchema();
+        $limit = max(1, min(12, $limit));
+        $stmt = $this->pdo->prepare(
+            "SELECT * FROM blog_posts
+             WHERE status = 'published' AND type = 'article' AND id != :exclude AND LOWER(category) = LOWER(:cat)
+             ORDER BY COALESCE(published_at, created_at) DESC, id DESC
+             LIMIT {$limit}"
+        );
+        $stmt->execute([':exclude' => $excludeId, ':cat' => trim($category)]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        $out = [];
+        foreach ($rows as $r) {
+            if (is_array($r)) {
+                $out[] = BlogPostDto::fromRow($r);
+            }
+        }
+        return $out;
     }
 
     public function delete(int $id): bool

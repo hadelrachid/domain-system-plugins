@@ -50,8 +50,29 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     <input type="text" name="slug" value="<?= $esc($post->slug) ?>" placeholder="gerado-automaticamente" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
                 </div>
                 <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Categoria</label>
-                    <input type="text" name="category" value="<?= $esc($post->category) ?>" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                    <label style="display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">
+                        <span>Categoria</span>
+                        <a href="<?= $esc($baseUrl) ?>/admin/blog/categories" style="color: #7dd3fc; text-decoration: none; font-size: 11px;">+ Gerenciar</a>
+                    </label>
+                    <?php
+                    $catList = (isset($categories) && is_array($categories)) ? $categories : [];
+                    $currentCatName = trim($post->category) !== '' ? $post->category : 'Geral';
+                    $hasCurrentInList = false;
+                    foreach ($catList as $cObj) {
+                        if (strcasecmp($cObj->name, $currentCatName) === 0) {
+                            $hasCurrentInList = true;
+                            break;
+                        }
+                    }
+                    ?>
+                    <select name="category" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 10px; border-radius: 6px; box-sizing: border-box;">
+                        <?php if (!$hasCurrentInList): ?>
+                            <option value="<?= $esc($currentCatName) ?>" selected><?= $esc($currentCatName) ?></option>
+                        <?php endif; ?>
+                        <?php foreach ($catList as $cObj): ?>
+                            <option value="<?= $esc($cObj->name) ?>" <?= strcasecmp($currentCatName, $cObj->name) === 0 ? 'selected' : '' ?>><?= $esc($cObj->name) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Imagem de Capa (URL)</label>

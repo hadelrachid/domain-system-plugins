@@ -67,8 +67,19 @@ $ogType = $post->type === 'landing_page' ? 'website' : 'article';
 <body>
     <article class="dblog-article">
         <?php if ($post->type === 'article'): ?>
+            <?php
+            $pubBr = isset($readingTime) ? $readingTime->formatPublishedBr($post->publishedAt ?? $post->createdAt) : '';
+            $readMins = isset($readingTime) ? $readingTime->estimateMinutes($post) : 1;
+            $catHref = (isset($categoryDto) && $categoryDto !== null)
+                ? ($baseUrl . '/blog/categoria/' . $categoryDto->slug)
+                : ($baseUrl . '/blog?cat=' . rawurlencode($post->category));
+            ?>
             <div style="margin-bottom: 12px;"><a href="<?= $esc($baseUrl . '/blog') ?>" style="color: #475569; text-decoration: none; font-size: 13px; font-weight: 600;">← Voltar ao Blog</a></div>
-            <div style="font-size: 12.5px; color: #d97706; font-weight: 700; text-transform: uppercase;"><?= $esc($post->category) ?></div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 12.5px; color: #64748b; margin-bottom: 6px;">
+                <a href="<?= $esc($catHref) ?>" style="background: #fef3c7; color: #92400e; padding: 3px 9px; border-radius: 99px; font-weight: 800; text-transform: uppercase; text-decoration: none; font-size: 11px;"><?= $esc($post->category) ?></a>
+                <?php if ($pubBr !== ''): ?><span>📅 Publicado em <?= $esc($pubBr) ?></span><?php endif; ?>
+                <span>⏱️ <?= $readMins ?> min de leitura</span>
+            </div>
         <?php endif; ?>
         <h1 style="margin: 6px 0 12px; font-size: clamp(26px, 4vw, 38px); line-height: 1.2;"><?= $esc($post->title) ?></h1>
         <?php if ($post->coverImageUrl !== ''): ?>
@@ -78,6 +89,31 @@ $ogType = $post->type === 'landing_page' ? 'website' : 'article';
         <div class="dblog-content">
             <?= $renderedBlocks ?>
         </div>
+
+        <?php if (!empty($post->tags)): ?>
+            <div style="margin-top: 28px; display: flex; flex-wrap: wrap; gap: 6px;">
+                <?php foreach ($post->tags as $t): ?>
+                    <span style="background: #e2e8f0; color: #334155; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;">#<?= $esc($t) ?></span>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!empty($relatedPosts) && is_array($relatedPosts)): ?>
+            <section style="margin-top: 44px; padding-top: 24px; border-top: 2px solid rgba(15,23,42,0.08);">
+                <h2 style="margin: 0 0 16px; font-size: 20px;">Artigos Relacionados em <?= $esc($post->category) ?></h2>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;">
+                    <?php foreach ($relatedPosts as $rp): ?>
+                        <?php $rpUrl = $baseUrl . '/blog/' . $rp->slug; ?>
+                        <a href="<?= $esc($rpUrl) ?>" style="display: block; background: #fff; border: 1px solid rgba(15,23,42,0.1); border-radius: 10px; padding: 14px; text-decoration: none; color: #0f172a;">
+                            <strong style="display: block; font-size: 15px; line-height: 1.35; margin-bottom: 6px;"><?= $esc($rp->title) ?></strong>
+                            <?php if ($rp->excerpt !== ''): ?>
+                                <span style="font-size: 12.5px; color: #64748b;"><?= $esc(mb_substr($rp->excerpt, 0, 90)) ?>...</span>
+                            <?php endif; ?>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+        <?php endif; ?>
     </article>
 </body>
 </html>

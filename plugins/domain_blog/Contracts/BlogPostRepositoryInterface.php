@@ -29,5 +29,15 @@ interface BlogPostRepositoryInterface
      */
     public function listAll(array $filters = [], int $limit = 50, int $offset = 0): array;
 
+    /**
+     * @param array<string, mixed> $filters
+     */
+    public function countPublished(array $filters = []): int;
+
+    /**
+     * @return list<BlogPostDto>
+     */
+    public function listRelated(int $excludeId, string $category, int $limit = 3): array;
+
     public function delete(int $id): bool;
 }

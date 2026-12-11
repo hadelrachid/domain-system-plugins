@@ -9,26 +9,54 @@ use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\ViewResponse;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use DomainSystem\Plugins\domain_blog\DTO\ContentBlockDto;
+use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
 use Throwable;
 
 /**
- * Controlador Administrativo do DomainBlog (Artigos, Reviews & Landing Pages em Blocos).
+ * Controlador Administrativo do DomainBlog (Lista de Artigos, Categorias & Editor em Blocos).
  */
 final class BlogAdminController
 {
+    private readonly BlogReadingTimeCalculator $readingTime;
+
     public function __construct(
         private readonly BlogPostRepositoryInterface $repo,
-        private readonly SessionManagerInterface $session
+        private readonly SessionManagerInterface $session,
+        private readonly ?BlogCategoryRepositoryInterface $categoryRepo = null,
+        ?BlogReadingTimeCalculator $readingTime = null
     ) {
+        $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
     }
 
     public function index(Request $request): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
-        $posts = $this->repo->listAll([], 100, 0);
+        $filterCat = trim((string)$request->input('category', ''));
+        $filterType = trim((string)$request->input('type', ''));
+        $filterStatus = trim((string)$request->input('status', ''));
+        $filterQ = trim((string)$request->input('q', ''));
+
+        $filters = [];
+        if ($filterCat !== '') {
+            $filters['category'] = $filterCat;
+        }
+        if (in_array($filterType, [BlogPostDto::TYPE_ARTICLE, BlogPostDto::TYPE_LANDING_PAGE], true)) {
+            $filters['type'] = $filterType;
+        }
+        if (in_array($filterStatus, ['draft', 'published'], true)) {
+            $filters['status'] = $filterStatus;
+        }
+        if ($filterQ !== '') {
+            $filters['q'] = $filterQ;
+        }
+
+        $posts = $this->repo->listAll($filters, 100, 0);
+        $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
 
         $flashSuccess = $this->session->get('flash_success');
         $flashError = $this->session->get('flash_error');
@@ -39,10 +67,91 @@ final class BlogAdminController
             'title'        => 'DomainBlog — Artigos & Landing Pages',
             'baseUrl'      => $baseUrl,
             'posts'        => $posts,
+            'categories'   => $categories,
+            'filterCat'    => $filterCat,
+            'filterType'   => $filterType,
+            'filterStatus' => $filterStatus,
+            'filterQ'      => $filterQ,
+            'readingTime'  => $this->readingTime,
             'csrfToken'    => $this->session->getCsrfToken(),
             'flashSuccess' => is_string($flashSuccess) ? $flashSuccess : null,
             'flashError'   => is_string($flashError) ? $flashError : null,
         ]), true);
+    }
+
+    public function categories(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
+
+        $flashSuccess = $this->session->get('flash_success');
+        $flashError = $this->session->get('flash_error');
+        $this->session->remove('flash_success');
+        $this->session->remove('flash_error');
+
+        return new ViewResponse($this->renderView(dirname(__DIR__) . '/views/admin/categories.php', [
+            'title'        => 'Categorias do Blog — DomainBlog',
+            'baseUrl'      => $baseUrl,
+            'categories'   => $categories,
+            'csrfToken'    => $this->session->getCsrfToken(),
+            'flashSuccess' => is_string($flashSuccess) ? $flashSuccess : null,
+            'flashError'   => is_string($flashError) ? $flashError : null,
+        ]), true);
+    }
+
+    public function saveCategory(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        $token = (string)$request->input('csrf_token', (string)$request->input('_csrf', ''));
+        if ($token === '' || !hash_equals((string)$this->session->getCsrfToken(), $token)) {
+            $this->session->set('flash_error', 'Token de segurança inválido.');
+            return Response::redirect($baseUrl . '/admin/blog/categories');
+        }
+
+        if ($this->categoryRepo === null) {
+            $this->session->set('flash_error', 'Repositório de categorias indisponível.');
+            return Response::redirect($baseUrl . '/admin/blog/categories');
+        }
+
+        try {
+            $name = trim((string)$request->input('name', ''));
+            if (mb_strlen($name) < 2) {
+                throw new \InvalidArgumentException('Informe um nome com pelo menos 2 caracteres.');
+            }
+            $rawSlug = trim((string)$request->input('slug', ''));
+            $slug = $rawSlug !== '' ? BlogCategoryDto::generateSlug($rawSlug) : BlogCategoryDto::generateSlug($name);
+            $desc = trim((string)$request->input('description', ''));
+            $color = BlogCategoryDto::sanitizeColor((string)$request->input('color', '#d97706'));
+
+            $this->categoryRepo->save(new BlogCategoryDto(
+                name: $name,
+                slug: $slug,
+                description: $desc,
+                color: $color
+            ));
+            $this->session->set('flash_success', "✅ Categoria \"{$name}\" salva com sucesso.");
+        } catch (Throwable $e) {
+            $this->session->set('flash_error', 'Erro ao salvar categoria: ' . $e->getMessage());
+        }
+
+        return Response::redirect($baseUrl . '/admin/blog/categories');
+    }
+
+    public function deleteCategory(Request $request, int|string $id): ResponseInterface
+    {
+        $id = (int)$id;
+        $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        $token = (string)$request->input('csrf_token', (string)$request->input('_csrf', ''));
+        if ($token === '' || !hash_equals((string)$this->session->getCsrfToken(), $token)) {
+            $this->session->set('flash_error', 'Token de segurança inválido.');
+            return Response::redirect($baseUrl . '/admin/blog/categories');
+        }
+
+        if ($this->categoryRepo !== null) {
+            $this->categoryRepo->delete($id);
+            $this->session->set('flash_success', "🗑️ Categoria #{$id} removida.");
+        }
+        return Response::redirect($baseUrl . '/admin/blog/categories');
     }
 
     public function create(Request $request): ResponseInterface
@@ -52,12 +161,14 @@ final class BlogAdminController
         if (!in_array($defaultType, [BlogPostDto::TYPE_ARTICLE, BlogPostDto::TYPE_LANDING_PAGE], true)) {
             $defaultType = BlogPostDto::TYPE_ARTICLE;
         }
+        $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
 
         return new ViewResponse($this->renderView(dirname(__DIR__) . '/views/admin/editor.php', [
-            'title'     => 'Novo Conteúdo — DomainBlog',
-            'baseUrl'   => $baseUrl,
-            'post'      => new BlogPostDto(title: '', slug: '', type: $defaultType),
-            'csrfToken' => $this->session->getCsrfToken(),
+            'title'      => 'Novo Conteúdo — DomainBlog',
+            'baseUrl'    => $baseUrl,
+            'post'       => new BlogPostDto(title: '', slug: '', type: $defaultType),
+            'categories' => $categories,
+            'csrfToken'  => $this->session->getCsrfToken(),
         ]), true);
     }
 
@@ -70,12 +181,14 @@ final class BlogAdminController
             $this->session->set('flash_error', "Conteúdo #{$id} não encontrado.");
             return Response::redirect($baseUrl . '/admin/blog');
         }
+        $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
 
         return new ViewResponse($this->renderView(dirname(__DIR__) . '/views/admin/editor.php', [
-            'title'     => 'Editar: ' . $post->title,
-            'baseUrl'   => $baseUrl,
-            'post'      => $post,
-            'csrfToken' => $this->session->getCsrfToken(),
+            'title'      => 'Editar: ' . $post->title,
+            'baseUrl'    => $baseUrl,
+            'post'       => $post,
+            'categories' => $categories,
+            'csrfToken'  => $this->session->getCsrfToken(),
         ]), true);
     }
 
@@ -134,13 +247,15 @@ final class BlogAdminController
                 }
             }
 
+            $categoryName = trim((string)$request->input('category', 'Geral')) ?: 'Geral';
+
             $post = new BlogPostDto(
                 title: $title,
                 slug: $slug,
                 type: $type,
                 excerpt: trim((string)$request->input('excerpt', '')),
                 coverImageUrl: $safeCover,
-                category: trim((string)$request->input('category', 'Geral')) ?: 'Geral',
+                category: $categoryName,
                 tags: $tags,
                 blocks: $blocks,
                 status: $status,

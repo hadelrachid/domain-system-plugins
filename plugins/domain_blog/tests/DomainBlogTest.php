@@ -151,4 +151,63 @@ final class DomainBlogTest extends TestCase
         $repoViaConn = new PdoBlogPostRepository($connMock);
         $this->assertNotNull($repoViaConn->findBySlug('campanha-meias-inverno'));
     }
+
+    public function testCategoriesEditorialHomeReadingTimeAndRelatedPosts(): void
+    {
+        $catRepo = new \DomainSystem\Plugins\domain_blog\Repositories\PdoBlogCategoryRepository($this->pdo, false);
+        $catId = $catRepo->save(new \DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto(
+            name: 'Pet Shop',
+            slug: 'pet-shop',
+            description: 'Guias de coleiras e peitorais para cães.',
+            color: '#059669'
+        ));
+        $this->assertGreaterThan(0, $catId);
+
+        $id1 = $this->repo->save(new BlogPostDto(
+            title: 'Como escolher a melhor coleira peitoral',
+            slug: 'melhor-coleira-peitoral',
+            type: BlogPostDto::TYPE_ARTICLE,
+            excerpt: 'Guia completo de segurança para passeios.',
+            category: 'Pet Shop',
+            blocks: [new ContentBlockDto('paragraph', ['text' => str_repeat('coleira segura para passeio ', 90)], 0)],
+            status: 'published',
+            publishedAt: '2026-12-10 18:30:00'
+        ));
+        $this->repo->save(new BlogPostDto(
+            title: 'Coleira refletiva noturna vale a pena?',
+            slug: 'coleira-refletiva-noturna',
+            type: BlogPostDto::TYPE_ARTICLE,
+            excerpt: 'Comparativo de visibilidade noturna.',
+            category: 'Pet Shop',
+            status: 'published',
+            publishedAt: '2026-12-10 19:00:00'
+        ));
+
+        $calc = new \DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator();
+        $post1 = $this->repo->findById($id1);
+        $this->assertNotNull($post1);
+        $this->assertGreaterThanOrEqual(2, $calc->estimateMinutes($post1));
+        $this->assertSame('10/12/2026 às 18:30', $calc->formatPublishedBr($post1->publishedAt));
+
+        $front = new BlogFrontController($this->repo, $this->registry, $catRepo, $calc);
+
+        // Home editorial (/blog) exibe destaque, data/hora e seção Pet Shop
+        $homeResp = $front->index(new Request());
+        $this->assertSame(200, $homeResp->getStatusCode());
+        $homeHtml = $homeResp->getContent();
+        $this->assertStringContainsString('Pet Shop', $homeHtml);
+        $this->assertStringContainsString('10/12/2026 às 19:00', $homeHtml);
+        $this->assertStringContainsString('min de leitura', $homeHtml);
+
+        // Página de categoria (/blog/categoria/pet-shop)
+        $catResp = $front->byCategory(new Request(), 'pet-shop');
+        $this->assertSame(200, $catResp->getStatusCode());
+        $this->assertStringContainsString('Guias de coleiras e peitorais para cães.', $catResp->getContent());
+
+        // Página do artigo exibe Artigos Relacionados da mesma categoria
+        $postResp = $front->showPost(new Request(), 'melhor-coleira-peitoral');
+        $this->assertSame(200, $postResp->getStatusCode());
+        $this->assertStringContainsString('Artigos Relacionados em Pet Shop', $postResp->getContent());
+        $this->assertStringContainsString('Coleira refletiva noturna vale a pena?', $postResp->getContent());
+    }
 }
