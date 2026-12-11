@@ -1,12 +1,19 @@
-# DomainDrop (`v2.10.21`)
+# DomainDrop (`v2.12.3`)
 
 > Official **Stable & Certified** extension for the **[Domain-System OS](https://github.com/hadelrachid/domain-system)** ecosystem.
 
-Autonomous dropshipping engine built on **SOLID** architecture, integrated with the official AliExpress API (ISV App / OAuth2), featuring dynamic pricing, electrical & grid product variants, interactive Markdown tabs, and a reactive admin interface.
+Hybrid **International Dropshipping (Official AliExpress API) + Own Physical Inventory (`OWN_*`)** engine built on **SOLID** architecture, featuring dynamic pricing, configurable storefront departments, Human vs SEO Bot Demand Intelligence, and Google Merchant Listings compliance.
 
 ---
 
-## ✨ Key Features (`v2.10.21`)
+## ✨ Key Features (`v2.12.3`)
+
+- **Hybrid Mode: Dropshipping + Own Physical Inventory (`OWN_*`):**
+  - Create own-inventory physical products directly in the admin panel, automatic stock decrement on `payment.approved` with auto-pause at zero, AliExpress API dispatch isolation for `OWN_*`, and visual own-stock badges.
+- **Configurable Storefront Departments:**
+  - Enable or disable specific categories in settings to immediately update storefront menus and filters.
+- **Google Merchant Listings & SEO (`seo v2.9.16`):**
+  - Schema.org `Product` with BR CDC 7-day return policy (`FreeReturn`), `OfferShippingDetails`, brand/GTIN/MPN, and strictly real customer reviews.
 
 - **SOLID Architecture & Assembly Line (`ProductAssemblyLine`):**
   - Modular catalog mining and normalization pipeline (`CandidateNormalizationStation`, `CatalogPackagingStation`, `LinkProductScraperService`).
@@ -28,7 +35,7 @@ Autonomous dropshipping engine built on **SOLID** architecture, integrated with 
 
 - **Domain-System OS (CockPit)** version 2.9 or higher.
 - **PHP 8.2+** with native `pdo`, `curl`, `json`, and `zip` extensions enabled (zero external dependencies).
-- **DomainCommerce (`v2.8.8+`)** for multi-gateway checkout settlement (Pix, Cards, PayPal, Stripe).
+- **DomainCommerce (`v2.10.7+`)** for multi-gateway checkout settlement (Pix, Cards, PayPal, Stripe).
 
 ---
 

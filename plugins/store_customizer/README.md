@@ -1,4 +1,4 @@
-# Store Customizer (`store_customizer`)
+# Store Customizer (`store_customizer` `v1.0.2`)
 
 Plugin Ring 3 de **Identidade Visual White-Label** para o **DomainSystem + FlexTheme + DomainDrop**.
 

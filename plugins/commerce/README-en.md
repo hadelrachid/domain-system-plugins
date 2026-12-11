@@ -1,4 +1,4 @@
-# DomainCommerce (`v2.8.18`)
+# DomainCommerce (`v2.10.7`)
 
 > Official **Stable & Certified** extension for the **[Domain-System OS](https://github.com/hadelrachid/domain-system)** ecosystem.
 
@@ -6,12 +6,11 @@ Decoupled e-commerce engine, multi-gateway checkout, and financial settlement co
 
 ---
 
-## ✨ Key Features (`v2.8.18`)
+## ✨ Key Features (`v2.10.7`)
 
 - **Multi-Gateway Payment Settlement:**
-  - **Mercado Pago:** Instant Pix (in-page QR Code & Copy-Paste), Credit Cards up to 12x, Boleto, and Checkout Pro, with HMAC Webhook Secret (`x-signature`), Production/Sandbox radio selector, and live credential diagnostics.
-  - **PayPal:** Official Orders v2 global checkout integration with enforced SSL peer/host verification (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`) and live OAuth2 connection test.
-  - **Stripe:** Official international card & Apple Pay checkout with restricted key (`rk_live_`) support and strict SSL enforcement.
+  - **Mercado Pago:** Instant Pix (in-page QR Code & Copy-Paste), Credit Cards up to 12x, Boleto, Checkout Pro, and **1-click Refunds API** with transactional `commerce_refunds` ledger (`FOR UPDATE` + idempotency), HMAC Webhook Secret (`x-signature`), and live credential diagnostics.
+  - **InfinitePay, PayPal & Stripe:** Official PayPal Orders v2, Stripe (`rk_live_`), and InfinitePay integrations with enforced SSL peer/host verification (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`).
   - **Affiliate Webhooks:** Idempotent webhook processing for Hotmart, Eduzz, Monetizze, and ClickBank.
 - **📧 Real-Time Merchant Sales Email Alerts:**
   - Instant email alerts to any configured inbox (e.g. Gmail) on every **checkout attempt** (pending Pix/checkout or declined payment) and every **approved sale** (with direct admin order/dispatch links).
@@ -23,7 +22,7 @@ Decoupled e-commerce engine, multi-gateway checkout, and financial settlement co
 - **Event-Driven Ecosystem Bridge:**
   - Decoupled integration with **DomainDrop** (physical/dropshipping orders) and **Academy LMS** (automated student enrollment) via `payment.approved` and `payment.refunded` events.
 - **High Performance:**
-  - Ultra-lightweight package (~93 KB, pure native PHP 8.2), engineered to preserve **97% Mobile / 94% Desktop** Google PageSpeed scores.
+  - Ultra-lightweight package (pure native PHP 8.2), engineered to preserve **100% Mobile / 100% Desktop** Google PageSpeed scores.
 
 ---
 

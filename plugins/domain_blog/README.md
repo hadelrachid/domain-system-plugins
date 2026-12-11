@@ -1,4 +1,4 @@
-# DomainBlog (`domain_blog`)
+# DomainBlog (`domain_blog` `v1.1.1`)
 
 Plugin Ring 3 de **Blog, Reviews e Landing Pages em Blocos** para o **DomainSystem** (ideal para marketing de conteúdo e subdomínios dedicados como `https://blog.rachidd.com/`).
 

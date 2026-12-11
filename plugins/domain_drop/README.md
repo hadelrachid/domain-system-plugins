@@ -1,12 +1,19 @@
-# DomainDrop (`v2.10.21`)
+# DomainDrop (`v2.12.3`)
 
 > Extensão oficial **Estável e Homologada** para o ecossistema **[Domain-System OS](https://github.com/hadelrachid/domain-system)**.
 
-Motor autônomo de dropshipping com arquitetura **SOLID**, integrado à API oficial do AliExpress (App ISV / OAuth2), precificação inteligente, variações elétricas e de grade, abas interativas em Markdown e interface administrativa reativa.
+Motor híbrido de **Dropshipping Internacional (API Oficial AliExpress) + Estoque Próprio Físico (`OWN_*`)** com arquitetura **SOLID**, precificação inteligente, categorias configuráveis na vitrine, Inteligência de Demanda (Humanos vs Robôs SEO) e conformidade Google Merchant Listings.
 
 ---
 
-## ✨ Principais Recursos (`v2.10.21`)
+## ✨ Principais Recursos (`v2.12.3`)
+
+- **Modo Híbrido: Dropshipping + Estoque Próprio Físico (`OWN_*`):**
+  - Cadastro de produtos próprios direto pelo painel (`📦 + Produto Próprio`), baixa automática de estoque no `payment.approved` com pausa automática ao zerar, bloqueio de despacho AliExpress para itens `OWN_*` e badge visual de estoque próprio.
+- **Controle de Categorias Visíveis na Vitrine:**
+  - Habilite ou desabilite departamentos específicos nas configurações para refletir instantaneamente nos menus e filtros da loja.
+- **Google Merchant Listings & SEO (`seo v2.9.16`):**
+  - Schema.org `Product` com política de devolução CDC 7 dias (`FreeReturn`), `OfferShippingDetails`, marca/GTIN/MPN e reviews reais verificadas.
 
 - **Arquitetura SOLID & Linha de Montagem (`ProductAssemblyLine`):**
   - Mineração e normalização de catálogo estruturadas em estações especializadas (`CandidateNormalizationStation`, `CatalogPackagingStation`, `LinkProductScraperService`).
@@ -28,7 +35,7 @@ Motor autônomo de dropshipping com arquitetura **SOLID**, integrado à API ofic
 
 - **Domain-System OS (CockPit)** versão 2.9 ou superior.
 - **PHP 8.2+** com extensões nativas `pdo`, `curl`, `json` e `zip` habilitadas (arquitetura zero dependências externas).
-- **DomainCommerce (`v2.8.8+`)** para liquidação financeira via Pix, Cartão, PayPal e Stripe.
+- **DomainCommerce (`v2.10.7+`)** para liquidação financeira via Pix, Cartão, PayPal e Stripe.
 
 ---
 

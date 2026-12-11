@@ -1,4 +1,4 @@
-# DomainCommerce (`v2.8.18`)
+# DomainCommerce (`v2.10.7`)
 
 > Extensão oficial **Estável e Homologada** para o ecossistema **[Domain-System OS](https://github.com/hadelrachid/domain-system)**.
 
@@ -6,12 +6,11 @@ Motor de comércio eletrônico, checkout desacoplado e liquidação financeira m
 
 ---
 
-## ✨ Principais Recursos (`v2.8.18`)
+## ✨ Principais Recursos (`v2.10.7`)
 
 - **Liquidação Financeira Multigateway:**
-  - **Mercado Pago:** Pix Instantâneo (QR Code e Copia-e-Cola direto na tela), Cartão de Crédito até 12x, Boleto e Checkout Pro, com Webhook Secret (`x-signature` HMAC), seleção de ambiente Produção/Sandbox via radio buttons e validação em tempo real de credenciais.
-  - **PayPal:** Integração oficial Orders v2 para pagamentos globais com validação estrita de certificados SSL (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`) e teste OAuth2 ao vivo.
-  - **Stripe:** Checkout seguro para cartões nacionais/internacionais e Apple Pay com suporte a chaves restritas (`rk_live_`) e SSL estrito.
+  - **Mercado Pago:** Pix Instantâneo (QR Code e Copia-e-Cola direto na tela), Cartão de Crédito até 12x, Boleto, Checkout Pro e **Refunds API 1-clique** com ledger transacional `commerce_refunds` (`FOR UPDATE` e idempotência), Webhook Secret (`x-signature` HMAC) e validação em tempo real de credenciais.
+  - **InfinitePay, PayPal & Stripe:** Integração oficial PayPal Orders v2, Stripe (`rk_live_`) e InfinitePay com validação estrita de certificados SSL (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`).
   - **Webhooks de Afiliados:** Suporte a notificações idempotentes de Hotmart, Eduzz, Monetizze e ClickBank.
 - **📧 Alertas de Vendas por E-mail para o Lojista:**
   - Notificações instantâneas para qualquer e-mail cadastrado (ex.: Gmail) a cada **tentativa de compra** (Pix gerado, checkout iniciado ou pagamento recusado) e a cada **venda aprovada** (com link direto para despacho/pedidos).
@@ -23,7 +22,7 @@ Motor de comércio eletrônico, checkout desacoplado e liquidação financeira m
 - **Integração Nativa via Eventos:**
   - Conecta-se de forma desacoplada ao **DomainDrop** (produtos físicos/dropshipping) e ao **Academy LMS** (matrículas automáticas em cursos) através do barramento de eventos (`payment.approved`, `payment.refunded`).
 - **Alta Performance:**
-  - Pacote ultraleve (~93 KB, 100% PHP 8.2 nativo), contribuindo para pontuações de **97% Mobile / 94% Desktop** no Google PageSpeed Insights.
+  - Pacote ultraleve (100% PHP 8.2 nativo), contribuindo para pontuações de **100% Mobile / 100% Desktop** no Google PageSpeed Insights.
 
 ---
 
