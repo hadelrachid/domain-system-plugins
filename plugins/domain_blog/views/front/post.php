@@ -68,6 +68,10 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JS
     .dblog-table tbody tr:hover td { background: #fefce8; }
     .dblog-table td.dblog-table-key { font-weight: 800; color: #0f172a; white-space: nowrap; }
 
+    .dblog-quote { margin: 22px 0; padding: 16px 20px; background: #fffbeb; border-left: 4px solid #D4AF37; border-radius: 0 12px 12px 0; color: #1e293b; font-size: 15.5px; line-height: 1.65; }
+    .dblog-list { margin: 0 0 18px; padding-left: 24px; color: #1e293b; font-size: 16px; line-height: 1.75; }
+    .dblog-list li { margin-bottom: 6px; }
+
     .dblog-pros-cons { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 24px 0; }
     .dblog-pros { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 16px 18px; color: #064e3b; }
     .dblog-cons { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 16px 18px; color: #78350f; }

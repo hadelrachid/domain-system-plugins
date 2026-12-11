@@ -736,4 +736,34 @@ final class DomainBlogTest extends TestCase
         $this->assertStringNotContainsString('<script>', $html);
         $this->assertStringNotContainsString('---', $html);
     }
+
+    public function testParagraphBlockRendersFullMarkdownHeadingTableAndBlockquoteSafely(): void
+    {
+        $md = <<<'MD'
+### Guia de Tamanhos — Calça Montaria
+
+Confira as medidas reais em centímetros:
+
+| Tamanho | Cintura | Quadril | Comprimento |
+| :---: | :---: | :---: | :---: |
+| P | 64–72 cm | 88–96 cm | 98–100 cm |
+| M | 72–80 cm | 96–104 cm | 100–102 cm |
+
+> Dica prática: escolha o **tamanho maior** se preferir menos compressão. <script>alert(1)</script>
+MD;
+
+        $html = $this->registry->renderAll([
+            new ContentBlockDto('paragraph', ['text' => $md], 0),
+        ]);
+
+        $this->assertStringContainsString('<h3 class="dblog-heading dblog-h3">Guia de Tamanhos — Calça Montaria</h3>', $html);
+        $this->assertStringContainsString('<p class="dblog-paragraph">Confira as medidas reais em centímetros:</p>', $html);
+        $this->assertStringContainsString('<table class="dblog-table">', $html);
+        $this->assertStringContainsString('<th>Tamanho</th>', $html);
+        $this->assertStringContainsString('<td class="dblog-table-key">P</td>', $html);
+        $this->assertStringContainsString('<blockquote class="dblog-quote">', $html);
+        $this->assertStringContainsString('<strong>tamanho maior</strong>', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringNotContainsString(':---:', $html);
+    }
 }

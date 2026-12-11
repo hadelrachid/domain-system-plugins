@@ -313,7 +313,7 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                 const lv = [2, 3, 4].includes(Number(d.level)) ? Number(d.level) : 2;
                 out += '<h' + lv + ' style="margin:24px 0 10px;' + st + '">' + esc(d.text) + '</h' + lv + '>';
             } else if (b.type === 'paragraph' && (d.text || '').trim()) {
-                out += '<p style="margin:0 0 16px;font-size:16.5px;color:#1e293b;' + st + '">' + formatInlinePreview(d.text) + '</p>';
+                out += renderMarkdownBlockPreview(d.text, st);
             } else if (b.type === 'image' && (d.url || '').trim() && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.url.trim())) {
                 out += '<figure style="margin:20px 0;"><img src="' + esc(d.url.trim()) + '" alt="' + esc(d.alt || d.caption || '') + '" style="width:100%;border-radius:10px;display:block;">'
                     + (d.caption ? '<figcaption style="text-align:center;font-size:13px;color:#64748b;margin-top:6px;">' + esc(d.caption) + '</figcaption>' : '')
@@ -340,9 +340,9 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
                     out += '<div style="width:100%;overflow-x:auto;border-radius:12px;border:1.5px solid rgba(212,175,55,0.5);background:#ffffff;">';
                     out += '<table style="width:100%;border-collapse:collapse;font-size:14px;color:#1e293b;">';
                     if (headers.length) {
-                        out += '<thead><tr>' + headers.map(h => '<th style="background:#0f172a;color:#F0D060;font-weight:800;text-align:left;padding:11px 14px;border-bottom:2px solid #D4AF37;white-space:nowrap;">' + renderInlinePreview(h) + '</th>').join('') + '</tr></thead>';
+                        out += '<thead><tr>' + headers.map(h => '<th style="background:#0f172a;color:#F0D060;font-weight:800;text-align:left;padding:11px 14px;border-bottom:2px solid #D4AF37;white-space:nowrap;">' + formatInlinePreview(h) + '</th>').join('') + '</tr></thead>';
                     }
-                    out += '<tbody>' + rows.map((r, ri) => '<tr style="background:' + (ri % 2 === 1 ? '#f8fafc' : '#ffffff') + ';">' + r.map((c, ci) => '<td style="padding:10px 14px;border-bottom:1px solid rgba(15,23,42,0.08);' + (ci === 0 ? 'font-weight:800;color:#0f172a;white-space:nowrap;' : '') + '">' + renderInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody>';
+                    out += '<tbody>' + rows.map((r, ri) => '<tr style="background:' + (ri % 2 === 1 ? '#f8fafc' : '#ffffff') + ';">' + r.map((c, ci) => '<td style="padding:10px 14px;border-bottom:1px solid rgba(15,23,42,0.08);' + (ci === 0 ? 'font-weight:800;color:#0f172a;white-space:nowrap;' : '') + '">' + formatInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody>';
                     out += '</table></div></figure>';
                 }
             } else if (b.type === 'product_offer' && (d.title || '').trim()) {
@@ -521,6 +521,81 @@ $blocksJson = json_encode($blocksArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_
         syncJson();
         if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
     };
+
+    function renderMarkdownBlockPreview(rawText, extraStyle) {
+        const text = String(rawText || '').trim();
+        if (!/(?:^|\n)\s*(?:#{1,4}\s+|>\s+|(?:\*|-|\d+\.)\s+|\|[^\n]+\|)/.test(text)) {
+            return '<p style="margin:0 0 16px;font-size:16.5px;' + extraStyle + '">' + formatInlinePreview(text) + '</p>';
+        }
+        const isSep = (l) => {
+            const t = String(l || '').trim().replace(/^\|+|\|+$/g, '');
+            if (!t || !t.includes('-')) return false;
+            return t.split('|').every(c => /^:?-{2,}:?$/.test(c.trim()));
+        };
+        const splitC = (l) => String(l || '').trim().replace(/^\|+|\|+$/g, '').split('|').map(s => s.trim());
+        const lines = text.replace(/\r\n?/g, '\n').split('\n');
+        let html = '';
+        let i = 0;
+        while (i < lines.length) {
+            const cur = lines[i].trim();
+            if (!cur) { i++; continue; }
+            const hm = cur.match(/^(#{1,4})\s+(.+)$/);
+            if (hm) {
+                const lv = Math.min(4, Math.max(2, hm[1].length));
+                html += '<h' + lv + ' style="margin:22px 0 10px;">' + formatInlinePreview(hm[2]) + '</h' + lv + '>';
+                i++; continue;
+            }
+            if ((cur.match(/\|/g) || []).length >= 2 && i + 1 < lines.length && isSep(lines[i + 1])) {
+                const hdrs = splitC(lines[i]);
+                i += 2;
+                const rws = [];
+                while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+                    if (!isSep(lines[i])) rws.push(splitC(lines[i]));
+                    i++;
+                }
+                html += '<figure style="margin:22px 0;"><div style="width:100%;overflow-x:auto;border-radius:12px;border:1.5px solid rgba(212,175,55,0.5);background:#ffffff;"><table style="width:100%;border-collapse:collapse;font-size:14px;color:#1e293b;">';
+                html += '<thead><tr>' + hdrs.map(h => '<th style="background:#0f172a;color:#F0D060;font-weight:800;text-align:left;padding:11px 14px;border-bottom:2px solid #D4AF37;white-space:nowrap;">' + formatInlinePreview(h) + '</th>').join('') + '</tr></thead>';
+                html += '<tbody>' + rws.map((r, ri) => '<tr style="background:' + (ri % 2 === 1 ? '#f8fafc' : '#ffffff') + ';">' + r.map((c, ci) => '<td style="padding:10px 14px;border-bottom:1px solid rgba(15,23,42,0.08);' + (ci === 0 ? 'font-weight:800;color:#0f172a;white-space:nowrap;' : '') + '">' + formatInlinePreview(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></figure>';
+                continue;
+            }
+            if (/^>\s?/.test(cur)) {
+                const ql = [];
+                while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+                    ql.push(lines[i].trim().replace(/^>\s?/, ''));
+                    i++;
+                }
+                html += '<blockquote style="margin:20px 0;padding:14px 18px;background:#fffbeb;border-left:4px solid #D4AF37;border-radius:0 10px 10px 0;color:#1e293b;">' + formatInlinePreview(ql.join('\n')) + '</blockquote>';
+                continue;
+            }
+            if (/^[\*\-]\s+/.test(cur)) {
+                const li = [];
+                while (i < lines.length && /^[\*\-]\s+/.test(lines[i].trim())) {
+                    li.push('<li>' + formatInlinePreview(lines[i].trim().replace(/^[\*\-]\s+/, '')) + '</li>');
+                    i++;
+                }
+                html += '<ul style="margin:0 0 16px;padding-left:22px;">' + li.join('') + '</ul>';
+                continue;
+            }
+            if (/^\d+\.\s+/.test(cur)) {
+                const li = [];
+                while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+                    li.push('<li>' + formatInlinePreview(lines[i].trim().replace(/^\d+\.\s+/, '')) + '</li>');
+                    i++;
+                }
+                html += '<ol style="margin:0 0 16px;padding-left:22px;">' + li.join('') + '</ol>';
+                continue;
+            }
+            const pl = [];
+            while (i < lines.length) {
+                const l = lines[i].trim();
+                if (!l || /^(?:#{1,4}\s+|>\s?|[\*\-]\s+|\d+\.\s+)/.test(l) || ((l.match(/\|/g) || []).length >= 2 && i + 1 < lines.length && isSep(lines[i + 1]))) break;
+                pl.push(lines[i]);
+                i++;
+            }
+            if (pl.length) html += '<p style="margin:0 0 16px;font-size:16.5px;' + extraStyle + '">' + formatInlinePreview(pl.join('\n')) + '</p>';
+        }
+        return html;
+    }
 
     window.fillSizeTablePreset = function (idx) {
         if (!blocks[idx]) return;
