@@ -101,13 +101,29 @@ final class MultilangManager implements MultilangManagerInterface
         return $this->translator->translate($key, $this->getLocaleCode(), $params, $default);
     }
 
-    public function getAliExpressRegionParams(): array
+    public function getStoreRegionContext(): array
     {
         $cfg = $this->configStore->load();
         $country = strtoupper($cfg->defaultCountry ?: 'BR');
-        $currency = strtoupper($cfg->baseCurrency ?: $cfg->defaultCurrency ?: 'BRL');
-        $langPrefix = strtolower(explode('-', $cfg->defaultLocale)[0] ?: 'pt');
-        $aeLang = match ($langPrefix) {
+        $baseCurrency = strtoupper($cfg->baseCurrency ?: $cfg->defaultCurrency ?: 'BRL');
+        $displayCurrency = strtoupper($this->getCurrencyCode() ?: $baseCurrency);
+        $locale = $cfg->defaultLocale ?: 'pt-BR';
+        $language = strtolower(explode('-', $locale)[0] ?: 'pt');
+
+        return [
+            'country'          => $country,
+            'base_currency'    => $baseCurrency,
+            'display_currency' => $displayCurrency,
+            'locale'           => $locale,
+            'language'         => $language,
+        ];
+    }
+
+    public function getAliExpressRegionParams(): array
+    {
+        $ctx = $this->getStoreRegionContext();
+        $country = $ctx['country'];
+        $aeLang = match ($ctx['language']) {
             'es'    => 'ES',
             'en'    => 'EN',
             default => 'PT',
@@ -122,7 +138,7 @@ final class MultilangManager implements MultilangManagerInterface
 
         return [
             'ship_to_country'     => $country,
-            'target_currency'     => $currency,
+            'target_currency'     => $ctx['base_currency'],
             'target_language'     => $aeLang,
             'preferred_ship_from' => array_values(array_unique($shipFrom)),
         ];

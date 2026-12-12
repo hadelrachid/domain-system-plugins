@@ -60,6 +60,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('commerce.register_gateways');
         $os->provideHook('commerce.register_stock_guards');
         $os->provideHook('commerce.register_external_order_context');
+        $os->provideHook('commerce.register_currency_context');
         $os->provideHook('commerce.cart.activity');
         $os->provideHook('commerce.checkout.before_process');
         $os->provideHook('commerce.resolve_gateway');
@@ -77,6 +78,23 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->singleton(CommerceSettingsInterface::class, function () {
             return new JsonCommerceSettings();
         });
+
+        // 1.1 Contexto monetário/regional desacoplado (fornecido por plugins como multilang via hook)
+        try {
+            $dispatcherForCurrency = $runtime->getLink('core.events');
+            if ($dispatcherForCurrency instanceof EventDispatcherInterface) {
+                $curBucket = new \ArrayObject();
+                $dispatcherForCurrency->dispatch('commerce.register_currency_context', $curBucket);
+                foreach ($curBucket as $ctxCandidate) {
+                    if ($ctxCandidate instanceof \DomainSystem\Plugins\commerce\Contracts\CommerceCurrencyContextInterface) {
+                        \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::setContext($ctxCandidate);
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // Fallback gracioso para settings/BRL
+        }
 
         // 2. Repositório de Pedidos Financeiros (DIP)
         $runtime->singleton(OrderRepositoryInterface::class, function () use ($runtime) {

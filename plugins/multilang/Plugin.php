@@ -50,6 +50,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
         $os->listenHook('theme.layout.data');
+        $os->listenHook('commerce.register_currency_context');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -87,6 +88,18 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 currencyFormatter: $runtime->make(CurrencyFormatterInterface::class),
                 translator: $runtime->make(TranslatorInterface::class)
             );
+        });
+
+        // Registra adaptador desacoplado de contexto monetário para o DomainCommerce (DIP)
+        $runtime->onHook('commerce.register_currency_context', static function ($bucket) use ($runtime): void {
+            if (!interface_exists(\DomainSystem\Plugins\commerce\Contracts\CommerceCurrencyContextInterface::class)) {
+                return;
+            }
+            if ($bucket instanceof \ArrayObject) {
+                $bucket[] = new \DomainSystem\Plugins\multilang\Adapters\CommerceCurrencyContextAdapter(
+                    $runtime->make(MultilangManagerInterface::class)
+                );
+            }
         });
 
         $runtime->singleton(LocaleSwitchController::class, static function () use ($runtime): LocaleSwitchController {

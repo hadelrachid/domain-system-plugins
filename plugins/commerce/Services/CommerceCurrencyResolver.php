@@ -4,15 +4,27 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\commerce\Services;
 
+use DomainSystem\Plugins\commerce\Contracts\CommerceCurrencyContextInterface;
 use Throwable;
 
 /**
  * Resolvedor desacoplado de moeda ativa para o DomainCommerce (SRP / DIP).
- * Prioridade: moeda explícita no pedido > DomainMultiLang (`core.i18n`) > settings (`active_currency`) > BRL.
+ * Prioridade: moeda explícita no pedido > CommerceCurrencyContextInterface (injetado via hook/DI) > settings (`active_currency`) > BRL.
  */
 final class CommerceCurrencyResolver
 {
     private const ALLOWED = ['BRL', 'EUR', 'USD', 'GBP'];
+    private static ?CommerceCurrencyContextInterface $context = null;
+
+    public static function setContext(?CommerceCurrencyContextInterface $context): void
+    {
+        self::$context = $context;
+    }
+
+    public static function getContext(): ?CommerceCurrencyContextInterface
+    {
+        return self::$context;
+    }
 
     /**
      * @param mixed $settings Objeto de settings opcional com método `get(string $key, mixed $default)`
@@ -25,24 +37,17 @@ final class CommerceCurrencyResolver
             return $fromOrder;
         }
 
-        try {
-            if (
-                isset($GLOBALS['app'])
-                && interface_exists(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)
-            ) {
-                $container = $GLOBALS['app']->getContainer();
-                if ($container->has(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
-                    $ml = $container->make(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class);
-                    // Usa sempre a moeda base real da loja (a mesma em que os preços foram cadastrados)
-                    // para nunca cobrar um valor numérico em moeda divergente sem conversão.
-                    $cur = strtoupper(trim((string)($ml->getConfig()->baseCurrency ?: 'BRL')));
-                    if (in_array($cur, self::ALLOWED, true)) {
-                        return $cur;
-                    }
+        if (self::$context !== null) {
+            try {
+                // Usa sempre a moeda-base real da loja (nunca a moeda de exibição do visitante)
+                // para nunca cobrar um valor numérico em moeda divergente sem conversão.
+                $cur = strtoupper(trim(self::$context->getBaseCurrency()));
+                if (in_array($cur, self::ALLOWED, true)) {
+                    return $cur;
                 }
+            } catch (Throwable) {
+                // Degradação graciosa para settings/BRL
             }
-        } catch (Throwable) {
-            // Degradação graciosa para settings/BRL
         }
 
         if (is_object($settings) && method_exists($settings, 'get')) {
@@ -62,22 +67,15 @@ final class CommerceCurrencyResolver
 
     public static function resolveActiveCountry(): string
     {
-        try {
-            if (
-                isset($GLOBALS['app'])
-                && interface_exists(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)
-            ) {
-                $container = $GLOBALS['app']->getContainer();
-                if ($container->has(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class)) {
-                    $ml = $container->make(\DomainSystem\Plugins\multilang\Contracts\MultilangManagerInterface::class);
-                    $country = strtoupper(trim((string)($ml->getConfig()->defaultCountry ?: 'BR')));
-                    if (strlen($country) === 2 && ctype_alpha($country)) {
-                        return $country;
-                    }
+        if (self::$context !== null) {
+            try {
+                $country = strtoupper(trim(self::$context->getStoreCountry()));
+                if (strlen($country) === 2 && ctype_alpha($country)) {
+                    return $country;
                 }
+            } catch (Throwable) {
+                // Fallback seguro BR
             }
-        } catch (Throwable) {
-            // Fallback seguro BR
         }
         return 'BR';
     }

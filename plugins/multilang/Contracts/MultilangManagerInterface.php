@@ -41,9 +41,14 @@ interface MultilangManagerInterface
     public function t(string $key, array $params = [], ?string $default = null): string;
 
     /**
-     * Retorna os parâmetros regionais oficiais para a API do AliExpress
-     * (ship_to_country, target_currency, target_language e preferred_ship_from).
+     * Retorna o contexto regional/monetário genérico da loja (independente de fornecedor).
      *
+     * @return array{country: string, base_currency: string, display_currency: string, locale: string, language: string}
+     */
+    public function getStoreRegionContext(): array;
+
+    /**
+     * @deprecated Use getStoreRegionContext() e converta os parâmetros logísticos no plugin consumidor.
      * @return array{ship_to_country: string, target_currency: string, target_language: string, preferred_ship_from: list<string>}
      */
     public function getAliExpressRegionParams(): array;

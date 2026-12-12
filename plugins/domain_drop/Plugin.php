@@ -162,10 +162,17 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $aeCurrency = 'BRL';
             $aeLang = 'pt';
             $aeLocale = 'pt_BR';
-            $aePreferredShipFrom = [];
+            $aePreferredShipFrom = ['BR', 'CN'];
             try {
                 $i18n = $runtime->getLink('core.i18n');
-                if (is_object($i18n) && method_exists($i18n, 'getAliExpressRegionParams')) {
+                if (is_object($i18n) && method_exists($i18n, 'getStoreRegionContext')) {
+                    $mapped = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::fromGenericStoreContext($i18n->getStoreRegionContext());
+                    $aeCountry = $mapped['ship_to_country'];
+                    $aeCurrency = $mapped['target_currency'];
+                    $aeLang = $mapped['target_language'];
+                    $aeLocale = $mapped['local'];
+                    $aePreferredShipFrom = $mapped['preferred_ship_from'];
+                } elseif (is_object($i18n) && method_exists($i18n, 'getAliExpressRegionParams')) {
                     $reg = $i18n->getAliExpressRegionParams();
                     $aeCountry = (string)($reg['ship_to_country'] ?? 'BR');
                     $aeCurrency = (string)($reg['target_currency'] ?? 'BRL');
