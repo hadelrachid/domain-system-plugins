@@ -45,6 +45,13 @@ final class OrderApprovalPayloadBuilder
             ? $overrides['items']
             : (is_array($order['items'] ?? null) && $order['items'] !== [] ? $order['items'] : []);
 
+        $orderCurrency = strtoupper(trim((string)(
+            $overrides['currency']
+            ?? ($order['currency']
+            ?? ($meta['currency']
+            ?? CommerceCurrencyResolver::resolveActiveCurrency()))
+        ))) ?: 'BRL';
+
         $normalizedItems = [];
         if ($rawItems !== []) {
             $lineNo = 1;
@@ -67,7 +74,7 @@ final class OrderApprovalPayloadBuilder
                     'quantity'   => $lineQty,
                     'unit_price' => $lineUnitPrice,
                     'subtotal'   => $lineSubtotal,
-                    'currency'   => (string)($line['currency'] ?? 'BRL'),
+                    'currency'   => strtoupper(trim((string)($line['currency'] ?? $orderCurrency))) ?: $orderCurrency,
                     'metadata'   => $lineMeta,
                 ];
                 $lineNo++;
@@ -83,7 +90,7 @@ final class OrderApprovalPayloadBuilder
                 'quantity'   => $quantity,
                 'unit_price' => $unitPrice,
                 'subtotal'   => round($unitPrice * $quantity, 2),
-                'currency'   => 'BRL',
+                'currency'   => $orderCurrency,
                 'metadata'   => $meta,
             ];
         }
@@ -96,6 +103,7 @@ final class OrderApprovalPayloadBuilder
             'item_type'         => $itemType,
             'order_ref'         => (string)($overrides['order_ref'] ?? ($order['order_ref'] ?? '')),
             'total'             => $total,
+            'currency'          => $orderCurrency,
             'sku'               => $sku,
             'quantity'          => $quantity,
             'unit_price'        => $unitPrice,

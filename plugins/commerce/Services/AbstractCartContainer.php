@@ -59,10 +59,12 @@ abstract class AbstractCartContainer implements ShoppingCartServiceInterface
             }
         }
 
+        $activeCurrency = CommerceCurrencyResolver::resolveActiveCurrency();
         $cartId = $this->cartRepo->createCart([
             'user_id'     => $userId,
             'session_key' => $sessionKey,
             'store_scope' => $scope,
+            'currency'    => $activeCurrency,
         ]);
 
         $created = $this->cartRepo->findCartById($cartId);
@@ -71,7 +73,7 @@ abstract class AbstractCartContainer implements ShoppingCartServiceInterface
             'user_id'     => $userId,
             'session_key' => $sessionKey,
             'store_scope' => $scope,
-            'currency'    => 'BRL',
+            'currency'    => $activeCurrency,
             'status'      => 'active',
         ]);
     }
@@ -107,6 +109,14 @@ abstract class AbstractCartContainer implements ShoppingCartServiceInterface
 
         $unitPrice = round((float)($snapshot['unit_price'] ?? 0.0), 2);
         $title = (string)($snapshot['title'] ?? '');
+        $activeCurrency = CommerceCurrencyResolver::resolveActiveCurrency();
+        $cartCurrency = strtoupper(trim((string)($cart['currency'] ?? $activeCurrency))) ?: $activeCurrency;
+        $itemCurrency = strtoupper(trim((string)($snapshot['currency'] ?? $cartCurrency))) ?: $cartCurrency;
+        if ($existingItems !== [] && $itemCurrency !== $cartCurrency) {
+            throw new InvalidArgumentException(
+                "Não é permitido misturar moedas diferentes no mesmo carrinho ({$itemCurrency} ≠ {$cartCurrency})."
+            );
+        }
 
         $this->cartRepo->upsertItem($cartId, [
             'item_type'  => $cleanType,
@@ -115,7 +125,7 @@ abstract class AbstractCartContainer implements ShoppingCartServiceInterface
             'title'      => $title,
             'unit_price' => $unitPrice,
             'quantity'   => $quantity,
-            'currency'   => (string)($snapshot['currency'] ?? ($cart['currency'] ?? 'BRL')),
+            'currency'   => $itemCurrency,
             'quoted_at'  => (string)($snapshot['quoted_at'] ?? date('Y-m-d H:i:s')),
             'metadata'   => is_array($snapshot['metadata'] ?? null) ? $snapshot['metadata'] : [],
         ], false);

@@ -271,8 +271,11 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             $this->lastError = null;
             return $response;
         } catch (Throwable $e) {
-            // Se falhar com token de sessão inválido, tenta sem token (aliexpress.ds.text.search é público no dropshiper.docx)
-            if ($this->accessToken !== null && $this->accessToken !== '') {
+            // Tenta novamente sem token apenas quando a falha for explicitamente de autenticação/sessão
+            // (evita duplicar latência em timeouts de rede ou erros HTTP 5xx).
+            $errMsg = $e->getMessage();
+            $isTokenError = (bool)preg_match('/invalid.*token|illegal.*token|session.*key|invalid.*session|access_token|unauthorized|\b401\b/i', $errMsg);
+            if ($isTokenError && $this->accessToken !== null && $this->accessToken !== '') {
                 try {
                     $response = $this->execute('aliexpress.ds.text.search', $params, null);
                     $this->lastError = null;
@@ -281,7 +284,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
                     $this->lastError = $e2->getMessage();
                 }
             } else {
-                $this->lastError = $e->getMessage();
+                $this->lastError = $errMsg;
             }
             error_log("[AliExpressApiClient] textSearch falhou: " . $this->lastError);
             return [];

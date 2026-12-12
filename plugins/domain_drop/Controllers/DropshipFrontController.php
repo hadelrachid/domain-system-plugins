@@ -27,7 +27,8 @@ class DropshipFrontController
         private readonly ?AliExpressApiClientInterface $apiClient = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface $demandTracker = null,
         private readonly ?\DomainSystem\Core\Contracts\SessionManagerInterface $session = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface $customerRepo = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface $customerRepo = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter $productPresenter = null
     ) {
     }
 
@@ -470,8 +471,10 @@ class DropshipFrontController
 
         $csrfToken = $this->session !== null ? (string)$this->session->getCsrfToken() : '';
 
-        // Apresentação internacionalizada (sem mutar o DTO original; fallback seguro para idioma-base)
-        $product = (new \DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter())->presentDto($product);
+        // Apresentação internacionalizada via DI (sem mutar o DTO original; fallback seguro para idioma-base)
+        if ($this->productPresenter !== null) {
+            $product = $this->productPresenter->presentDto($product);
+        }
 
         ob_start();
         include dirname(__DIR__) . '/views/front/product.php';

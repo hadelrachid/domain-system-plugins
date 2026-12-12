@@ -581,6 +581,26 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class, function () use ($runtime) {
+            $multilang = null;
+            try {
+                $multilang = $runtime->getLink('core.i18n');
+            } catch (Throwable) {
+            }
+            $translationRepo = null;
+            $repoIface = 'DomainSystem\\Plugins\\multilang\\Contracts\\ContentTranslationRepositoryInterface';
+            if (interface_exists($repoIface) && $runtime->has($repoIface)) {
+                try {
+                    $translationRepo = $runtime->make($repoIface);
+                } catch (Throwable) {
+                }
+            }
+            return new \DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter(
+                translationRepo: is_object($translationRepo) ? $translationRepo : null,
+                multilangManager: is_object($multilang) ? $multilang : null
+            );
+        });
+
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Controllers\DropshipFrontController::class, function () use ($runtime) {
             $themeManager = null;
             try {
@@ -602,7 +622,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 apiClient: $runtime->make(AliExpressApiClientInterface::class),
                 demandTracker: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface::class),
                 session: $session,
-                customerRepo: $runtime->make(DropshipCustomerRepositoryInterface::class)
+                customerRepo: $runtime->make(DropshipCustomerRepositoryInterface::class),
+                productPresenter: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class)
             );
         });
 

@@ -54,6 +54,7 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
         $subtotal = 0.0;
         $shippingTotal = 0.0;
         $lineNo = 1;
+        $expectedCurrency = strtoupper(trim((string)($cart['currency'] ?? CommerceCurrencyResolver::resolveActiveCurrency()))) ?: 'BRL';
 
         foreach ($items as $line) {
             if (!is_array($line)) {
@@ -64,8 +65,23 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
             $sku = trim((string)($line['sku'] ?? ''));
             $quantity = max(1, (int)($line['quantity'] ?? 1));
             $quotedPrice = round((float)($line['unit_price'] ?? 0.0), 2);
-            $currency = (string)($line['currency'] ?? 'BRL');
+            $currency = strtoupper(trim((string)($line['currency'] ?? $expectedCurrency))) ?: $expectedCurrency;
             $meta = is_array($line['metadata'] ?? null) ? $line['metadata'] : [];
+
+            if ($currency !== $expectedCurrency) {
+                $divergences[] = [
+                    'code'              => 'currency_mismatch',
+                    'line_no'           => $lineNo,
+                    'item_type'         => $itemType,
+                    'item_id'           => $itemId,
+                    'sku'               => $sku,
+                    'item_currency'     => $currency,
+                    'expected_currency' => $expectedCurrency,
+                    'message'           => sprintf('Item em moeda incompatível (%s) com a moeda do carrinho (%s).', $currency, $expectedCurrency),
+                ];
+                $lineNo++;
+                continue;
+            }
 
             $context = $sku !== '' ? ['sku' => $sku] : [];
             $resolved = $this->itemResolver->resolve($itemType, $itemId, $context);
