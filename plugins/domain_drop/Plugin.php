@@ -76,6 +76,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('commerce.register_item_resolvers');
         $os->listenHook('commerce.register_stock_guards');
+        $os->listenHook('commerce.register_external_order_context');
         $os->provideHook('domain_drop.resolve_api_client');
         $os->provideHook('domain_drop.register_tracking_providers');
         $os->provideHook('domain_drop.tracking.updated');
@@ -161,6 +162,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $aeCurrency = 'BRL';
             $aeLang = 'pt';
             $aeLocale = 'pt_BR';
+            $aePreferredShipFrom = [];
             try {
                 $i18n = $runtime->getLink('core.i18n');
                 if (is_object($i18n) && method_exists($i18n, 'getAliExpressRegionParams')) {
@@ -171,6 +173,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     $aeLocale = method_exists($i18n, 'getConfig')
                         ? str_replace('-', '_', (string)($i18n->getConfig()->defaultLocale ?: 'pt_BR'))
                         : 'pt_BR';
+                    if (is_array($reg['preferred_ship_from'] ?? null)) {
+                        $aePreferredShipFrom = array_values(array_filter(array_map('strtoupper', $reg['preferred_ship_from'])));
+                    }
                 }
             } catch (\Throwable) {
             }
@@ -184,7 +189,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 defaultShipToCountry: $aeCountry,
                 defaultTargetCurrency: $aeCurrency,
                 defaultTargetLanguage: $aeLang,
-                defaultLocale: $aeLocale
+                defaultLocale: $aeLocale,
+                preferredShipFrom: $aePreferredShipFrom
             );
 
             // Renovação automática 30 minutos antes do vencimento (conforme documentação oficial AliExpress)
@@ -237,7 +243,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             defaultShipToCountry: $aeCountry,
                             defaultTargetCurrency: $aeCurrency,
                             defaultTargetLanguage: $aeLang,
-                            defaultLocale: $aeLocale
+                            defaultLocale: $aeLocale,
+                            preferredShipFrom: $aePreferredShipFrom
                         );
                     }
                 } catch (Throwable $e) {
@@ -759,6 +766,23 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
                     apiClient: $runtime->make(AliExpressApiClientInterface::class),
                     policy: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class)
+                );
+            }
+        });
+
+        // 4.2 Adaptador desacoplado de contexto externo de pedidos/clientes para o DomainCommerce (DIP)
+        $runtime->onHook('commerce.register_external_order_context', function ($bucket) use ($runtime) {
+            if (!interface_exists(\DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface::class)) {
+                return;
+            }
+            if ($bucket instanceof \ArrayObject) {
+                $bucket[] = new \DomainSystem\Plugins\domain_drop\Adapters\DropshipExternalOrderContextAdapter(
+                    orderRepo: $runtime->has(DropshipOrderRepositoryInterface::class)
+                        ? $runtime->make(DropshipOrderRepositoryInterface::class)
+                        : null,
+                    customerRepo: $runtime->has(DropshipCustomerRepositoryInterface::class)
+                        ? $runtime->make(DropshipCustomerRepositoryInterface::class)
+                        : null
                 );
             }
         });

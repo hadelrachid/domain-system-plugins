@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_drop\Services;
+
+use DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto;
+use Throwable;
+
+/**
+ * Serviço de apresentação internacionalizada de produtos (SRP / DIP).
+ *
+ * Consulta o repositório de traduções do DomainMultiLang (`ContentTranslationRepositoryInterface`)
+ * sem acoplar o DTO original do produto e com fallback seguro para o idioma-base da loja.
+ */
+final class LocalizedProductPresenter
+{
+    public function __construct(
+        private readonly ?object $translationRepo = null,
+        private readonly ?object $multilangManager = null
+    ) {
+    }
+
+    /**
+     * Retorna os campos textuais apresentados para o idioma ativo sem mutar o DTO original.
+     *
+     * @return array{title: string, subtitle: string, description: string, locale: string, is_translated: bool}
+     */
+    public function present(DropshipProductDto $product, ?string $locale = null): array
+    {
+        $activeLocale = $this->resolveLocale($locale);
+        $defaultLocale = $this->resolveDefaultLocale();
+
+        $base = [
+            'title'         => $product->title,
+            'subtitle'      => (string)($product->attributes['subtitle'] ?? ''),
+            'description'   => $product->description,
+            'locale'        => $activeLocale,
+            'is_translated' => false,
+        ];
+
+        // Se o idioma ativo já é o idioma-base e nenhum override explícito foi passado, evita consulta extra
+        if ($locale === null && $activeLocale === $defaultLocale) {
+            return $base;
+        }
+
+        $repo = $this->resolveTranslationRepo();
+        if ($repo === null || !method_exists($repo, 'find')) {
+            return $base;
+        }
+
+        $found = null;
+        try {
+            if ($product->id !== null && $product->id > 0) {
+                $found = $repo->find('product', (string)$product->id, $activeLocale);
+            }
+            if (!is_array($found) && trim($product->aliexpressId) !== '') {
+                $found = $repo->find('product', trim($product->aliexpressId), $activeLocale);
+            }
+        } catch (Throwable) {
+            return $base;
+        }
+
+        if (!is_array($found)) {
+            return $base;
+        }
+
+        $translatedTitle = trim((string)($found['title'] ?? ''));
+        $translatedSubtitle = trim((string)($found['subtitle'] ?? ''));
+        $translatedDesc = trim((string)($found['description'] ?? ''));
+
+        if ($translatedTitle === '' && $translatedDesc === '' && $translatedSubtitle === '') {
+            return $base;
+        }
+
+        return [
+            'title'         => $translatedTitle !== '' ? $translatedTitle : $product->title,
+            'subtitle'      => $translatedSubtitle !== '' ? $translatedSubtitle : $base['subtitle'],
+            'description'   => $translatedDesc !== '' ? $translatedDesc : $product->description,
+            'locale'        => $activeLocale,
+            'is_translated' => true,
+        ];
+    }
+
+    /**
+     * Retorna uma cópia imutável do DTO com título/descrição localizados para renderização na vitrine,
+     * preservando intacta a instância original do produto.
+     */
+    public function presentDto(DropshipProductDto $product, ?string $locale = null): DropshipProductDto
+    {
+        $presented = $this->present($product, $locale);
+        if (!$presented['is_translated']) {
+            return $product;
+        }
+
+        $attrs = $product->attributes;
+        if ($presented['subtitle'] !== '') {
+            $attrs['subtitle'] = $presented['subtitle'];
+        }
+        $attrs['presented_locale'] = $presented['locale'];
+
+        return new DropshipProductDto(
+            aliexpressId: $product->aliexpressId,
+            title: $presented['title'],
+            slug: $product->slug,
+            costPriceUsd: $product->costPriceUsd,
+            salePriceBrl: $product->salePriceBrl,
+            mainImageUrl: $product->mainImageUrl,
+            images: $product->images,
+            category: $product->category,
+            description: $presented['description'],
+            rating: $product->rating,
+            ordersCount: $product->ordersCount,
+            attributes: $attrs,
+            status: $product->status,
+            id: $product->id
+        );
+    }
+
+    private function resolveLocale(?string $explicit): string
+    {
+        if ($explicit !== null && trim($explicit) !== '') {
+            return trim($explicit);
+        }
+        $ml = $this->resolveMultilangManager();
+        if ($ml !== null && method_exists($ml, 'getCurrentLocale')) {
+            try {
+                $loc = trim((string)$ml->getCurrentLocale());
+                if ($loc !== '') {
+                    return $loc;
+                }
+            } catch (Throwable) {
+            }
+        }
+        return 'pt-BR';
+    }
+
+    private function resolveDefaultLocale(): string
+    {
+        $ml = $this->resolveMultilangManager();
+        if ($ml !== null && method_exists($ml, 'getConfig')) {
+            try {
+                $cfg = $ml->getConfig();
+                if (is_object($cfg) && !empty($cfg->defaultLocale)) {
+                    return (string)$cfg->defaultLocale;
+                }
+            } catch (Throwable) {
+            }
+        }
+        return 'pt-BR';
+    }
+
+    private function resolveMultilangManager(): ?object
+    {
+        if ($this->multilangManager !== null) {
+            return $this->multilangManager;
+        }
+        try {
+            $app = $GLOBALS['app'] ?? null;
+            if (is_object($app) && method_exists($app, 'getContainer')) {
+                $container = $app->getContainer();
+                if (is_object($container) && method_exists($container, 'has') && $container->has('core.i18n')) {
+                    $ml = $container->make('core.i18n');
+                    return is_object($ml) ? $ml : null;
+                }
+            }
+        } catch (Throwable) {
+        }
+        return null;
+    }
+
+    private function resolveTranslationRepo(): ?object
+    {
+        if ($this->translationRepo !== null) {
+            return $this->translationRepo;
+        }
+        $iface = 'DomainSystem\\Plugins\\multilang\\Contracts\\ContentTranslationRepositoryInterface';
+        if (!interface_exists($iface)) {
+            return null;
+        }
+        try {
+            $app = $GLOBALS['app'] ?? null;
+            if (is_object($app) && method_exists($app, 'getContainer')) {
+                $container = $app->getContainer();
+                if (is_object($container) && method_exists($container, 'has') && $container->has($iface)) {
+                    $repo = $container->make($iface);
+                    return is_object($repo) ? $repo : null;
+                }
+            }
+        } catch (Throwable) {
+        }
+        return null;
+    }
+}

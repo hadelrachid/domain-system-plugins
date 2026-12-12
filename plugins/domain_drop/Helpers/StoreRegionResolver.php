@@ -17,7 +17,7 @@ use Throwable;
 final class StoreRegionResolver
 {
     /**
-     * @return array{ship_to_country: string, target_currency: string, target_language: string, local: string}
+     * @return array{ship_to_country: string, target_currency: string, target_language: string, local: string, preferred_ship_from: array<int, string>}
      */
     public static function resolve(?object $apiClient = null): array
     {
@@ -26,10 +26,11 @@ final class StoreRegionResolver
                 $ctx = $apiClient->getRegionContext();
                 if (is_array($ctx) && !empty($ctx['ship_to_country']) && !empty($ctx['target_currency'])) {
                     return [
-                        'ship_to_country' => strtoupper(trim((string)$ctx['ship_to_country'])),
-                        'target_currency' => strtoupper(trim((string)$ctx['target_currency'])),
-                        'target_language' => trim((string)($ctx['target_language'] ?? 'pt')) ?: 'pt',
-                        'local'           => str_replace('-', '_', trim((string)($ctx['local'] ?? 'pt_BR'))) ?: 'pt_BR',
+                        'ship_to_country'     => strtoupper(trim((string)$ctx['ship_to_country'])),
+                        'target_currency'     => strtoupper(trim((string)$ctx['target_currency'])),
+                        'target_language'     => trim((string)($ctx['target_language'] ?? 'pt')) ?: 'pt',
+                        'local'               => str_replace('-', '_', trim((string)($ctx['local'] ?? 'pt_BR'))) ?: 'pt_BR',
+                        'preferred_ship_from' => is_array($ctx['preferred_ship_from'] ?? null) ? array_values($ctx['preferred_ship_from']) : [],
                     ];
                 }
             } catch (Throwable) {
@@ -47,10 +48,11 @@ final class StoreRegionResolver
                         $params = $i18n->getAliExpressRegionParams();
                         if (is_array($params) && !empty($params['ship_to_country']) && !empty($params['target_currency'])) {
                             return [
-                                'ship_to_country' => strtoupper(trim((string)$params['ship_to_country'])),
-                                'target_currency' => strtoupper(trim((string)$params['target_currency'])),
-                                'target_language' => trim((string)($params['target_language'] ?? 'pt')) ?: 'pt',
-                                'local'           => str_replace('-', '_', trim((string)($params['local'] ?? 'pt_BR'))) ?: 'pt_BR',
+                                'ship_to_country'     => strtoupper(trim((string)$params['ship_to_country'])),
+                                'target_currency'     => strtoupper(trim((string)$params['target_currency'])),
+                                'target_language'     => trim((string)($params['target_language'] ?? 'pt')) ?: 'pt',
+                                'local'               => str_replace('-', '_', trim((string)($params['local'] ?? 'pt_BR'))) ?: 'pt_BR',
+                                'preferred_ship_from' => is_array($params['preferred_ship_from'] ?? null) ? array_values($params['preferred_ship_from']) : [],
                             ];
                         }
                     }
@@ -61,10 +63,11 @@ final class StoreRegionResolver
         }
 
         return [
-            'ship_to_country' => 'BR',
-            'target_currency' => 'BRL',
-            'target_language' => 'pt',
-            'local'           => 'pt_BR',
+            'ship_to_country'     => 'BR',
+            'target_currency'     => 'BRL',
+            'target_language'     => 'pt',
+            'local'               => 'pt_BR',
+            'preferred_ship_from' => ['BR', 'CN'],
         ];
     }
 

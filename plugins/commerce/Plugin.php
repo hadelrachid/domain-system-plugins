@@ -59,6 +59,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('commerce.register_item_resolvers');
         $os->provideHook('commerce.register_gateways');
         $os->provideHook('commerce.register_stock_guards');
+        $os->provideHook('commerce.register_external_order_context');
         $os->provideHook('commerce.cart.activity');
         $os->provideHook('commerce.checkout.before_process');
         $os->provideHook('commerce.resolve_gateway');
@@ -259,60 +260,39 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $dispatcher = null;
             }
 
-            $dropshipOrderFinder = null;
-            $dropshipCustomerFinder = null;
-            $dropshipCustomerAddressSaver = null;
-
-            if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface::class)
-                && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface::class)
-            ) {
-                $dropshipOrderFinder = static function (string $ref) use ($c): ?array {
-                    try {
-                        if (is_object($c) && method_exists($c, 'make')) {
-                            $repo = $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface::class);
-                            return $repo->findByOrderRef($ref);
-                        }
-                    } catch (\Throwable $e) {
+            $externalContext = null;
+            if ($runtime->has(\DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface::class)) {
+                try {
+                    $resolvedCtx = $runtime->make(\DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface::class);
+                    if ($resolvedCtx instanceof \DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface) {
+                        $externalContext = $resolvedCtx;
                     }
-                    return null;
-                };
+                } catch (\Throwable) {
+                }
+            }
+            if ($externalContext === null && $dispatcher instanceof EventDispatcherInterface) {
+                try {
+                    $ctxBucket = new \ArrayObject();
+                    $dispatcher->dispatch('commerce.register_external_order_context', $ctxBucket);
+                    foreach ($ctxBucket as $candidate) {
+                        if ($candidate instanceof \DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface) {
+                            $externalContext = $candidate;
+                            break;
+                        }
+                    }
+                } catch (\Throwable) {
+                }
             }
 
-            if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
-                && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
-            ) {
-                $dropshipCustomerFinder = static function (int $id, string $email = '') use ($c): ?array {
-                    try {
-                        if (is_object($c) && method_exists($c, 'make')) {
-                            $repo = $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class);
-                            if ($id > 0) {
-                                return $repo->findById($id);
-                            }
-                            if ($email !== '') {
-                                return $repo->findByEmail($email);
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                    }
-                    return null;
-                };
-
-                $dropshipCustomerAddressSaver = static function (int $id, string $email, array $addressData) use ($c): bool {
-                    try {
-                        if (is_object($c) && method_exists($c, 'make')) {
-                            $repo = $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class);
-                            if ($id > 0) {
-                                return $repo->updateAddress($id, $addressData);
-                            }
-                            if ($email !== '') {
-                                return $repo->saveAddressByEmail($email, $addressData);
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                    }
-                    return false;
-                };
-            }
+            $dropshipOrderFinder = $externalContext !== null
+                ? static fn (string $ref): ?array => $externalContext->findOrder($ref)
+                : null;
+            $dropshipCustomerFinder = $externalContext !== null
+                ? static fn (int $id, string $email = ''): ?array => $externalContext->findCustomer($id, $email)
+                : null;
+            $dropshipCustomerAddressSaver = $externalContext !== null
+                ? static fn (int $id, string $email, array $addressData): bool => $externalContext->saveCustomerAddress($id, $email, $addressData)
+                : null;
 
             $stockGuards = [];
             if ($dispatcher instanceof EventDispatcherInterface) {
@@ -379,51 +359,44 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
-        $runtime->singleton(CartController::class, function ($c = null) use ($runtime) {
-            $dropshipCustomerFinder = null;
-            $dropshipCustomerAddressSaver = null;
-            if (interface_exists(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
-                && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
-            ) {
-                $dropshipCustomerFinder = static function (int $id, string $email = '') use ($c, $runtime): ?array {
-                    try {
-                        $repo = (is_object($c) && method_exists($c, 'make'))
-                            ? $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
-                            : $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class);
-                        if ($id > 0) {
-                            return $repo->findById($id);
-                        }
-                        if ($email !== '') {
-                            return $repo->findByEmail($email);
-                        }
-                    } catch (\Throwable $e) {
-                    }
-                    return null;
-                };
-
-                $dropshipCustomerAddressSaver = static function (int $id, string $email, array $addressData) use ($c, $runtime): bool {
-                    try {
-                        $repo = (is_object($c) && method_exists($c, 'make'))
-                            ? $c->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class)
-                            : $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface::class);
-                        if ($id > 0) {
-                            return $repo->updateAddress($id, $addressData);
-                        }
-                        if ($email !== '') {
-                            return $repo->saveAddressByEmail($email, $addressData);
-                        }
-                    } catch (\Throwable $e) {
-                    }
-                    return false;
-                };
-            }
-
+        $runtime->singleton(CartController::class, function () use ($runtime) {
             $dispatcher = null;
             try {
                 $dispatcher = $runtime->getLink('core.events');
             } catch (\Throwable $e) {
                 $dispatcher = null;
             }
+
+            $externalContext = null;
+            if ($runtime->has(\DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface::class)) {
+                try {
+                    $resolvedCtx = $runtime->make(\DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface::class);
+                    if ($resolvedCtx instanceof \DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface) {
+                        $externalContext = $resolvedCtx;
+                    }
+                } catch (\Throwable) {
+                }
+            }
+            if ($externalContext === null && $dispatcher instanceof EventDispatcherInterface) {
+                try {
+                    $ctxBucket = new \ArrayObject();
+                    $dispatcher->dispatch('commerce.register_external_order_context', $ctxBucket);
+                    foreach ($ctxBucket as $candidate) {
+                        if ($candidate instanceof \DomainSystem\Plugins\commerce\Contracts\ExternalOrderContextInterface) {
+                            $externalContext = $candidate;
+                            break;
+                        }
+                    }
+                } catch (\Throwable) {
+                }
+            }
+
+            $dropshipCustomerFinder = $externalContext !== null
+                ? static fn (int $id, string $email = ''): ?array => $externalContext->findCustomer($id, $email)
+                : null;
+            $dropshipCustomerAddressSaver = $externalContext !== null
+                ? static fn (int $id, string $email, array $addressData): bool => $externalContext->saveCustomerAddress($id, $email, $addressData)
+                : null;
 
             return new CartController(
                 session: $runtime->getLink('core.session'),

@@ -470,6 +470,9 @@ class DropshipFrontController
 
         $csrfToken = $this->session !== null ? (string)$this->session->getCsrfToken() : '';
 
+        // Apresentação internacionalizada (sem mutar o DTO original; fallback seguro para idioma-base)
+        $product = (new \DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter())->presentDto($product);
+
         ob_start();
         include dirname(__DIR__) . '/views/front/product.php';
         $content = (string)ob_get_clean();

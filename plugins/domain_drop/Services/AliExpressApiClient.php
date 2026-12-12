@@ -34,7 +34,9 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         private string $defaultShipToCountry = 'BR',
         private string $defaultTargetCurrency = 'BRL',
         private string $defaultTargetLanguage = 'pt',
-        private string $defaultLocale = 'pt_BR'
+        private string $defaultLocale = 'pt_BR',
+        /** @var array<int, string> */
+        private array $preferredShipFrom = []
     ) {
         $this->appKey = trim($appKey);
         $this->appSecret = trim($appSecret);
@@ -44,19 +46,32 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         $this->defaultTargetCurrency = strtoupper(trim($defaultTargetCurrency)) ?: 'BRL';
         $this->defaultTargetLanguage = trim($defaultTargetLanguage) ?: 'pt';
         $this->defaultLocale = str_replace('-', '_', trim($defaultLocale)) ?: 'pt_BR';
+        $this->preferredShipFrom = array_values(array_filter(array_map(
+            static fn ($c): string => strtoupper(trim((string)$c)),
+            $preferredShipFrom
+        )));
     }
 
     /**
-     * @return array{ship_to_country: string, target_currency: string, target_language: string, local: string}
+     * @return array{ship_to_country: string, target_currency: string, target_language: string, local: string, preferred_ship_from: array<int, string>}
      */
     public function getRegionContext(): array
     {
         return [
-            'ship_to_country' => $this->defaultShipToCountry,
-            'target_currency' => $this->defaultTargetCurrency,
-            'target_language' => $this->defaultTargetLanguage,
-            'local'           => $this->defaultLocale,
+            'ship_to_country'     => $this->defaultShipToCountry,
+            'target_currency'     => $this->defaultTargetCurrency,
+            'target_language'     => $this->defaultTargetLanguage,
+            'local'               => $this->defaultLocale,
+            'preferred_ship_from' => $this->preferredShipFrom,
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getPreferredShipFrom(): array
+    {
+        return $this->preferredShipFrom;
     }
 
     public function getLastError(): ?string
@@ -244,8 +259,11 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         }
 
         if (!empty($filters['ship_from_country'])) {
-            $params['ship_from_country'] = (string)$filters['ship_from_country'];
-            $params['shipFrom'] = (string)$filters['ship_from_country'];
+            $params['ship_from_country'] = strtoupper(trim((string)$filters['ship_from_country']));
+            $params['shipFrom'] = $params['ship_from_country'];
+        } elseif (!empty($filters['prefer_local_warehouse']) && !empty($this->preferredShipFrom)) {
+            $params['ship_from_country'] = $this->preferredShipFrom[0];
+            $params['shipFrom'] = $this->preferredShipFrom[0];
         }
 
         try {
