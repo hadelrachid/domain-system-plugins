@@ -62,7 +62,7 @@ class DropshipCustomerNotificationService
             <td style="padding: 32px;">
                 <p style="font-size: 16px; margin: 0 0 16px; color: #f8fafc;">Olá, <strong>{$customerName}</strong>!</p>
                 <p style="font-size: 14px; line-height: 1.6; color: #cbd5e1; margin: 0 0 24px;">
-                    Excelente notícia! Seu pagamento foi confirmado com sucesso e nosso fornecedor já foi notificado para preparar o seu produto para despacho.
+                    Excelente notícia! Seu pagamento foi <strong>confirmado com sucesso</strong>. Seu pedido já está registrado em nossa loja e <strong>em processamento com o fornecedor</strong>.
                 </p>
 
                 <!-- Caixa do Pedido -->

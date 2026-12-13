@@ -223,11 +223,23 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         }
 
         $primaryAeOrderId = $orderList[0];
-        $this->orderRepo->markDispatched(
+        $marked = $this->orderRepo->markDispatched(
             $orderRef,
             $primaryAeOrderId,
             !empty($order['tracking_code']) ? (string)$order['tracking_code'] : null
         );
+
+        if (!$marked) {
+            error_log("[AliExpressOrderDispatchService] CRÍTICO: markDispatched() falhou para {$orderRef} após criar pedido #{$primaryAeOrderId} no AliExpress.");
+            return [
+                'success'                        => false,
+                'message'                        => "CRÍTICO: Pedido criado no AliExpress (#{$primaryAeOrderId}), mas falhou ao vincular no banco local. Use a reconciliação manual para vincular este ID sem reenviar.",
+                'aliexpress_order_id'            => $primaryAeOrderId,
+                'order_list'                     => $orderList,
+                'supplier_status'                => \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::DISPATCH_UNKNOWN->value,
+                'requires_manual_reconciliation' => true,
+            ];
+        }
 
         // Registra automaticamente na Esteira (Container) de Rastreios com o ID do pedido retornado pelo vendedor/AliExpress
         if ($this->trackingContainer !== null) {
@@ -247,10 +259,13 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         }
 
         $payUrl = 'https://www.aliexpress.com/p/order/detail.html?orderId=' . urlencode($primaryAeOrderId);
-        $paymentStatus = $tryToPay ? 'auto_pay_ok' : 'awaiting_payment';
         $remoteOrderStatus = strtoupper(trim((string)($result['order_status'] ?? '')));
         $resultErrCode = strtoupper(trim((string)($result['error_code'] ?? '')));
         $payStatusRaw = strtoupper(trim((string)($result['pay_status'] ?? '')));
+        $confirmedRemoteStatuses = ['WAIT_SELLER_SEND_GOODS', 'SELLER_PART_SEND_GOODS', 'WAIT_BUYER_ACCEPT_GOODS', 'FINISH', 'FUND_PROCESSING'];
+
+        $supplierStatus = \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::PAYMENT_PENDING;
+        $paymentStatus = 'awaiting_payment';
 
         if ($tryToPay) {
             $hasPaymentWarning = $remoteOrderStatus === 'WAIT_BUYER_PAY'
@@ -262,33 +277,47 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                     $verifyResp = $this->apiClient->getDropshipOrder($primaryAeOrderId);
                     $verifyResult = is_array($verifyResp['result'] ?? null) ? $verifyResp['result'] : $verifyResp;
                     $verifiedStatus = strtoupper(trim((string)($verifyResult['order_status'] ?? '')));
-                    if ($verifiedStatus === 'WAIT_BUYER_PAY') {
-                        $hasPaymentWarning = true;
+                    if ($verifiedStatus !== '') {
                         $remoteOrderStatus = $verifiedStatus;
                     }
+                    if ($verifiedStatus === 'WAIT_BUYER_PAY') {
+                        $hasPaymentWarning = true;
+                    }
                 } catch (Throwable) {
-                    // Mantém resultado do createDropshipOrder se a consulta auxiliar oscilar
+                    // Mantém estado conservador (CREATED) quando a consulta auxiliar oscilar
                 }
             }
 
             if ($hasPaymentWarning) {
+                $supplierStatus = \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::PAYMENT_PENDING;
                 $paymentStatus = 'awaiting_payment';
+            } elseif (in_array($remoteOrderStatus, $confirmedRemoteStatuses, true)) {
+                // Evidência positiva de pagamento efetivado no fornecedor
+                $supplierStatus = \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::PAYMENT_CONFIRMED;
+                $paymentStatus = 'auto_pay_confirmed';
+            } else {
+                // Pedido criado, mas sem confirmação positiva final do pagamento remoto
+                $supplierStatus = \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::CREATED;
+                $paymentStatus = 'auto_pay_pending_verification';
             }
         }
 
-        if ($paymentStatus === 'awaiting_payment') {
-            $msg = $tryToPay
+        $msg = match ($supplierStatus) {
+            \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::PAYMENT_CONFIRMED =>
+                "Pedido criado e pagamento confirmado no AliExpress ({$remoteOrderStatus})! ID AliExpress: {$primaryAeOrderId}",
+            \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::CREATED =>
+                "Pedido criado no AliExpress (#{$primaryAeOrderId}) e enviado ao Auto Pay (aguardando confirmação remota). Conferir em: {$payUrl}",
+            default => $tryToPay
                 ? "⚠️ Pedido criado no AliExpress (#{$primaryAeOrderId}), mas o Auto Pay não foi concluído (status: Aguardando Pagamento). Pague manualmente no AliExpress: {$payUrl}"
-                : "Pedido criado no AliExpress em modo manual (aguardando pagamento). ID AliExpress: {$primaryAeOrderId} — Pague em: {$payUrl}";
-        } else {
-            $msg = "Pedido criado e enviado ao Auto Pay no AliExpress com sucesso! ID AliExpress: {$primaryAeOrderId}";
-        }
+                : "Pedido criado no AliExpress em modo manual (aguardando pagamento). ID AliExpress: {$primaryAeOrderId} — Pague em: {$payUrl}",
+        };
 
         return [
             'success'             => true,
             'message'             => $msg,
             'aliexpress_order_id' => $primaryAeOrderId,
             'order_list'          => $orderList,
+            'supplier_status'     => $supplierStatus->value,
             'payment_status'      => $paymentStatus,
             'aliexpress_pay_url'  => $payUrl,
             'remote_order_status' => $remoteOrderStatus,
@@ -449,6 +478,7 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $city = trim((string)($shipAddr['city'] ?? ''));
         $state = trim((string)($shipAddr['state'] ?? ($shipAddr['province'] ?? '')));
         $rawZip = trim((string)($shipAddr['zip'] ?? ($shipAddr['postal_code'] ?? '')));
+        $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '';
 
         if ($country === 'BR') {
             $zip = preg_replace('/\D/', '', $rawZip) ?: '';
@@ -462,6 +492,10 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                 return 'CPF (11 dígitos) ou CNPJ (14 dígitos) do comprador é obrigatório pela Receita Federal para pedidos AliExpress no Brasil.';
             }
 
+            if (strlen($rawPhone) < 8) {
+                return 'Telefone de contato do comprador (mínimo 8 dígitos) é obrigatório para envio à transportadora do AliExpress.';
+            }
+
             return null;
         }
 
@@ -472,6 +506,9 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         }
         if ($country !== 'GB' && $state === '') {
             return "Província/Estado de entrega é obrigatório para envios AliExpress em {$country}.";
+        }
+        if (strlen($rawPhone) < 8) {
+            return 'Telefone de contato do comprador (mínimo 8 dígitos) é obrigatório para envio à transportadora do AliExpress.';
         }
 
         return null;
@@ -506,11 +543,11 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             $stateKey = strtoupper($rawState);
             $province = self::BR_STATES[$stateKey] ?? ($rawState !== '' ? $rawState : 'Sao Paulo');
             $zip = preg_replace('/\D/', '', $rawZip) ?: '';
-            $phone = $rawPhone !== '' ? $rawPhone : '11999999999';
+            $phone = $rawPhone;
         } else {
             $province = $rawState !== '' ? $rawState : $city;
             $zip = trim((string)preg_replace('/[^A-Za-z0-9 -]/', '', $rawZip));
-            $phone = $rawPhone !== '' ? $rawPhone : '000000000';
+            $phone = $rawPhone;
         }
 
         $addressLine1 = $number !== '' ? "{$street}, {$number}" : $street;

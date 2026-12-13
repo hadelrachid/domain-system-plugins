@@ -861,7 +861,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         });
 
         // 5. Integração com Pagamentos Aprovados (Suporte v1 item único e v2 multi-item com split por fornecedor)
-        $runtime->onHook('payment.approved', function ($payload) use ($runtime) {
+        $runtime->onHook('payment.approved', function ($payload) use ($runtime, $configFile) {
             if (!is_array($payload)) {
                 return;
             }
@@ -1220,6 +1220,32 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     }
                 } catch (Throwable $e) {
                     // Isolamento gracioso
+                }
+
+                // Política explícita de despacho: 'manual' (padrão seguro) ou 'automatic' (linha 100% automática)
+                $dispatchMode = 'manual';
+                if (file_exists($configFile)) {
+                    $cfgData = @json_decode((string)@file_get_contents($configFile), true);
+                    if (is_array($cfgData) && strtolower(trim((string)($cfgData['dispatch_mode'] ?? 'manual'))) === 'automatic') {
+                        $dispatchMode = 'automatic';
+                    }
+                }
+                if ($dispatchMode === 'automatic' && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)) {
+                    try {
+                        /** @var \DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $autoDispatcher */
+                        $autoDispatcher = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class);
+                        foreach ($createdDropOrders as $cOrder) {
+                            $cRef = trim((string)($cOrder['order_ref'] ?? ''));
+                            if ($cRef !== '') {
+                                $autoRes = $autoDispatcher->dispatchOrder($cRef, true);
+                                if (empty($autoRes['success'])) {
+                                    error_log("[DomainDrop][AutoDispatch] Falha controlada ao despachar {$cRef}: " . (string)($autoRes['message'] ?? ''));
+                                }
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        error_log('[DomainDrop][AutoDispatch] Exceção isolada no despacho automático: ' . $e->getMessage());
+                    }
                 }
             }
         });
