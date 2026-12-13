@@ -340,7 +340,7 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
             "UPDATE domain_drop_orders
                 SET status = :status, updated_at = :updated_at
               WHERE order_ref = :ref
-                AND status = 'dispatching'"
+                AND status IN ('dispatching', 'dispatch_unknown')"
         );
         $stmt->execute([
             ':status'     => $allowed,
@@ -371,11 +371,31 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
         }
 
         $sql = "UPDATE domain_drop_orders SET " . implode(', ', $fields)
-            . " WHERE order_ref = :ref AND status IN ('dispatching', 'paid')";
+            . " WHERE order_ref = :ref AND status IN ('dispatching', 'paid', 'dispatch_unknown')";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
 
         return $stmt->rowCount() === 1;
+    }
+
+    public function updateTracking(string $orderRef, string $trackingCode, string $status): bool
+    {
+        $cleanTracking = trim($trackingCode);
+        $cleanStatus = trim($status) ?: 'shipped';
+        $fields = ['status = :status', 'updated_at = :updated_at'];
+        $params = [
+            ':status'     => $cleanStatus,
+            ':updated_at' => date('Y-m-d H:i:s'),
+            ':ref'        => $orderRef,
+        ];
+        if ($cleanTracking !== '') {
+            $fields[] = 'tracking_code = :tracking';
+            $params[':tracking'] = $cleanTracking;
+        }
+        $sql = 'UPDATE domain_drop_orders SET ' . implode(', ', $fields) . ' WHERE order_ref = :ref';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->rowCount() >= 1;
     }
 
     public function list(array $filters = [], int $limit = 50, int $offset = 0): array

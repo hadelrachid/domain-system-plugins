@@ -335,12 +335,22 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
             return ['available' => false, 'stock' => 0, 'product_offline' => true];
         }
 
-        if ($normalizedReqSku !== '' && $matchedStock !== null) {
-            return [
-                'available'       => $matchedStock >= $quantity,
-                'stock'           => $matchedStock,
-                'product_offline' => false,
-            ];
+        if ($normalizedReqSku !== '') {
+            if ($matchedStock !== null) {
+                return [
+                    'available'       => $matchedStock >= $quantity,
+                    'stock'           => $matchedStock,
+                    'product_offline' => false,
+                ];
+            }
+            // Se o anúncio possui lista de SKUs e o SKU solicitado não existe mais, bloqueia a variação
+            if (!empty($skuList)) {
+                return [
+                    'available'       => false,
+                    'stock'           => 0,
+                    'product_offline' => false,
+                ];
+            }
         }
 
         return [

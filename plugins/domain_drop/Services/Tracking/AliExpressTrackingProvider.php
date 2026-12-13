@@ -26,12 +26,10 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
 
     public function supports(array $shipment): bool
     {
-        $trackingCode = trim((string)($shipment['tracking_code'] ?? ''));
         $providerOrderId = trim((string)($shipment['provider_order_id'] ?? ''));
         $provider = strtolower(trim((string)($shipment['provider'] ?? 'aliexpress_cainiao')));
 
-        return $trackingCode !== ''
-            && $providerOrderId !== ''
+        return $providerOrderId !== ''
             && ($provider === '' || $provider === 'aliexpress_cainiao' || $provider === 'aliexpress');
     }
 
@@ -41,9 +39,43 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
             return null;
         }
 
-        $trackingCode = trim((string)$shipment['tracking_code']);
+        $trackingCode = trim((string)($shipment['tracking_code'] ?? ''));
         $providerOrderId = trim((string)$shipment['provider_order_id']);
         $carrier = trim((string)($shipment['carrier'] ?? '')) ?: 'CAINIAO_STANDARD';
+
+        // Descoberta automática do código de rastreio (logistics_no) via aliexpress.ds.order.get
+        // quando o pedido foi despachado mas o vendedor ainda não havia postado na hora da criação.
+        if ($trackingCode === '' && method_exists($this->apiClient, 'getDropshipOrder')) {
+            try {
+                $orderResp = $this->apiClient->getDropshipOrder($providerOrderId);
+                $orderResult = is_array($orderResp['result'] ?? null) ? $orderResp['result'] : $orderResp;
+                $logisticsList = $orderResult['logistics_info_list']['ae_order_logistics_info']
+                    ?? ($orderResult['logistics_info_list'] ?? []);
+                if (is_array($logisticsList) && isset($logisticsList['logistics_no'])) {
+                    $logisticsList = [$logisticsList];
+                }
+                if (is_array($logisticsList) && !empty($logisticsList[0]) && is_array($logisticsList[0])) {
+                    $discovered = trim((string)($logisticsList[0]['logistics_no'] ?? ''));
+                    if ($discovered !== '') {
+                        $trackingCode = $discovered;
+                    }
+                    $svc = trim((string)($logisticsList[0]['logistics_service'] ?? ''));
+                    if ($svc !== '') {
+                        $carrier = $svc;
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('[AliExpressTrackingProvider] Falha ao descobrir tracking_code para pedido ' . $providerOrderId . ': ' . $e->getMessage());
+            }
+
+            if ($trackingCode === '') {
+                return null;
+            }
+        }
+
+        if ($trackingCode === '') {
+            return null;
+        }
 
         try {
             $res = $this->apiClient->queryTrackingInfo(
@@ -54,7 +86,15 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
                 toArea: \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient)
             );
             if (!is_array($res)) {
-                return null;
+                return [
+                    'tracking_code'   => $trackingCode,
+                    'status'          => AbstractTrackingContainer::STATUS_LABEL_CREATED,
+                    'carrier'         => $carrier,
+                    'official_url'    => '',
+                    'events'          => [],
+                    'last_event_text' => 'Código de rastreio emitido pelo fornecedor.',
+                    'last_event_at'   => date('Y-m-d H:i:s'),
+                ];
             }
 
             $events = is_array($res['details'] ?? null) ? $res['details'] : [];
@@ -66,11 +106,12 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
             $status = $this->inferNormalizedStatus($lastDesc, $events);
 
             return [
+                'tracking_code'   => $trackingCode,
                 'status'          => $status,
                 'carrier'         => $carrier,
                 'official_url'    => $officialUrl,
                 'events'          => $events,
-                'last_event_text' => $lastDesc,
+                'last_event_text' => $lastDesc !== '' ? $lastDesc : 'Objeto postado — rastreamento ativo.',
                 'last_event_at'   => $lastTime !== '' ? $lastTime : date('Y-m-d H:i:s'),
             ];
         } catch (Throwable $e) {

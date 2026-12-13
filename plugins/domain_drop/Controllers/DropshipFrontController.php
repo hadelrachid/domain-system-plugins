@@ -28,7 +28,8 @@ class DropshipFrontController
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface $demandTracker = null,
         private readonly ?\DomainSystem\Core\Contracts\SessionManagerInterface $session = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface $customerRepo = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter $productPresenter = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter $productPresenter = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null
     ) {
     }
 
@@ -726,10 +727,15 @@ class DropshipFrontController
         $sdkOfficialUrl = '';
 
         if ($searchCode !== '' && $this->orderRepo !== null) {
-            // Apenas busca exata por referência do pedido (impede enumeração pública via LIKE)
+            // Busca exata por referência individual ou pela referência-mãe (pedidos multi-item ORD_X-L1, ORD_X-L2)
             $exact = $this->orderRepo->findByOrderRef($searchCode);
             if ($exact !== null) {
                 $matchedOrders[] = $exact;
+            } elseif (method_exists($this->orderRepo, 'findByParentOrderRef')) {
+                $children = $this->orderRepo->findByParentOrderRef($searchCode);
+                if (is_array($children) && $children !== []) {
+                    $matchedOrders = $children;
+                }
             }
 
             foreach ($matchedOrders as &$ord) {
@@ -834,6 +840,15 @@ class DropshipFrontController
             }
         }
 
+        $trackingSync = ['checked' => 0, 'updated' => 0, 'errors' => 0];
+        if (!$throttled && $this->trackingContainer !== null) {
+            try {
+                $trackingSync = $this->trackingContainer->syncPendingShipments(20);
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][cronTick] Falha ao sincronizar rastreios pendentes: ' . $e->getMessage());
+            }
+        }
+
         return new Response(json_encode([
             'success'               => true,
             'rotated'               => $rotated,
@@ -846,6 +861,7 @@ class DropshipFrontController
             'price_sync_formatted'  => (string)($priceInfo['formatted_remaining'] ?? '06:00:00'),
             'last_price_sync_date'  => (string)($priceInfo['last_sync_date'] ?? ''),
             'volatility_applied'    => (float)($priceInfo['volatility_percent'] ?? 12.0),
+            'tracking_sync'         => $trackingSync,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, [
             'Content-Type'  => 'application/json',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',

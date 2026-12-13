@@ -158,8 +158,10 @@ abstract class AbstractTrackingContainer implements TrackingContainerInterface
         }
 
         $nextStatus = trim((string)($remote['status'] ?? '')) ?: (string)($shipment['status'] ?? self::STATUS_IN_TRANSIT);
+        $discoveredCode = trim((string)($remote['tracking_code'] ?? ''));
         $state = [
             'provider'        => $provider->getProviderId(),
+            'tracking_code'   => $discoveredCode !== '' ? $discoveredCode : (string)($shipment['tracking_code'] ?? ''),
             'status'          => $nextStatus,
             'carrier'         => trim((string)($remote['carrier'] ?? '')) ?: (string)($shipment['carrier'] ?? ''),
             'official_url'    => trim((string)($remote['official_url'] ?? '')) ?: (string)($shipment['official_url'] ?? ''),

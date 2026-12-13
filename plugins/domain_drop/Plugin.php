@@ -630,7 +630,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 demandTracker: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DemandTrackerInterface::class),
                 session: $session,
                 customerRepo: $runtime->make(DropshipCustomerRepositoryInterface::class),
-                productPresenter: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class)
+                productPresenter: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class),
+                trackingContainer: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                    ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                    : null
             );
         });
 

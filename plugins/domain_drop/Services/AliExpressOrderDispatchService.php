@@ -333,7 +333,30 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                 }
             }
 
-            $this->orderRepo->markDispatched($orderRef, $cleanAeId, $trackingCode);
+            $marked = $this->orderRepo->markDispatched($orderRef, $cleanAeId, $trackingCode);
+            if (!$marked) {
+                return [
+                    'success' => false,
+                    'message' => "Não foi possível vincular o ID #{$cleanAeId} ao pedido {$orderRef} (status atual incompatível).",
+                ];
+            }
+
+            if ($this->trackingContainer !== null) {
+                try {
+                    $this->trackingContainer->enqueueShipment([
+                        'order_ref'         => $orderRef,
+                        'customer_email'    => (string)($order['customer_email'] ?? ''),
+                        'seller_name'       => (string)($order['seller_name'] ?? 'Fornecedor AliExpress'),
+                        'product_title'     => (string)($order['product_title'] ?? ''),
+                        'provider'          => 'aliexpress_cainiao',
+                        'provider_order_id' => $cleanAeId,
+                        'tracking_code'     => (string)($trackingCode ?? ''),
+                    ]);
+                } catch (Throwable $e) {
+                    error_log("[AliExpressOrderDispatchService] Falha ao enfileirar rastreio pós-reconciliação de {$orderRef}: " . $e->getMessage());
+                }
+            }
+
             $statusNote = $remoteStatus !== '' ? " (status AliExpress: {$remoteStatus})" : '';
             return [
                 'success'             => true,
@@ -344,7 +367,13 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         }
 
         if ($confirmNotCreated) {
-            $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
+            $released = $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
+            if (!$released) {
+                return [
+                    'success' => false,
+                    'message' => "Não foi possível liberar a trava de {$orderRef} (verifique se o pedido ainda está em dispatch_unknown).",
+                ];
+            }
             return [
                 'success' => true,
                 'message' => "🔓 Trava dispatch_unknown liberada para {$orderRef}. O pedido voltou para 'paid' e está pronto para envio ao AliExpress.",
@@ -467,6 +496,12 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
         $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '';
 
+        $phoneCountry = self::COUNTRY_PHONE_CODES[$country] ?? '+1';
+        $dialDigits = ltrim($phoneCountry, '+');
+        if ($dialDigits !== '' && str_starts_with($rawPhone, $dialDigits) && strlen($rawPhone) > (strlen($dialDigits) + 8)) {
+            $rawPhone = substr($rawPhone, strlen($dialDigits));
+        }
+
         if ($country === 'BR') {
             $stateKey = strtoupper($rawState);
             $province = self::BR_STATES[$stateKey] ?? ($rawState !== '' ? $rawState : 'Sao Paulo');
@@ -478,7 +513,6 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             $phone = $rawPhone !== '' ? $rawPhone : '000000000';
         }
 
-        $phoneCountry = self::COUNTRY_PHONE_CODES[$country] ?? '+1';
         $addressLine1 = $number !== '' ? "{$street}, {$number}" : $street;
         $addressLine2Parts = array_values(array_filter([$neighborhood, $complement]));
         $addressLine2 = implode(' - ', $addressLine2Parts);

@@ -216,7 +216,7 @@ class PdoShipmentRepository implements ShipmentRepositoryInterface
         $stmt = $this->pdo->prepare("
             SELECT * FROM domain_drop_shipments
             WHERE status NOT IN ('delivered', 'cancelled')
-              AND tracking_code != ''
+              AND (tracking_code != '' OR provider_order_id != '')
             ORDER BY COALESCE(last_synced_at, '1970-01-01 00:00:00') ASC, id ASC
             LIMIT ?
         ");
