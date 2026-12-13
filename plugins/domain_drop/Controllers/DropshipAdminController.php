@@ -480,6 +480,11 @@ class DropshipAdminController
         return $this->getOrderController()->dispatchToAliExpress($request, $id);
     }
 
+    public function reconcileAliExpressDispatch(Request $request, string $id): ResponseInterface
+    {
+        return $this->getOrderController()->reconcileAliExpressDispatch($request, $id);
+    }
+
     public function checkOrderSdk(Request $request, string $id): ResponseInterface
     {
         return $this->getOrderController()->checkOrderSdk($request, $id);

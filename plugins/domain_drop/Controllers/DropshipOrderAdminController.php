@@ -209,6 +209,48 @@ class DropshipOrderAdminController
     }
 
     /**
+     * Reconcilia um pedido travado em `dispatch_unknown` (vincula ID AliExpress via getDropshipOrder ou libera reenvio).
+     * POST /admin/dropship/orders/{id}/reconcile-aliexpress
+     */
+    public function reconcileAliExpressDispatch(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = $this->isAjaxOrJson($request);
+
+        if (!$this->verifyCsrf($request)) {
+            $msg = 'Token de segurança inválido ou expirado.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 403);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        if ($this->orderDispatcher === null || !method_exists($this->orderDispatcher, 'reconcileUnknownDispatch')) {
+            $msg = 'Serviço de reconciliação AliExpress indisponível.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 500);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = trim((string)$request->input('order_ref', ''));
+        $aeOrderId = trim((string)$request->input('aliexpress_order_id', ''));
+        $confirmNotCreatedRaw = $request->input('confirm_not_created', false);
+        $confirmNotCreated = ($confirmNotCreatedRaw === true || $confirmNotCreatedRaw === 1 || $confirmNotCreatedRaw === '1' || $confirmNotCreatedRaw === 'true');
+
+        $res = $this->orderDispatcher->reconcileUnknownDispatch($orderRef, $aeOrderId !== '' ? $aeOrderId : null, $confirmNotCreated);
+
+        if ($isAjax) {
+            return new JsonResponse($res, $res['success'] ? 200 : 422);
+        }
+
+        $this->session->setFlash($res['success'] ? 'success' : 'error', (string)$res['message']);
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
      * Consulta o SDK oficial do AliExpress para verificar se o item chegou ao destino.
      */
     public function checkOrderSdk(Request $request, string $id): ResponseInterface

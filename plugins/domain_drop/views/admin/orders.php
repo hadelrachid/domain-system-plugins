@@ -556,20 +556,30 @@ foreach ($orders as $ordItem) {
                                     </div>
                                 </form>
                                 <?php if ($ordStatus === 'dispatch_unknown'): ?>
-                                    <div style="margin-top: 6px; padding: 6px 10px; border-radius: 5px; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 11px; text-align: right;">
-                                        ⚠️ <strong>Falha de rede no envio:</strong> confira no painel AliExpress antes de reenviar para evitar pedido duplicado.
+                                    <div style="margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 11px; text-align: right;">
+                                        <div style="margin-bottom: 6px;">⚠️ <strong>Falha incerta no envio (<code>dispatch_unknown</code>):</strong> confira no painel AliExpress antes de reenviar para evitar cobrança duplicada.</div>
+                                        <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/reconcile-aliexpress" method="POST" style="display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; align-items: center;">
+                                            <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                                            <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">
+                                            <input type="text" name="aliexpress_order_id" placeholder="ID AliExpress (se criado)" style="width: 155px; background: rgba(0,0,0,0.35); border: 1px solid rgba(245,158,11,0.45); color: #fff; padding: 4px 7px; border-radius: 4px; font-size: 11px;">
+                                            <button type="submit" style="background: rgba(16,185,129,0.2); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; padding: 4px 9px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">🔍 Vincular &amp; Validar</button>
+                                            <button type="submit" name="confirm_not_created" value="1" onclick="return confirm('Você conferiu no painel do AliExpress e confirmou que este pedido NÃO foi criado lá?');" style="background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; padding: 4px 9px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">🔓 Não foi criado (Liberar)</button>
+                                        </form>
                                     </div>
                                 <?php elseif ($isOwnOrder): ?>
                                     <div style="margin-top: 6px; padding: 6px 10px; border-radius: 5px; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; font-size: 11px; font-weight: 700; text-align: right;">
                                         📦 Estoque Próprio (Envio Nacional — Correios / Transportadora)
                                     </div>
                                 <?php elseif ($ordStatus === 'paid' && empty($o['aliexpress_order_id']) && !empty($o['aliexpress_product_id'])): ?>
-                                    <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end;" data-order-ref="<?= $e($o['order_ref'] ?? '') ?>" data-product-title="<?= $e($o['product_title'] ?? 'Produto') ?>" data-qty="<?= (int)($o['quantity'] ?? 1) ?>" onsubmit="return confirmAliExpressAutoPay(event, this);">
+                                    <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= (int)($o['id'] ?? 0) ?>/dispatch-aliexpress" method="POST" style="margin-top: 6px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap;" data-order-ref="<?= $e($o['order_ref'] ?? '') ?>" data-product-title="<?= $e($o['product_title'] ?? 'Produto') ?>" data-qty="<?= (int)($o['quantity'] ?? 1) ?>" onsubmit="return confirmAliExpressAutoPay(event, this);">
                                         <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
                                         <input type="hidden" name="order_ref" value="<?= $e($o['order_ref'] ?? '') ?>">
-                                        <input type="hidden" name="try_to_pay" value="1">
-                                        <button type="submit" style="background: linear-gradient(135deg, rgba(16,185,129,0.22), rgba(5,150,105,0.28)); border: 1px solid rgba(16,185,129,0.55); color: #34d399; padding: 6px 12px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="Cria o pedido no AliExpress via API oficial e aciona o Pagamento Automático (Auto Pay)">
-                                            <span>🚀</span> Enviar ao AliExpress (Auto Pay)
+                                        <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #cbd5e1; cursor: pointer; user-select: none;" title="Desmarque para criar o pedido no AliExpress sem débito automático (pagar manualmente lá)">
+                                            <input type="checkbox" name="try_to_pay" value="1" checked style="accent-color: #10b981; cursor: pointer;">
+                                            <span>Auto Pay</span>
+                                        </label>
+                                        <button type="submit" style="background: linear-gradient(135deg, rgba(16,185,129,0.22), rgba(5,150,105,0.28)); border: 1px solid rgba(16,185,129,0.55); color: #34d399; padding: 6px 12px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="Cria o pedido no AliExpress via API oficial (com ou sem Auto Pay conforme o checkbox)">
+                                            <span>🚀</span> Enviar ao AliExpress
                                         </button>
                                     </form>
                                 <?php endif; ?>
@@ -625,7 +635,11 @@ function confirmAliExpressAutoPay(ev, form) {
     var orderRef = form.dataset.orderRef || '';
     var productTitle = form.dataset.productTitle || 'Produto';
     var qty = form.dataset.qty || '1';
-    var msg = 'Confirmar envio do pedido ' + orderRef + ' (' + qty + 'x ' + productTitle + ') para a API oficial do AliExpress com Pagamento Automático (Auto Pay) ativado?';
+    var autoPayEl = form.querySelector('input[name="try_to_pay"]');
+    var autoPayOn = autoPayEl ? autoPayEl.checked : true;
+    var msg = autoPayOn
+        ? 'Confirmar envio do pedido ' + orderRef + ' (' + qty + 'x ' + productTitle + ') para a API oficial do AliExpress com Pagamento Automático (Auto Pay) ATIVADO?'
+        : 'Confirmar criação do pedido ' + orderRef + ' (' + qty + 'x ' + productTitle + ') no AliExpress em modo MANUAL (sem Auto Pay — você pagará diretamente no painel AliExpress)?';
     if (window.MessageToast && typeof window.MessageToast.confirm === 'function') {
         ev.preventDefault();
         window.MessageToast.confirm(msg, function() {

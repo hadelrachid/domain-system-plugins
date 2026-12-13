@@ -672,14 +672,19 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             ? strtoupper(trim($payCurrency))
             : $this->defaultTargetCurrency;
 
-        $params = [
-            'param_place_order_request4_open_api_d_t_o' => json_encode($placeOrderDto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'ds_extend_request' => json_encode([
+        // Quando tryToPay=false, omite o bloco payment para evitar recusa em contas sem acordo Auto Pay habilitado
+        $extendRequest = $tryToPay
+            ? json_encode([
                 'payment' => [
                     'pay_currency' => $resolvedPayCurrency,
-                    'try_to_pay'   => $tryToPay ? 'true' : 'false',
+                    'try_to_pay'   => 'true',
                 ],
-            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            : '{}';
+
+        $params = [
+            'param_place_order_request4_open_api_d_t_o' => json_encode($placeOrderDto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'ds_extend_request' => $extendRequest,
         ];
 
         try {

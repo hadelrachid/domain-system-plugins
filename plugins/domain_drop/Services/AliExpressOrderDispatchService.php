@@ -179,7 +179,16 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                 $response = $raw['aliexpress_ds_order_create_response'] ?? $raw;
             }
         } catch (Throwable $e) {
-            // A API pode ter criado o pedido antes de cair a conexão: nunca liberar automaticamente para retry.
+            // Diferencia recusa formal da API (token expirado / assinatura / parâmetro inválido — seguro liberar para 'paid')
+            // de falha incerta de rede/timeout/HTTP 5xx (onde o AliExpress pode já ter criado/cobrado o pedido -> 'dispatch_unknown').
+            if ($this->isDefinitePreOrderApiRejection($e)) {
+                $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
+                return [
+                    'success' => false,
+                    'message' => 'AliExpress rejeitou a requisição antes de criar o pedido (seguro tentar novamente após corrigir): ' . $e->getMessage(),
+                ];
+            }
+
             $this->orderRepo->releaseDispatchClaim($orderRef, 'dispatch_unknown');
             return [
                 'success' => false,
@@ -237,14 +246,129 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             }
         }
 
+        $payUrl = 'https://www.aliexpress.com/p/order/detail.html?orderId=' . urlencode($primaryAeOrderId);
+        $paymentStatus = $tryToPay ? 'auto_pay_ok' : 'awaiting_payment';
+        $remoteOrderStatus = strtoupper(trim((string)($result['order_status'] ?? '')));
+        $resultErrCode = strtoupper(trim((string)($result['error_code'] ?? '')));
+        $payStatusRaw = strtoupper(trim((string)($result['pay_status'] ?? '')));
+
+        if ($tryToPay) {
+            $hasPaymentWarning = $remoteOrderStatus === 'WAIT_BUYER_PAY'
+                || $payStatusRaw === 'UNPAID'
+                || (bool)preg_match('/PAY|FUND|BALANCE|RISK|CSC_7200015|3DS|AUTH/i', $resultErrCode);
+
+            if (!$hasPaymentWarning && method_exists($this->apiClient, 'getDropshipOrder')) {
+                try {
+                    $verifyResp = $this->apiClient->getDropshipOrder($primaryAeOrderId);
+                    $verifyResult = is_array($verifyResp['result'] ?? null) ? $verifyResp['result'] : $verifyResp;
+                    $verifiedStatus = strtoupper(trim((string)($verifyResult['order_status'] ?? '')));
+                    if ($verifiedStatus === 'WAIT_BUYER_PAY') {
+                        $hasPaymentWarning = true;
+                        $remoteOrderStatus = $verifiedStatus;
+                    }
+                } catch (Throwable) {
+                    // Mantém resultado do createDropshipOrder se a consulta auxiliar oscilar
+                }
+            }
+
+            if ($hasPaymentWarning) {
+                $paymentStatus = 'awaiting_payment';
+            }
+        }
+
+        if ($paymentStatus === 'awaiting_payment') {
+            $msg = $tryToPay
+                ? "⚠️ Pedido criado no AliExpress (#{$primaryAeOrderId}), mas o Auto Pay não foi concluído (status: Aguardando Pagamento). Pague manualmente no AliExpress: {$payUrl}"
+                : "Pedido criado no AliExpress em modo manual (aguardando pagamento). ID AliExpress: {$primaryAeOrderId} — Pague em: {$payUrl}";
+        } else {
+            $msg = "Pedido criado e enviado ao Auto Pay no AliExpress com sucesso! ID AliExpress: {$primaryAeOrderId}";
+        }
+
         return [
             'success'             => true,
-            'message'             => $tryToPay
-                ? "Pedido criado e enviado ao Auto Pay no AliExpress com sucesso! ID AliExpress: {$primaryAeOrderId}"
-                : "Pedido criado no AliExpress (aguardando pagamento). ID AliExpress: {$primaryAeOrderId}",
+            'message'             => $msg,
             'aliexpress_order_id' => $primaryAeOrderId,
             'order_list'          => $orderList,
+            'payment_status'      => $paymentStatus,
+            'aliexpress_pay_url'  => $payUrl,
+            'remote_order_status' => $remoteOrderStatus,
         ];
+    }
+
+    /**
+     * Reconcilia um pedido travado em `dispatch_unknown`:
+     * - Com `$aliexpressOrderId`: consulta `getDropshipOrder()` na API AliExpress e vincula com segurança.
+     * - Com `$confirmNotCreated = true`: libera de volta para `'paid'` após conferência manual no AliExpress.
+     *
+     * @return array{success: bool, message: string, aliexpress_order_id?: string, remote_order_status?: string}
+     */
+    public function reconcileUnknownDispatch(
+        string $orderRef,
+        ?string $aliexpressOrderId = null,
+        bool $confirmNotCreated = false
+    ): array {
+        $orderRef = trim($orderRef);
+        if ($orderRef === '') {
+            return ['success' => false, 'message' => 'Referência do pedido não informada.'];
+        }
+
+        $order = $this->orderRepo->findByOrderRef($orderRef);
+        if (!is_array($order)) {
+            return ['success' => false, 'message' => "Pedido {$orderRef} não encontrado."];
+        }
+
+        $cleanAeId = preg_replace('/\D/', '', trim((string)($aliexpressOrderId ?? ''))) ?: '';
+        if ($cleanAeId !== '') {
+            $remoteStatus = '';
+            $trackingCode = !empty($order['tracking_code']) ? (string)$order['tracking_code'] : null;
+
+            if (method_exists($this->apiClient, 'getDropshipOrder')) {
+                $verify = $this->apiClient->getDropshipOrder($cleanAeId);
+                $vResult = is_array($verify['result'] ?? null) ? $verify['result'] : $verify;
+                if (!empty($vResult['order_status'])) {
+                    $remoteStatus = strtoupper(trim((string)$vResult['order_status']));
+                }
+                if (empty($trackingCode) && !empty($vResult['logistics_info_list']['ae_order_logistics_info'][0]['logistics_no'])) {
+                    $trackingCode = (string)$vResult['logistics_info_list']['ae_order_logistics_info'][0]['logistics_no'];
+                }
+            }
+
+            $this->orderRepo->markDispatched($orderRef, $cleanAeId, $trackingCode);
+            $statusNote = $remoteStatus !== '' ? " (status AliExpress: {$remoteStatus})" : '';
+            return [
+                'success'             => true,
+                'message'             => "✅ Pedido {$orderRef} reconciliado e vinculado ao AliExpress #{$cleanAeId}{$statusNote}.",
+                'aliexpress_order_id' => $cleanAeId,
+                'remote_order_status' => $remoteStatus,
+            ];
+        }
+
+        if ($confirmNotCreated) {
+            $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
+            return [
+                'success' => true,
+                'message' => "🔓 Trava dispatch_unknown liberada para {$orderRef}. O pedido voltou para 'paid' e está pronto para envio ao AliExpress.",
+            ];
+        }
+
+        return [
+            'success' => false,
+            'message' => 'Informe o ID do pedido no AliExpress para vincular ou confirme que o pedido não foi criado no AliExpress.',
+        ];
+    }
+
+    private function isDefinitePreOrderApiRejection(Throwable $e): bool
+    {
+        $msg = $e->getMessage();
+        // Timeout, erro de cURL/rede ou HTTP 5xx/429 são incertos (podem ter criado o pedido)
+        if (preg_match('/cURL|timed?\s*out|connection|CONNECTION_ERROR|HTTP\s*5\d\d|HTTP\s*408|HTTP\s*429/i', $msg)) {
+            return false;
+        }
+        // Recusas formais conhecidas antes da criação do pedido
+        if (preg_match('/IllegalAccessToken|InvalidAccessToken|InvalidSession|InvalidSignature|MissingParameter|isv\.invalid-parameter|AppKey ou AppSecret/i', $msg)) {
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -410,8 +534,13 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
     private function resolveSkuAttr(array $order, string $aeProductId): string
     {
         $shipAddr = $this->normalizeShippingAddress($order['shipping_address'] ?? []);
-        $dossier = is_array($order['fulfillment_dossier'] ?? null)
-            ? $order['fulfillment_dossier']
+        $rawDossier = $order['fulfillment_dossier'] ?? null;
+        if (is_string($rawDossier) && trim($rawDossier) !== '') {
+            $decodedDossier = json_decode($rawDossier, true);
+            $rawDossier = is_array($decodedDossier) ? $decodedDossier : null;
+        }
+        $dossier = is_array($rawDossier)
+            ? $rawDossier
             : (is_array($shipAddr['dossier'] ?? null) ? $shipAddr['dossier'] : []);
 
         foreach ([

@@ -683,6 +683,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/dropship/orders', [DropshipAdminController::class, 'orders'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/fulfillment', [DropshipAdminController::class, 'updateFulfillment'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/dispatch-aliexpress', [DropshipAdminController::class, 'dispatchToAliExpress'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/orders/{id}/reconcile-aliexpress', [DropshipAdminController::class, 'reconcileAliExpressDispatch'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/check-sdk', [DropshipAdminController::class, 'checkOrderSdk'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/mediate', [DropshipAdminController::class, 'mediateDispute'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/disputes/{id}/legs', [DropshipAdminController::class, 'updateDisputeLegs'], 'domain_drop', ['admin']);
