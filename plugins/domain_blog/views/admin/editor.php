@@ -47,15 +47,15 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         <h1 style="margin: 0; font-size: 22px; font-weight: 800;">🧱 Editor de Blocos — DomainBlog</h1>
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <?php if (!empty($post->id)): ?>
-                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$post->id ?>/toggle-pause" method="POST" style="display: inline; margin: 0;">
-                    <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
-                    <input type="hidden" name="return_to" value="edit">
-                    <?php if ($post->status === 'published'): ?>
+                <?php if ($post->status === 'published'): ?>
+                    <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$post->id ?>/toggle-pause" method="POST" style="display: inline; margin: 0;">
+                        <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                        <input type="hidden" name="return_to" value="edit">
                         <button type="submit" style="background: rgba(249,115,22,0.18); border: 1px solid rgba(249,115,22,0.5); color: #fdba74; padding: 7px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700; cursor: pointer;">⏸️ Pausar este Post</button>
-                    <?php else: ?>
-                        <button type="submit" style="background: rgba(16,185,129,0.18); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; padding: 7px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700; cursor: pointer;">▶️ Reativar Post</button>
-                    <?php endif; ?>
-                </form>
+                    </form>
+                <?php elseif ($post->status === 'paused'): ?>
+                    <button type="button" onclick="publishBlogNow()" style="background: rgba(16,185,129,0.2); border: 1px solid rgba(16,185,129,0.55); color: #6ee7b7; padding: 7px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700; cursor: pointer;">▶️ Salvar e Reativar</button>
+                <?php endif; ?>
             <?php endif; ?>
             <a href="<?= $esc($baseUrl) ?>/admin/blog" style="color: #94a3b8; text-decoration: none; font-size: 13px;">← Voltar à lista</a>
         </div>
@@ -63,7 +63,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
 
     <?php if ($post->status === 'paused'): ?>
         <div style="background: rgba(249,115,22,0.14); border: 1px solid rgba(249,115,22,0.45); color: #fdba74; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;">
-            ⏸️ <strong>Este post está PAUSADO</strong> (oculto do blog, da Home e do sitemap). Atualize o link do produto no bloco de oferta e clique em <strong>▶️ Reativar Post</strong> quando estiver pronto.
+            ⏸️ <strong>Este post está PAUSADO</strong> (oculto do blog, da Home e do sitemap). Atualize o link do produto no bloco de oferta e clique em <strong>▶️ Salvar e Reativar</strong> para salvar suas alterações e colocar o artigo de volta no ar.
         </div>
     <?php endif; ?>
 

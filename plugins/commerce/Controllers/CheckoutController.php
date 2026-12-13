@@ -769,6 +769,10 @@ class CheckoutController
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
 
         if ($paymentResult->status === 'approved') {
+            $snapshotCountry = strtoupper(trim((string)(
+                $request->input('shipping_country')
+                ?: \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry()
+            )));
             $orderSnapshot = [
                 'id'        => $orderId,
                 'user_id'   => $userId,
@@ -776,7 +780,10 @@ class CheckoutController
                 'item_type' => $itemType,
                 'order_ref' => $orderRef,
                 'total'     => $total,
+                'currency'  => $activeCurrency,
                 'metadata'  => [
+                    'currency'          => $activeCurrency,
+                    'country'           => $snapshotCountry,
                     'sku'               => $selectedSku,
                     'quantity'          => $quantity,
                     'unit_price'        => $unitPrice,
@@ -787,6 +794,7 @@ class CheckoutController
                     'customer_phone'    => $payerPhone,
                     'customer_document' => $payerCpf,
                     'shipping_address'  => [
+                        'country'         => $snapshotCountry,
                         'zip'             => $request->input('shipping_zip'),
                         'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
                         'number'          => $request->input('shipping_number'),
@@ -1033,9 +1041,10 @@ class CheckoutController
                 }
 
                 $paidCurrency = strtoupper(trim((string)($verified['currency'] ?? '')));
-                $orderMeta = is_array($order['metadata'] ?? null)
-                    ? $order['metadata']
-                    : (is_string($order['metadata'] ?? null) ? (json_decode($order['metadata'], true) ?: []) : []);
+                $rawMeta = $order['metadata'] ?? ($order['metadata_json'] ?? null);
+                $orderMeta = is_array($rawMeta)
+                    ? $rawMeta
+                    : (is_string($rawMeta) ? (json_decode($rawMeta, true) ?: []) : []);
                 $expectedCurrency = strtoupper(trim((string)($order['currency'] ?? ($orderMeta['currency'] ?? ''))));
                 if ($paidCurrency !== '' && $expectedCurrency !== '' && $paidCurrency !== $expectedCurrency) {
                     error_log("[commerce] Moeda divergente no Stripe order={$orderRef} pago={$paidCurrency} esperado={$expectedCurrency}");
@@ -1106,9 +1115,10 @@ class CheckoutController
                 }
 
                 $paidCurrency = strtoupper(trim((string)($captured['currency'] ?? '')));
-                $orderMeta = is_array($order['metadata'] ?? null)
-                    ? $order['metadata']
-                    : (is_string($order['metadata'] ?? null) ? (json_decode($order['metadata'], true) ?: []) : []);
+                $rawMeta = $order['metadata'] ?? ($order['metadata_json'] ?? null);
+                $orderMeta = is_array($rawMeta)
+                    ? $rawMeta
+                    : (is_string($rawMeta) ? (json_decode($rawMeta, true) ?: []) : []);
                 $expectedCurrency = strtoupper(trim((string)($order['currency'] ?? ($orderMeta['currency'] ?? ''))));
                 if ($paidCurrency !== '' && $expectedCurrency !== '' && $paidCurrency !== $expectedCurrency) {
                     error_log("[commerce] Moeda divergente no PayPal order={$orderRef} pago={$paidCurrency} esperado={$expectedCurrency}");

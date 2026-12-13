@@ -957,6 +957,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                     }
                                 }
                             } catch (Throwable $e) {
+                                error_log("[DomainDrop][payment.approved] Falha ao consultar catálogo para item_id={$itemId} order={$orderRef}: " . $e->getMessage());
                             }
                         }
 
@@ -1132,6 +1133,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                                     $productTitle = $productTitle !== '' ? $productTitle : $productDto->title;
                                 }
                             } catch (Throwable $e) {
+                                error_log("[DomainDrop][payment.approved] Falha ao consultar catálogo para item_id={$itemId} order={$orderRef}: " . $e->getMessage());
                             }
                         }
 

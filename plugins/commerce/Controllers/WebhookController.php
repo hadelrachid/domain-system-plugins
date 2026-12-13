@@ -132,9 +132,10 @@ class WebhookController
 
             // Validação de moeda: impede pagamento em moeda de menor valor nominal (ex: 100 BRL para pedido 100 EUR)
             $paidCurrency = strtoupper(trim((string)($result['currency'] ?? '')));
-            $orderMeta = is_array($order['metadata'] ?? null)
-                ? $order['metadata']
-                : (is_string($order['metadata'] ?? null) ? (json_decode($order['metadata'], true) ?: []) : []);
+            $rawMeta = $order['metadata'] ?? ($order['metadata_json'] ?? null);
+            $orderMeta = is_array($rawMeta)
+                ? $rawMeta
+                : (is_string($rawMeta) ? (json_decode($rawMeta, true) ?: []) : []);
             $expectedCurrency = strtoupper(trim((string)($order['currency'] ?? ($orderMeta['currency'] ?? ''))));
             if ($paidCurrency !== '' && $expectedCurrency !== '' && $paidCurrency !== $expectedCurrency) {
                 error_log("[commerce] Moeda divergente order={$orderRef} pago={$paidCurrency} esperado={$expectedCurrency}");

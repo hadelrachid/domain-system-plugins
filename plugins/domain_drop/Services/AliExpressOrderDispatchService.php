@@ -187,6 +187,16 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             ];
         }
 
+        if ($response === []) {
+            // Resposta vazia sem recusa explícita da API pode indicar queda/timeout: trava como dispatch_unknown
+            $this->orderRepo->releaseDispatchClaim($orderRef, 'dispatch_unknown');
+            $lastErr = $this->apiClient->getLastError() ?: 'Resposta vazia/timeout da API AliExpress.';
+            return [
+                'success' => false,
+                'message' => "Falha incerta na API AliExpress (status marcado como dispatch_unknown para evitar duplicidade): {$lastErr}",
+            ];
+        }
+
         $result = is_array($response['result'] ?? null) ? $response['result'] : $response;
         $isSuccess = filter_var($result['is_success'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $orderList = $this->extractOrderList($result);

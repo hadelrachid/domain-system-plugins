@@ -689,7 +689,9 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         } catch (Throwable $e) {
             $this->lastError = $e->getMessage();
             error_log("[AliExpressApiClient] createDropshipOrder falhou: " . $e->getMessage());
-            return [];
+            // Propaga exceção de transporte/timeout para o AliExpressOrderDispatchService marcar dispatch_unknown
+            // e impedir reenvio/cobrança duplicada via Auto Pay.
+            throw $e;
         }
     }
 

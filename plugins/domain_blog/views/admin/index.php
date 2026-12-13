@@ -118,8 +118,10 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                                     <input type="hidden" name="return_to" value="list">
                                     <?php if ($p->status === 'published'): ?>
                                         <button type="submit" title="Pausar este post temporariamente para trocar o fornecedor/link" style="background: rgba(249,115,22,0.16); border: 1px solid rgba(249,115,22,0.45); color: #fdba74; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">⏸️ Pausar</button>
-                                    <?php else: ?>
+                                    <?php elseif ($p->status === 'paused'): ?>
                                         <button type="submit" title="Reativar e colocar este post novamente no ar" style="background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">▶️ Reativar</button>
+                                    <?php else: ?>
+                                        <button type="submit" title="Publicar este rascunho no blog" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">🚀 Publicar</button>
                                     <?php endif; ?>
                                 </form>
                                 <a href="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/edit" style="color: #fbbf24; text-decoration: none; margin-right: 10px; font-weight: 700;">Editar</a>
