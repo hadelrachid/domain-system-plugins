@@ -11,6 +11,10 @@ final readonly class BlogPostDto
 {
     public const TYPE_ARTICLE = 'article';
     public const TYPE_LANDING_PAGE = 'landing_page';
+    public const STATUS_DRAFT = 'draft';
+    public const STATUS_PUBLISHED = 'published';
+    public const STATUS_PAUSED = 'paused';
+    public const ALLOWED_STATUSES = [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_PAUSED];
 
     /**
      * @param list<string> $tags
@@ -90,9 +94,9 @@ final readonly class BlogPostDto
             $type = self::TYPE_ARTICLE;
         }
 
-        $status = strtolower(trim((string)($row['status'] ?? 'draft')));
-        if (!in_array($status, ['draft', 'published'], true)) {
-            $status = 'draft';
+        $status = strtolower(trim((string)($row['status'] ?? self::STATUS_DRAFT)));
+        if (!in_array($status, self::ALLOWED_STATUSES, true)) {
+            $status = self::STATUS_DRAFT;
         }
 
         return new self(

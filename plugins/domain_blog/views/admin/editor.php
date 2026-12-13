@@ -43,10 +43,29 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     }
 </style>
 <div style="max-width: 1220px; margin: 0 auto; padding: 24px 18px; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
         <h1 style="margin: 0; font-size: 22px; font-weight: 800;">🧱 Editor de Blocos — DomainBlog</h1>
-        <a href="<?= $esc($baseUrl) ?>/admin/blog" style="color: #94a3b8; text-decoration: none; font-size: 13px;">← Voltar à lista</a>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <?php if (!empty($post->id)): ?>
+                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$post->id ?>/toggle-pause" method="POST" style="display: inline; margin: 0;">
+                    <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                    <input type="hidden" name="return_to" value="edit">
+                    <?php if ($post->status === 'published'): ?>
+                        <button type="submit" style="background: rgba(249,115,22,0.18); border: 1px solid rgba(249,115,22,0.5); color: #fdba74; padding: 7px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700; cursor: pointer;">⏸️ Pausar este Post</button>
+                    <?php else: ?>
+                        <button type="submit" style="background: rgba(16,185,129,0.18); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; padding: 7px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700; cursor: pointer;">▶️ Reativar Post</button>
+                    <?php endif; ?>
+                </form>
+            <?php endif; ?>
+            <a href="<?= $esc($baseUrl) ?>/admin/blog" style="color: #94a3b8; text-decoration: none; font-size: 13px;">← Voltar à lista</a>
+        </div>
     </div>
+
+    <?php if ($post->status === 'paused'): ?>
+        <div style="background: rgba(249,115,22,0.14); border: 1px solid rgba(249,115,22,0.45); color: #fdba74; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;">
+            ⏸️ <strong>Este post está PAUSADO</strong> (oculto do blog, da Home e do sitemap). Atualize o link do produto no bloco de oferta e clique em <strong>▶️ Reativar Post</strong> quando estiver pronto.
+        </div>
+    <?php endif; ?>
 
     <?php if (!empty($flashSuccess)): ?>
         <div style="background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;"><?= $esc($flashSuccess) ?></div>
@@ -78,6 +97,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <select name="status" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 10px; border-radius: 6px;">
                         <option value="draft" <?= $post->status === 'draft' ? 'selected' : '' ?>>⏳ Rascunho</option>
                         <option value="published" <?= $post->status === 'published' ? 'selected' : '' ?>>✅ Publicado</option>
+                        <option value="paused" <?= $post->status === 'paused' ? 'selected' : '' ?>>⏸️ Pausado (manutenção)</option>
                     </select>
                 </div>
             </div>

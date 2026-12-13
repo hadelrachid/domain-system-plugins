@@ -61,7 +61,7 @@ final class BlogAdminController
         if (in_array($filterType, [BlogPostDto::TYPE_ARTICLE, BlogPostDto::TYPE_LANDING_PAGE], true)) {
             $filters['type'] = $filterType;
         }
-        if (in_array($filterStatus, ['draft', 'published'], true)) {
+        if (in_array($filterStatus, BlogPostDto::ALLOWED_STATUSES, true)) {
             $filters['status'] = $filterStatus;
         }
         if ($filterQ !== '') {
@@ -252,9 +252,9 @@ final class BlogAdminController
                 $type = BlogPostDto::TYPE_ARTICLE;
             }
 
-            $status = strtolower(trim((string)$request->input('status', 'draft')));
-            if (!in_array($status, ['draft', 'published'], true)) {
-                $status = 'draft';
+            $status = strtolower(trim((string)$request->input('status', BlogPostDto::STATUS_DRAFT)));
+            if (!in_array($status, BlogPostDto::ALLOWED_STATUSES, true)) {
+                $status = BlogPostDto::STATUS_DRAFT;
             }
 
             $tagsRaw = trim((string)$request->input('tags', ''));
@@ -300,6 +300,63 @@ final class BlogAdminController
             $fallback = $id > 0 ? ($baseUrl . '/admin/blog/' . $id . '/edit') : ($baseUrl . '/admin/blog');
             return Response::redirect($fallback);
         }
+    }
+
+    public function togglePause(Request $request, mixed $id): ResponseInterface
+    {
+        $id = (int)$id;
+        $baseUrl = $this->resolveBaseUrl();
+        $returnTo = strtolower(trim((string)$request->input('return_to', 'list')));
+        $redirectUrl = ($returnTo === 'edit' && $id > 0)
+            ? ($baseUrl . '/admin/blog/' . $id . '/edit')
+            : ($baseUrl . '/admin/blog');
+
+        if (!$this->validateCsrf($request)) {
+            $this->session->set('flash_error', 'Token de segurança inválido.');
+            return Response::redirect($redirectUrl);
+        }
+
+        $post = $this->repo->findById($id);
+        if ($post === null) {
+            $this->session->set('flash_error', "Conteúdo #{$id} não encontrado.");
+            return Response::redirect($baseUrl . '/admin/blog');
+        }
+
+        $newStatus = $post->status === BlogPostDto::STATUS_PUBLISHED
+            ? BlogPostDto::STATUS_PAUSED
+            : BlogPostDto::STATUS_PUBLISHED;
+
+        $updated = new BlogPostDto(
+            title: $post->title,
+            slug: $post->slug,
+            type: $post->type,
+            excerpt: $post->excerpt,
+            coverImageUrl: $post->coverImageUrl,
+            category: $post->category,
+            tags: $post->tags,
+            blocks: $post->blocks,
+            status: $newStatus,
+            publishedAt: $post->publishedAt,
+            id: $post->id,
+            createdAt: $post->createdAt,
+            updatedAt: $post->updatedAt
+        );
+
+        $this->repo->save($updated);
+
+        if ($newStatus === BlogPostDto::STATUS_PAUSED) {
+            $this->session->set(
+                'flash_success',
+                "⏸️ Post \"{$post->title}\" pausado! Ele foi retirado temporariamente do blog e do sitemap para você trocar os links de produto."
+            );
+        } else {
+            $this->session->set(
+                'flash_success',
+                "▶️ Post \"{$post->title}\" reativado e publicado no blog!"
+            );
+        }
+
+        return Response::redirect($redirectUrl);
     }
 
     public function delete(Request $request, mixed $id): ResponseInterface

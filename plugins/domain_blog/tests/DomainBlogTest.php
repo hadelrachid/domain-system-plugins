@@ -818,4 +818,63 @@ MD;
         $this->assertStringContainsString('29,90 €', $html);
         $this->assertStringNotContainsString('R$', $html);
     }
+
+    public function testTogglePauseHidesOnlyTargetedPostAndPreservesSlugAndPublishedAt(): void
+    {
+        $id1 = $this->repo->save(new BlogPostDto(
+            title: 'Calça Montaria Produto A',
+            slug: 'calca-montaria-a',
+            type: BlogPostDto::TYPE_ARTICLE,
+            blocks: [new ContentBlockDto('paragraph', ['text' => 'Review A'], 0)],
+            status: BlogPostDto::STATUS_PUBLISHED,
+            publishedAt: '2026-12-10 10:00:00'
+        ));
+        $id2 = $this->repo->save(new BlogPostDto(
+            title: 'Fone Bluetooth Produto B',
+            slug: 'fone-bluetooth-b',
+            type: BlogPostDto::TYPE_ARTICLE,
+            blocks: [new ContentBlockDto('paragraph', ['text' => 'Review B'], 0)],
+            status: BlogPostDto::STATUS_PUBLISHED,
+            publishedAt: '2026-12-11 10:00:00'
+        ));
+
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('tok_pause_123');
+        $admin = new BlogAdminController($this->repo, $session);
+
+        // 1. Pausa apenas o Post #1
+        $pauseReq = new Request(request: ['csrf_token' => 'tok_pause_123', 'return_to' => 'list']);
+        $pauseResp = $admin->togglePause($pauseReq, $id1);
+        $this->assertSame(302, $pauseResp->getStatusCode());
+
+        $post1Paused = $this->repo->findById($id1);
+        $post2StillLive = $this->repo->findById($id2);
+        $this->assertSame(BlogPostDto::STATUS_PAUSED, $post1Paused?->status);
+        $this->assertSame('calca-montaria-a', $post1Paused?->slug);
+        $this->assertSame('2026-12-10 10:00:00', $post1Paused?->publishedAt);
+        $this->assertSame(BlogPostDto::STATUS_PUBLISHED, $post2StillLive?->status);
+
+        // Apenas Post #2 aparece nos publicados (vitrine / Home / sitemap)
+        $published = $this->repo->listPublished();
+        $this->assertCount(1, $published);
+        $this->assertSame($id2, $published[0]->id);
+
+        // Front retorna 404 para o post pausado, 200 para o outro
+        $front = new BlogFrontController($this->repo, $this->registry);
+        $this->assertSame(404, $front->showPost(new Request(), 'calca-montaria-a')->getStatusCode());
+        $this->assertSame(200, $front->showPost(new Request(), 'fone-bluetooth-b')->getStatusCode());
+
+        // Listagem admin mostra botão Reativar para o pausado e Pausar para o ativo
+        $listHtml = $admin->index(new Request())->getContent();
+        $this->assertStringContainsString('▶️ Reativar', $listHtml);
+        $this->assertStringContainsString('⏸️ Pausar', $listHtml);
+        $this->assertStringContainsString('⏸️ Pausado', $listHtml);
+
+        // 2. Reativa o Post #1 após trocar o fornecedor/link
+        $reactivateReq = new Request(request: ['csrf_token' => 'tok_pause_123', 'return_to' => 'edit']);
+        $reactivateResp = $admin->togglePause($reactivateReq, $id1);
+        $this->assertSame(302, $reactivateResp->getStatusCode());
+        $this->assertSame(BlogPostDto::STATUS_PUBLISHED, $this->repo->findById($id1)?->status);
+        $this->assertSame(200, $front->showPost(new Request(), 'calca-montaria-a')->getStatusCode());
+    }
 }

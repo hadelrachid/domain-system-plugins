@@ -56,6 +56,7 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         <select name="status" style="background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
             <option value="">Todos os Status</option>
             <option value="published" <?= $filterStatus === 'published' ? 'selected' : '' ?>>✅ Publicados</option>
+            <option value="paused" <?= $filterStatus === 'paused' ? 'selected' : '' ?>>⏸️ Pausados</option>
             <option value="draft" <?= $filterStatus === 'draft' ? 'selected' : '' ?>>⏳ Rascunhos</option>
         </select>
         <button type="submit" style="background: #2563eb; border: none; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer;">Filtrar</button>
@@ -96,9 +97,13 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                             <td style="padding: 12px 14px;">
                                 <div><?= $p->type === 'landing_page' ? '⚡ Landing Page' : '📝 Artigo' ?></div>
                                 <div style="margin-top: 4px;">
-                                    <?= $p->status === 'published'
-                                        ? '<span style="background: rgba(16,185,129,0.2); color: #6ee7b7; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">Publicado</span>'
-                                        : '<span style="background: rgba(245,158,11,0.2); color: #fcd34d; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">Rascunho</span>' ?>
+                                    <?php if ($p->status === 'published'): ?>
+                                        <span style="background: rgba(16,185,129,0.2); color: #6ee7b7; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">✅ Publicado</span>
+                                    <?php elseif ($p->status === 'paused'): ?>
+                                        <span style="background: rgba(249,115,22,0.22); border: 1px solid rgba(249,115,22,0.45); color: #fdba74; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">⏸️ Pausado</span>
+                                    <?php else: ?>
+                                        <span style="background: rgba(245,158,11,0.2); color: #fcd34d; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">⏳ Rascunho</span>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <td style="padding: 12px 14px; font-size: 12px; color: #cbd5e1; white-space: nowrap;">
@@ -108,6 +113,15 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                                 <?php if ($p->status === 'published'): ?>
                                     <a href="<?= $esc($publicUrl) ?>" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none; margin-right: 10px; font-weight: 600;">Ver</a>
                                 <?php endif; ?>
+                                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/toggle-pause" method="POST" style="display: inline; margin-right: 10px;">
+                                    <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                                    <input type="hidden" name="return_to" value="list">
+                                    <?php if ($p->status === 'published'): ?>
+                                        <button type="submit" title="Pausar este post temporariamente para trocar o fornecedor/link" style="background: rgba(249,115,22,0.16); border: 1px solid rgba(249,115,22,0.45); color: #fdba74; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">⏸️ Pausar</button>
+                                    <?php else: ?>
+                                        <button type="submit" title="Reativar e colocar este post novamente no ar" style="background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">▶️ Reativar</button>
+                                    <?php endif; ?>
+                                </form>
                                 <a href="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/edit" style="color: #fbbf24; text-decoration: none; margin-right: 10px; font-weight: 700;">Editar</a>
                                 <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/delete" method="POST" style="display: inline;" onsubmit="return confirm('Excluir este conteúdo permanentemente?');">
                                     <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">

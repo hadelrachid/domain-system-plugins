@@ -154,6 +154,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/blog/new', [BlogAdminController::class, 'create'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/{id}/edit', [BlogAdminController::class, 'edit'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/save', [BlogAdminController::class, 'save'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/{id}/toggle-pause', [BlogAdminController::class, 'togglePause'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/delete', [BlogAdminController::class, 'delete'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/categories', [BlogAdminController::class, 'categories'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/categories/save', [BlogAdminController::class, 'saveCategory'], 'domain_blog', ['admin']);
