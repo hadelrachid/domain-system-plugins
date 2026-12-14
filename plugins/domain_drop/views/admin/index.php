@@ -3451,7 +3451,7 @@
                 if (data && data.success) {
                     if (badgeEl) {
                         badgeEl.style.color = '#38bdf8';
-                        badgeEl.textContent = days > 0 ? ('⏳ ' + (days * 24) + 'h') : '';
+                        badgeEl.textContent = days > 0 ? ('⏳ ' + days + 'd (' + (days * 24) + 'h)') : '';
                     }
                     showToastFeedback(data.message || 'Validade atualizada!', 'success');
                 } else {

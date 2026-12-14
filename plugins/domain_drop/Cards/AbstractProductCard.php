@@ -320,16 +320,21 @@ abstract class AbstractProductCard implements ProductCardInterface
             if ($diffSec > 0) {
                 $totalHours = intdiv($diffSec, 3600);
                 $remMins = intdiv($diffSec % 3600, 60);
-                $ttlBadgeText = $totalHours > 0
-                    ? "⏳ {$totalHours}h"
-                    : '⏳ ' . max(1, $remMins) . 'm';
+                if ($totalHours >= 24) {
+                    $remDays = intdiv($totalHours, 24);
+                    $ttlBadgeText = "⏳ {$remDays}d ({$totalHours}h)";
+                } elseif ($totalHours > 0) {
+                    $ttlBadgeText = "⏳ {$totalHours}h";
+                } else {
+                    $ttlBadgeText = '⏳ ' . max(1, $remMins) . 'm';
+                }
             }
         }
 
-        $html .= '<div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(0,0,0,0.24); border: 1px solid ' . ($isExpired ? 'rgba(245,158,11,0.45)' : 'rgba(255,255,255,0.07)') . '; border-radius: 6px; padding: 5px 8px; flex-wrap: wrap;">';
-        $html .= '<div style="display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0;">';
-        $html .= '<label for="prod-ttl-days-' . $id . '" style="font-size: 10.5px; color: #94a3b8; white-space: nowrap; margin: 0;" title="Validade na vitrine em dias (contabilizada em horas na página Ver Detalhes). Ao vencer, o produto fica oculto para reavaliação.">⏱️ Validade:</label>';
-        $html .= '<select id="prod-ttl-days-' . $id . '" onchange="saveProductVisibilityTtl(' . $id . ')" style="height: 24px; background: #111827; border: 1px solid rgba(255,255,255,0.16); color: #f8fafc; border-radius: 4px; font-size: 11px; padding: 0 6px; cursor: pointer; flex: 1; min-width: 112px; max-width: 150px;" title="Selecione a quantidade de dias (até 30 dias) para o temporizador do produto">';
+        $html .= '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(0,0,0,0.28); border: 1px solid ' . ($isExpired ? 'rgba(245,158,11,0.5)' : 'rgba(255,255,255,0.1)') . '; border-radius: 7px; padding: 7px 10px; flex-wrap: wrap; box-sizing: border-box;">';
+        $html .= '<div style="display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 170px;">';
+        $html .= '<label for="prod-ttl-days-' . $id . '" style="font-size: 11.5px; font-weight: 700; color: #cbd5e1; white-space: nowrap; margin: 0;" title="Validade na vitrine em dias (contabilizada em horas na página Ver Detalhes). Ao vencer, o produto fica oculto para reavaliação.">⏱️ Validade:</label>';
+        $html .= '<select id="prod-ttl-days-' . $id . '" onchange="saveProductVisibilityTtl(' . $id . ')" style="min-height: 32px; height: auto; line-height: 1.3; box-sizing: border-box; background: #111827; border: 1px solid rgba(255,255,255,0.22); color: #f8fafc; border-radius: 6px; font-size: 12px; font-weight: 600; padding: 5px 8px; cursor: pointer; flex: 1; min-width: 128px; max-width: 175px;" title="Selecione a quantidade de dias (até 30 dias) para o temporizador do produto">';
         $html .= '<option value="0"' . ($selectedDays === 0 ? ' selected' : '') . '>Sem limite</option>';
         for ($dayOpt = 1; $dayOpt <= 30; $dayOpt++) {
             $hoursOpt = $dayOpt * 24;
@@ -338,7 +343,7 @@ abstract class AbstractProductCard implements ProductCardInterface
         }
         $html .= '</select>';
         $html .= '</div>';
-        $html .= '<span id="prod-ttl-badge-' . $id . '" style="font-size: 10.5px; font-weight: 700; color: ' . ($isExpired ? '#fbbf24' : '#38bdf8') . '; white-space: nowrap;">' . htmlspecialchars($ttlBadgeText) . '</span>';
+        $html .= '<span id="prod-ttl-badge-' . $id . '" style="font-size: 11px; font-weight: 700; color: ' . ($isExpired ? '#fbbf24' : '#38bdf8') . '; white-space: nowrap;">' . htmlspecialchars($ttlBadgeText) . '</span>';
         $html .= '</div>';
 
         // Linha 0.5: Botão Oferta Relâmpago (24h) — envia o produto para o container Ofertas Relâmpago e para a Home
