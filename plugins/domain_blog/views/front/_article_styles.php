@@ -180,8 +180,36 @@ return <<<'CSS'
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-cta-btn { background: #fde047; color: #000000; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-tag-pill { background: #000000; color: #fde047; border: 1px solid #fde047; }
 
+    .dblog-carousel { margin: 26px 0; border-radius: 14px; padding: 14px; background: rgba(15,23,42,0.04); border: 1px solid rgba(15,23,42,0.1); }
+    .dblog-carousel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .dblog-carousel-title { margin: 0; font-size: 16px; font-weight: 800; color: inherit; }
+    .dblog-carousel-hint { font-size: 12px; color: #64748b; font-weight: 600; }
+    .dblog-carousel-counter { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: rgba(212,175,55,0.18); color: #92400e; white-space: nowrap; }
+    .dblog-carousel-viewport { position: relative; border-radius: 12px; overflow: hidden; background: #0c1117; }
+    .dblog-carousel-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .dblog-carousel-track::-webkit-scrollbar { display: none; }
+    .dblog-carousel-slide { flex: 0 0 100%; width: 100%; margin: 0; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; }
+    .dblog-carousel-media { width: 100%; aspect-ratio: 4 / 3; max-height: 480px; display: flex; align-items: center; justify-content: center; background: #0c1117; overflow: hidden; }
+    .dblog-carousel-img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
+    .dblog-carousel-caption { padding: 10px 14px; font-size: 13.5px; line-height: 1.45; text-align: center; color: #e2e8f0; background: #111827; border-top: 1px solid rgba(255,255,255,0.08); }
+    .dblog-car-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 4; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.22); background: rgba(11,15,23,0.78); color: #fff; font-size: 24px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; }
+    .dblog-car-nav:hover { background: rgba(212,175,55,0.92); color: #0b0f17; }
+    .dblog-car-prev { left: 10px; }
+    .dblog-car-next { right: 10px; }
+    .dblog-carousel-dots { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 12px; flex-wrap: wrap; }
+    .dblog-car-dot { width: 9px; height: 9px; padding: 0; border-radius: 99px; border: none; background: rgba(100,116,139,0.45); cursor: pointer; transition: width 0.2s ease, background 0.2s ease; }
+    .dblog-car-dot.is-active { width: 22px; background: #d4af37; }
+    .dblog-post-page[data-dblog-theme="dark"] .dblog-carousel { background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.1); }
+    .dblog-post-page[data-dblog-theme="dark"] .dblog-carousel-counter { background: rgba(212,175,55,0.2); color: #fde68a; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-carousel { background: #000000; border: 2px solid #fde047; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-carousel-counter { background: #fde047; color: #000000; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-car-dot.is-active { background: #fde047; }
+
     @media (max-width: 600px) {
         .dblog-offer-media img { width: 100%; height: auto; aspect-ratio: 1 / 1; max-width: 240px; margin: 0 auto; }
         .dblog-offer-cta, .dblog-cta-btn { width: 100%; }
+        .dblog-carousel { padding: 10px; }
+        .dblog-carousel-media { aspect-ratio: 1 / 1; max-height: 380px; }
+        .dblog-car-nav { width: 32px; height: 32px; font-size: 20px; }
     }
 CSS;

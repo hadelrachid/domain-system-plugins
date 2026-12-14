@@ -877,4 +877,34 @@ MD;
         $this->assertSame(BlogPostDto::STATUS_PUBLISHED, $this->repo->findById($id1)?->status);
         $this->assertSame(200, $front->showPost(new Request(), 'calca-montaria-a')->getStatusCode());
     }
+
+    public function testImageCarouselBlockRendersSwipeableSlidesAndRejectsUnsafeUrls(): void
+    {
+        $validator = new \DomainSystem\Plugins\domain_blog\Services\ContentBlockValidator();
+        $blocks = $validator->validateAndHydrate([[
+            'type' => 'image_carousel',
+            'data' => [
+                'title' => 'Veja as 4 Cores Disponíveis',
+                'items' => "https://ae01.alicdn.com/kf/preto.jpg | Cor Preto\n- https://ae01.alicdn.com/kf/marinho.jpg | Cor Azul Marinho\nhttps://ae01.alicdn.com/kf/bordo.jpg",
+            ],
+        ]]);
+
+        $html = $this->registry->renderAll($blocks);
+        $this->assertStringContainsString('dblog-carousel', $html);
+        $this->assertStringContainsString('Veja as 4 Cores Disponíveis', $html);
+        $this->assertStringContainsString('1 / 3', $html);
+        $this->assertStringContainsString('https://ae01.alicdn.com/kf/preto.jpg', $html);
+        $this->assertStringContainsString('Cor Preto', $html);
+        $this->assertStringContainsString('Cor Azul Marinho', $html);
+        $this->assertStringContainsString('loading="lazy"', $html);
+        $this->assertStringContainsString('dblog-car-dot', $html);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $validator->validateAndHydrate([[
+            'type' => 'image_carousel',
+            'data' => [
+                'items' => "javascript:alert(1) | XSS",
+            ],
+        ]]);
+    }
 }

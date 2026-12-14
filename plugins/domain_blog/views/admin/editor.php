@@ -159,6 +159,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('heading')">H2 Subtítulo</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('paragraph')">¶ Parágrafo</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image')">🖼️ Imagem</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image_carousel')" style="background: rgba(168,85,247,0.18); border-color: rgba(168,85,247,0.45); color: #e9d5ff;">🎠 Galeria Carrossel</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('video')">🎬 Vídeo (YouTube / Vimeo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('table')" style="background: rgba(212,175,55,0.16); border-color: rgba(212,175,55,0.45); color: #fde68a;">📊 Tabela (Medidas / Comparativo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛍️ Card de Oferta (UTM)</button>
@@ -339,6 +340,22 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 out += '<figure class="dblog-figure"><img src="' + esc(d.url.trim()) + '" alt="' + esc(d.alt || d.caption || '') + '" class="dblog-img">'
                     + (d.caption ? '<figcaption class="dblog-caption">' + esc(d.caption) + '</figcaption>' : '')
                     + '</figure>';
+            } else if (b.type === 'image_carousel') {
+                const rawLines = Array.isArray(d.items)
+                    ? d.items.map(it => typeof it === 'string' ? it : ((it && it.url) ? it.url + (it.caption ? ' | ' + it.caption : '') : ''))
+                    : String(d.items || '').split(/\r?\n/);
+                const slides = rawLines.map(l => String(l || '').trim().replace(/^[\*\-•]\s+/, '')).filter(Boolean).map(l => {
+                    const p = l.split('|');
+                    return { url: (p[0] || '').trim(), caption: (p.slice(1).join('|') || '').trim() };
+                }).filter(s => /^(https?:\/\/|\/(?!\/|\\))/i.test(s.url));
+                if (slides.length) {
+                    out += '<section class="dblog-carousel"><div class="dblog-carousel-head">'
+                        + (d.title ? '<h3 class="dblog-carousel-title">' + esc(d.title) + '</h3>' : '<span class="dblog-carousel-hint">Deslize para ver mais fotos</span>')
+                        + '<span class="dblog-carousel-counter">1 / ' + slides.length + '</span></div>'
+                        + '<div class="dblog-carousel-viewport"><div class="dblog-carousel-track">'
+                        + slides.map(s => '<figure class="dblog-carousel-slide"><div class="dblog-carousel-media"><img class="dblog-carousel-img" src="' + esc(s.url) + '" alt="' + esc(s.caption) + '"></div>' + (s.caption ? '<figcaption class="dblog-carousel-caption">' + esc(s.caption) + '</figcaption>' : '') + '</figure>').join('')
+                        + '</div></div></section>';
+                }
             } else if (b.type === 'video' && (d.url || '').trim()) {
                 const vu = d.url.trim();
                 const yt = vu.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([a-zA-Z0-9_-]{11})/i);
@@ -479,6 +496,20 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                         <input type="text" placeholder="Texto Alternativo (Alt SEO)" value="${esc(d.alt)}" oninput="updBlock(${i},'alt',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                         <input type="text" placeholder="Legenda visível (opcional)" value="${esc(d.caption)}" oninput="updBlock(${i},'caption',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    </div>
+                </div>`;
+            } else if (b.type === 'image_carousel') {
+                const itemsStr = Array.isArray(d.items)
+                    ? d.items.map(it => typeof it === 'string' ? it : ((it && it.url) ? it.url + (it.caption ? ' | ' + it.caption : '') : '')).join('\n')
+                    : (d.items || '');
+                fields = `<div style="display:grid;gap:8px;">
+                    <div>
+                        <label class="dblog-field-lbl">Título da Galeria (opcional)</label>
+                        <input type="text" placeholder="Ex: Veja Todas as 4 Cores Disponíveis" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label class="dblog-field-lbl">Lista de Imagens (1 por linha: URL | Legenda opcional)</label>
+                        <textarea rows="6" placeholder="https://ae01.alicdn.com/...jpg | Cor Preto — Tecido Jacquard&#10;https://ae01.alicdn.com/...jpg | Cor Azul Marinho&#10;https://ae01.alicdn.com/...jpg | Cor Bordô" oninput="updBlock(${i},'items',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(168,85,247,0.4);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;font-family:monospace;font-size:12px;">${esc(itemsStr)}</textarea>
                     </div>
                 </div>`;
             } else if (b.type === 'video') {
@@ -656,6 +687,8 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         let initialData = {};
         if (type === 'faq') {
             initialData = { items: [{ q: '', a: '' }] };
+        } else if (type === 'image_carousel') {
+            initialData = { title: 'Galeria de Fotos (Deslize para ver)', items: '' };
         } else if (type === 'table') {
             initialData = {
                 caption: 'Guia de Medidas Reais (em cm)',

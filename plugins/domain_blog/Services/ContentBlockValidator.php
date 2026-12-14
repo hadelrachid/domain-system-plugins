@@ -124,6 +124,27 @@ final class ContentBlockValidator
                 }
                 break;
 
+            case 'image_carousel':
+                $rawItems = $data['items'] ?? ($data['urls'] ?? '');
+                $lines = [];
+                if (is_string($rawItems)) {
+                    $lines = array_filter(array_map('trim', preg_split('/\r?\n/', $rawItems) ?: []), static fn ($l) => $l !== '');
+                } elseif (is_array($rawItems)) {
+                    foreach ($rawItems as $it) {
+                        $lines[] = is_array($it) ? trim((string)($it['url'] ?? '')) : trim((string)$it);
+                    }
+                    $lines = array_filter($lines, static fn ($l) => $l !== '');
+                }
+                foreach ($lines as $line) {
+                    $cleanLine = (string)preg_replace('/^[\*\-•]\s+/', '', $line);
+                    $parts = explode('|', $cleanLine, 2);
+                    $u = trim($parts[0]);
+                    if ($u !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($u) === '') {
+                        throw new InvalidArgumentException("Bloco #{$pos} (image_carousel): URL da imagem inválida ou insegura.");
+                    }
+                }
+                break;
+
             case 'video':
                 $vUrl = trim((string)($data['url'] ?? ''));
                 if ($vUrl !== '') {
