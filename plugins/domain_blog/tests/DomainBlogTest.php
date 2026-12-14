@@ -907,4 +907,22 @@ MD;
             ],
         ]]);
     }
+
+    public function testDividerBlockRendersVariantsAndRejectsInvalidVariant(): void
+    {
+        $validator = new \DomainSystem\Plugins\domain_blog\Services\ContentBlockValidator();
+        $blocks = $validator->validateAndHydrate([
+            ['type' => 'divider', 'data' => ['variant' => 'gold']],
+            ['type' => 'divider', 'data' => ['variant' => 'dots']],
+        ]);
+
+        $html = $this->registry->renderAll($blocks);
+        $this->assertStringContainsString('dblog-divider-gold', $html);
+        $this->assertStringContainsString('dblog-divider-dots', $html);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $validator->validateAndHydrate([
+            ['type' => 'divider', 'data' => ['variant' => 'invalid_style']],
+        ]);
+    }
 }

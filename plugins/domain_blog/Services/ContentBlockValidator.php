@@ -179,6 +179,13 @@ final class ContentBlockValidator
                 }
                 break;
 
+            case 'divider':
+                $variant = strtolower(trim((string)($data['variant'] ?? 'gold')));
+                if ($variant !== '' && !in_array($variant, \DomainSystem\Plugins\domain_blog\Blocks\DividerBlockRenderer::ALLOWED_VARIANTS, true)) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (divider): variante inválida.");
+                }
+                break;
+
             case 'table':
                 $rows = \DomainSystem\Plugins\domain_blog\Blocks\TableBlockRenderer::parseRows($data['rows'] ?? []);
                 if (count($rows) > 100) {

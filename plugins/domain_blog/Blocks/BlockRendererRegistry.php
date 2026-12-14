@@ -49,6 +49,7 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
             new FaqBlockRenderer(),
             new ProductOfferCardBlockRenderer($catalogProvider, $moneyFormatter),
             new CtaBannerBlockRenderer($styler),
+            new DividerBlockRenderer(),
         ]);
     }
 

@@ -35,7 +35,12 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     .dblog-web-preview-frame { width: 100%; min-height: 540px; border: 0; border-radius: 10px; background: #ffffff; display: block; margin: 0 auto; transition: width 0.25s ease; }
     .dblog-web-preview-frame.is-mobile { width: 390px; max-width: 100%; border: 2px solid rgba(212,175,55,0.55); box-shadow: 0 12px 32px rgba(0,0,0,0.45); }
     .dblog-field-lbl { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 3px; }
-    .dblog-block-card { position: relative; background: #0f141c; border: 1.5px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 12px; will-change: transform; transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+    .dblog-block-card { position: relative; background: #0f141c; border: 1.5px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 12px; will-change: transform; transition: border-color 0.22s ease, box-shadow 0.22s ease; }
+    .dblog-block-card.dblog-block-selected { border-color: #F0D060; box-shadow: 0 0 0 1px rgba(240,208,96,0.55), 0 10px 26px rgba(212,175,55,0.22); }
+    .dblog-selected-pill { display: none; font-size: 10.5px; font-weight: 800; color: #0b0f17; background: #F0D060; padding: 2px 7px; border-radius: 99px; margin-left: 6px; letter-spacing: 0.2px; }
+    .dblog-block-card.dblog-block-selected .dblog-selected-pill { display: inline-block; }
+    .dblog-insert-banner { display: none; align-items: center; justify-content: space-between; gap: 6px; background: rgba(240,208,96,0.14); border: 1px solid rgba(240,208,96,0.5); color: #fde68a; border-radius: 7px; padding: 6px 8px; font-size: 11px; font-weight: 700; }
+    .dblog-insert-banner.is-visible { display: flex; }
     .dblog-block-card.dblog-block-moved { border-color: #F0D060 !important; box-shadow: 0 14px 34px rgba(212,175,55,0.34), 0 0 0 2px rgba(240,208,96,0.65); z-index: 5; }
     .dblog-block-card.dblog-block-cloned { animation: dblogClonePop 0.45s cubic-bezier(0.22, 1, 0.36, 1); border-color: #38bdf8 !important; box-shadow: 0 10px 26px rgba(56,189,248,0.28); }
     @keyframes dblogClonePop {
@@ -164,8 +169,13 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <strong style="font-size: 12.5px; color: #fbbf24; text-transform: uppercase; letter-spacing: 0.4px;">🧱 Blocos</strong>
                     <span id="dblogBlockCount" style="font-size: 11px; color: #94a3b8; background: rgba(255,255,255,0.07); padding: 2px 7px; border-radius: 99px;">0</span>
                 </div>
+                <div id="dblogInsertBanner" class="dblog-insert-banner">
+                    <span id="dblogInsertLabel">★ Inserir após #1</span>
+                    <button type="button" onclick="clearBlockSelection()" title="Voltar a inserir no final" style="background:transparent;border:none;color:#fde68a;cursor:pointer;font-weight:800;padding:0 3px;">✕</button>
+                </div>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('heading')">H2 Subtítulo</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('paragraph')">¶ Parágrafo</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('divider')" style="background: rgba(240,208,96,0.12); border-color: rgba(240,208,96,0.38); color: #fde68a;">➖ Separador</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image')">🖼️ Imagem</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('image_carousel')" style="background: rgba(168,85,247,0.18); border-color: rgba(168,85,247,0.45); color: #e9d5ff;">🎠 Galeria Carrossel</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('video')">🎬 Vídeo (YouTube / Vimeo)</button>
@@ -216,6 +226,38 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
 (function () {
     let blocks = [];
     try { blocks = JSON.parse(document.getElementById('dblogBlocksJson').value || '[]'); } catch (e) { blocks = []; }
+
+    let selectedIndex = null;
+
+    function syncSelectionUi() {
+        const container = document.getElementById('dblogBlocksContainer');
+        if (container) {
+            Array.from(container.children).forEach(function (el, idx) {
+                el.classList.toggle('dblog-block-selected', selectedIndex === idx);
+            });
+        }
+        const banner = document.getElementById('dblogInsertBanner');
+        const label = document.getElementById('dblogInsertLabel');
+        if (banner && label) {
+            if (selectedIndex !== null && selectedIndex >= 0 && selectedIndex < blocks.length) {
+                label.textContent = '★ Inserir após #' + (selectedIndex + 1);
+                banner.classList.add('is-visible');
+            } else {
+                banner.classList.remove('is-visible');
+            }
+        }
+    }
+
+    window.selectBlock = function (i) {
+        if (i < 0 || i >= blocks.length) return;
+        selectedIndex = i;
+        syncSelectionUi();
+    };
+
+    window.clearBlockSelection = function () {
+        selectedIndex = null;
+        syncSelectionUi();
+    };
 
     function esc(v) {
         return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
@@ -423,6 +465,13 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 out += '<div class="dblog-cta-banner"' + stAttr + '><h3>' + esc(d.title) + '</h3>'
                     + (d.subtitle ? '<p>' + esc(d.subtitle) + '</p>' : '')
                     + '<span class="dblog-cta-btn">' + esc(d.cta_label || 'Aproveitar Oferta →') + '</span></div>';
+            } else if (b.type === 'divider') {
+                const v = (d.variant || 'gold');
+                if (v === 'dots') {
+                    out += '<div class="dblog-divider dblog-divider-dots" role="separator"><span></span><span></span><span></span></div>';
+                } else {
+                    out += '<hr class="dblog-divider ' + (v === 'subtle' ? 'dblog-divider-subtle' : 'dblog-divider-gold') + '" role="separator">';
+                }
             }
         });
 
@@ -611,6 +660,16 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <input type="text" placeholder="Subtítulo persuasivo (opcional)" value="${esc(d.subtitle)}" oninput="updBlock(${i},'subtitle',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                     <input type="text" placeholder="Texto do Botão (ex: Aproveitar Oferta →)" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">
                 </div>`;
+            } else if (b.type === 'divider') {
+                const dv = (d.variant || 'gold');
+                fields = `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <label class="dblog-field-lbl" style="margin:0;">Estilo do Separador:</label>
+                    <select onchange="updBlock(${i},'variant',this.value)" style="background:#0c1117;border:1px solid rgba(240,208,96,0.45);color:#fde68a;padding:6px 10px;border-radius:6px;font-size:12.5px;font-weight:700;">
+                        <option value="gold" ${dv==='gold'?'selected':''}>✨ Linha Dourada Elegante</option>
+                        <option value="subtle" ${dv==='subtle'?'selected':''}>➖ Linha Discreta</option>
+                        <option value="dots" ${dv==='dots'?'selected':''}>••• Três Pontos Ornamentais</option>
+                    </select>
+                </div>`;
             } else if (b.type === 'faq') {
                 const items = (Array.isArray(d.items) && d.items.length) ? d.items : [{q:'',a:''}];
                 fields = items.map((it, qi) => `<div style="margin-bottom:8px;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px;">
@@ -621,9 +680,10 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <textarea rows="2" placeholder="Resposta #${qi+1}..." oninput="updFaq(${i},${qi},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(it.a)}</textarea>
                 </div>`).join('') + `<button type="button" onclick="addFaqItem(${i})" style="background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;padding:5px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;">+ Adicionar Pergunta</button>`;
             }
-            return `<div class="dblog-block-card">
+            const selCls = (selectedIndex === i) ? ' dblog-block-selected' : '';
+            return `<div class="dblog-block-card${selCls}" onclick="selectBlock(${i})" onfocusin="selectBlock(${i})">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                    <span style="font-size:11.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">#${i+1} • ${esc(b.type)}</span>
+                    <span style="font-size:11.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">#${i+1} • ${esc(b.type)}<span class="dblog-selected-pill">★ Selecionado</span></span>
                     <div style="display:flex;gap:6px;">
                         <button type="button" onclick="moveBlock(${i},-1)" title="Mover para cima" style="background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:3px 7px;border-radius:4px;cursor:pointer;">↑</button>
                         <button type="button" onclick="moveBlock(${i},1)" title="Mover para baixo" style="background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:3px 7px;border-radius:4px;cursor:pointer;">↓</button>
@@ -744,6 +804,8 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             initialData = { items: [{ q: '', a: '' }] };
         } else if (type === 'image_carousel') {
             initialData = { title: 'Galeria de Fotos (Deslize para ver)', items: '' };
+        } else if (type === 'divider') {
+            initialData = { variant: 'gold' };
         } else if (type === 'table') {
             initialData = {
                 caption: 'Guia de Medidas Reais (em cm)',
@@ -751,13 +813,21 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 rows: 'P | 64–72 cm | 88–96 cm | 98–100 cm\nM | 72–80 cm | 96–104 cm | 100–102 cm\nG | 80–88 cm | 104–112 cm | 102–104 cm\nGG | 88–96 cm | 112–120 cm | 104–106 cm'
             };
         }
-        blocks.push({ type: type, data: initialData, position: blocks.length });
+        const insertIdx = (selectedIndex !== null && selectedIndex >= 0 && selectedIndex < blocks.length)
+            ? (selectedIndex + 1)
+            : blocks.length;
+        blocks.splice(insertIdx, 0, { type: type, data: initialData, position: insertIdx });
+        selectedIndex = insertIdx;
         renderBlocks();
+        syncSelectionUi();
         const container = document.getElementById('dblogBlocksContainer');
-        if (container && container.lastElementChild) {
-            container.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const firstInput = container.lastElementChild.querySelector('input, textarea');
+        if (container && container.children[insertIdx]) {
+            const el = container.children[insertIdx];
+            el.classList.add('dblog-block-cloned');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const firstInput = el.querySelector('input, textarea, select');
             if (firstInput) firstInput.focus({ preventScroll: true });
+            setTimeout(function () { el.classList.remove('dblog-block-cloned'); }, 700);
         }
     };
     window.updBlock = function (i, k, v) { blocks[i].data[k] = v; syncJson(); };
@@ -810,7 +880,9 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         const oldSwapRect = (container && container.children[t]) ? container.children[t].getBoundingClientRect() : null;
 
         const tmp = blocks[i]; blocks[i] = blocks[t]; blocks[t] = tmp;
+        selectedIndex = t;
         renderBlocks();
+        syncSelectionUi();
 
         if (!container || !oldMovedRect || !oldSwapRect) return;
         const elMoved = container.children[t];
@@ -851,7 +923,9 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         if (!blocks[i]) return;
         const clone = JSON.parse(JSON.stringify(blocks[i]));
         blocks.splice(i + 1, 0, clone);
+        selectedIndex = i + 1;
         renderBlocks();
+        syncSelectionUi();
         const container = document.getElementById('dblogBlocksContainer');
         if (container && container.children[i + 1]) {
             const el = container.children[i + 1];
@@ -860,7 +934,16 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             setTimeout(function () { el.classList.remove('dblog-block-cloned'); }, 900);
         }
     };
-    window.removeBlock = function (i) { blocks.splice(i, 1); renderBlocks(); };
+    window.removeBlock = function (i) {
+        blocks.splice(i, 1);
+        if (selectedIndex === i) {
+            selectedIndex = blocks.length ? Math.min(i, blocks.length - 1) : null;
+        } else if (selectedIndex !== null && selectedIndex > i) {
+            selectedIndex--;
+        }
+        renderBlocks();
+        syncSelectionUi();
+    };
 
     const editorForm = document.getElementById('dblogEditorForm');
     if (editorForm) {

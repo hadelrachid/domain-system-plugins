@@ -183,6 +183,16 @@ return <<<'CSS'
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-cta-btn { background: #fde047; color: #000000 !important; border: 2px solid #ffffff; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-tag-pill { background: #000000; color: #fde047; border: 1px solid #fde047; }
 
+    .dblog-divider { border: 0; margin: 28px auto; }
+    .dblog-divider-gold { height: 2px; width: 100%; background: linear-gradient(90deg, transparent, #D4AF37 25%, #F0D060 50%, #D4AF37 75%, transparent); opacity: 0.9; }
+    .dblog-divider-subtle { height: 1px; width: 100%; background: rgba(15,23,42,0.16); }
+    .dblog-divider-dots { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 6px 0; }
+    .dblog-divider-dots span { width: 7px; height: 7px; border-radius: 50%; background: #D4AF37; display: inline-block; }
+    .dblog-post-page[data-dblog-theme="dark"] .dblog-divider-subtle { background: rgba(255,255,255,0.16); }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-divider-gold,
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-divider-subtle { background: #fde047; height: 2px; opacity: 1; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-divider-dots span { background: #fde047; }
+
     .dblog-carousel { margin: 26px 0; border-radius: 14px; padding: 14px; background: rgba(15,23,42,0.04); border: 1px solid rgba(15,23,42,0.1); }
     .dblog-carousel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
     .dblog-carousel-title { margin: 0; font-size: 16px; font-weight: 800; color: inherit; }
