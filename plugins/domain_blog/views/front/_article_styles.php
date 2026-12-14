@@ -66,22 +66,23 @@ return <<<'CSS'
     .dblog-pros ul, .dblog-cons ul { margin: 10px 0 0; padding-left: 18px; }
     .dblog-pros li, .dblog-cons li { margin-bottom: 6px; font-size: calc(14.5px * var(--dblog-scale)); }
 
-    .dblog-offer-card { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; background: linear-gradient(135deg, #f8fafc, #ecfdf5); border: 2px solid #059669; border-radius: 16px; padding: 20px; margin: 28px 0; box-shadow: 0 12px 26px rgba(5,150,105,0.12); }
+    .dblog-offer-card { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; box-sizing: border-box; max-width: 100%; overflow: hidden; background: linear-gradient(135deg, #f8fafc, #ecfdf5); border: 2px solid #059669; border-radius: 16px; padding: 20px; margin: 28px 0; box-shadow: 0 12px 26px rgba(5,150,105,0.12); }
+    .dblog-offer-media { flex: 0 0 auto; max-width: 100%; }
     .dblog-offer-media img { width: 150px; height: 150px; object-fit: cover; border-radius: 12px; display: block; }
-    .dblog-offer-body { flex: 1 1 240px; }
-    .dblog-offer-badge { display: inline-block; background: #059669; color: #ffffff; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 10px; border-radius: 99px; margin-bottom: 8px; }
-    .dblog-offer-title { margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #0f172a; line-height: 1.3; }
+    .dblog-offer-body { flex: 1 1 240px; min-width: 0; max-width: 100%; }
+    .dblog-offer-badge { display: inline-block; max-width: 100%; box-sizing: border-box; background: #059669; color: #ffffff; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 10px; border-radius: 99px; margin-bottom: 8px; line-height: 1.35; }
+    .dblog-offer-title { margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #0f172a; line-height: 1.3; overflow-wrap: break-word; }
     .dblog-offer-prices { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .dblog-offer-was { text-decoration: line-through; color: #64748b; font-size: 14px; }
     .dblog-offer-disc { background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; }
     .dblog-offer-now { font-size: 26px; font-weight: 900; color: #047857; }
-    .dblog-offer-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; background: #059669; color: #ffffff; text-decoration: none; padding: 11px 22px; border-radius: 10px; font-weight: 800; font-size: 15px; box-shadow: 0 6px 16px rgba(5,150,105,0.28); }
+    .dblog-offer-cta { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; max-width: 100%; min-height: 46px; background: #059669; color: #ffffff; text-decoration: none; padding: 11px 20px; border-radius: 10px; font-weight: 800; font-size: 15px; line-height: 1.3; text-align: center; white-space: normal; overflow-wrap: break-word; box-shadow: 0 6px 16px rgba(5,150,105,0.28); }
     .dblog-offer-cta:hover { background: #047857; }
 
-    .dblog-cta-banner { background: linear-gradient(135deg, #0f172a, #1e293b); color: #ffffff; border: 2px solid rgba(245,158,11,0.5); border-radius: 16px; padding: 28px 22px; text-align: center; margin: 30px 0; }
+    .dblog-cta-banner { box-sizing: border-box; max-width: 100%; overflow: hidden; background: linear-gradient(135deg, #0f172a, #1e293b); color: #ffffff; border: 2px solid rgba(245,158,11,0.5); border-radius: 16px; padding: 28px 22px; text-align: center; margin: 30px 0; }
     .dblog-cta-banner h3 { margin: 0 0 8px; font-size: 22px; color: inherit; }
     .dblog-cta-banner p { margin: 0 0 14px; font-size: 15px; color: inherit; opacity: 0.88; }
-    .dblog-cta-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; background: #f59e0b; color: #0f172a; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-weight: 900; font-size: 15px; }
+    .dblog-cta-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; max-width: 100%; min-height: 46px; background: #f59e0b; color: #0f172a; text-decoration: none; padding: 12px 22px; border-radius: 999px; font-weight: 900; font-size: 15px; line-height: 1.3; text-align: center; white-space: normal; overflow-wrap: break-word; }
     .dblog-cta-btn:hover { background: #fbbf24; }
 
     .dblog-faq { margin: 30px 0; }
@@ -205,9 +206,11 @@ return <<<'CSS'
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-carousel-counter { background: #fde047; color: #000000; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-car-dot.is-active { background: #fde047; }
 
-    @media (max-width: 600px) {
-        .dblog-offer-media img { width: 100%; height: auto; aspect-ratio: 1 / 1; max-width: 240px; margin: 0 auto; }
-        .dblog-offer-cta, .dblog-cta-btn { width: 100%; }
+    @media (max-width: 768px) {
+        .dblog-offer-card { padding: 16px; }
+        .dblog-offer-media { width: 100%; }
+        .dblog-offer-media img { width: 100%; height: auto; aspect-ratio: 1 / 1; max-width: 220px; margin: 0 auto; }
+        .dblog-offer-cta, .dblog-cta-btn { width: 100%; font-size: 14px; padding: 11px 14px; }
         .dblog-carousel { padding: 10px; }
         .dblog-carousel-media { aspect-ratio: 1 / 1; max-height: 380px; }
         .dblog-car-nav { width: 32px; height: 32px; font-size: 20px; }
