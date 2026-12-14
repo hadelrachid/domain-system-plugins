@@ -35,6 +35,14 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     .dblog-web-preview-frame { width: 100%; min-height: 540px; border: 0; border-radius: 10px; background: #ffffff; display: block; margin: 0 auto; transition: width 0.25s ease; }
     .dblog-web-preview-frame.is-mobile { width: 390px; max-width: 100%; border: 2px solid rgba(212,175,55,0.55); box-shadow: 0 12px 32px rgba(0,0,0,0.45); }
     .dblog-field-lbl { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 3px; }
+    .dblog-block-card { position: relative; background: #0f141c; border: 1.5px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 12px; will-change: transform; transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+    .dblog-block-card.dblog-block-moved { border-color: #F0D060 !important; box-shadow: 0 14px 34px rgba(212,175,55,0.34), 0 0 0 2px rgba(240,208,96,0.65); z-index: 5; }
+    .dblog-block-card.dblog-block-cloned { animation: dblogClonePop 0.45s cubic-bezier(0.22, 1, 0.36, 1); border-color: #38bdf8 !important; box-shadow: 0 10px 26px rgba(56,189,248,0.28); }
+    @keyframes dblogClonePop {
+        0% { transform: scale(0.96) translateY(-8px); opacity: 0.55; }
+        55% { transform: scale(1.025) translateY(0); opacity: 1; }
+        100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
     @media (max-width: 860px) {
         .dblog-editor-shell { grid-template-columns: 1fr; }
         .dblog-toolbox { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
@@ -613,7 +621,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <textarea rows="2" placeholder="Resposta #${qi+1}..." oninput="updFaq(${i},${qi},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(it.a)}</textarea>
                 </div>`).join('') + `<button type="button" onclick="addFaqItem(${i})" style="background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;padding:5px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;">+ Adicionar Pergunta</button>`;
             }
-            return `<div style="background:#0f141c;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:12px;">
+            return `<div class="dblog-block-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                     <span style="font-size:11.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">#${i+1} • ${esc(b.type)}</span>
                     <div style="display:flex;gap:6px;">
@@ -797,8 +805,47 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     window.moveBlock = function (i, dir) {
         const t = i + dir;
         if (t < 0 || t >= blocks.length) return;
+        const container = document.getElementById('dblogBlocksContainer');
+        const oldMovedRect = (container && container.children[i]) ? container.children[i].getBoundingClientRect() : null;
+        const oldSwapRect = (container && container.children[t]) ? container.children[t].getBoundingClientRect() : null;
+
         const tmp = blocks[i]; blocks[i] = blocks[t]; blocks[t] = tmp;
         renderBlocks();
+
+        if (!container || !oldMovedRect || !oldSwapRect) return;
+        const elMoved = container.children[t];
+        const elSwapped = container.children[i];
+        if (!elMoved || !elSwapped) return;
+
+        const dyMoved = oldMovedRect.top - elMoved.getBoundingClientRect().top;
+        const dySwapped = oldSwapRect.top - elSwapped.getBoundingClientRect().top;
+
+        // Fase 1 (Desencaixe): inicia na posição antiga levemente elevado (scale 1.03 + halo dourado)
+        elMoved.classList.add('dblog-block-moved');
+        elMoved.style.transition = 'none';
+        elMoved.style.transform = 'translateY(' + dyMoved + 'px) scale(1.03)';
+        elSwapped.style.transition = 'none';
+        elSwapped.style.transform = 'translateY(' + dySwapped + 'px)';
+
+        // Força reflow e dispara Fase 2 (Deslize + Encaixe suave na nova posição)
+        void elMoved.offsetHeight;
+        requestAnimationFrame(function () {
+            elMoved.style.transition = 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease, box-shadow 280ms ease';
+            elMoved.style.transform = 'translateY(0) scale(1)';
+            elSwapped.style.transition = 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)';
+            elSwapped.style.transform = 'translateY(0)';
+            elMoved.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+            setTimeout(function () {
+                elMoved.style.transition = '';
+                elMoved.style.transform = '';
+                elSwapped.style.transition = '';
+                elSwapped.style.transform = '';
+            }, 380);
+            setTimeout(function () {
+                elMoved.classList.remove('dblog-block-moved');
+            }, 820);
+        });
     };
     window.duplicateBlock = function (i) {
         if (!blocks[i]) return;
@@ -807,7 +854,10 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         renderBlocks();
         const container = document.getElementById('dblogBlocksContainer');
         if (container && container.children[i + 1]) {
-            container.children[i + 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const el = container.children[i + 1];
+            el.classList.add('dblog-block-cloned');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(function () { el.classList.remove('dblog-block-cloned'); }, 900);
         }
     };
     window.removeBlock = function (i) { blocks.splice(i, 1); renderBlocks(); };
