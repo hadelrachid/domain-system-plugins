@@ -213,17 +213,50 @@ $baseUrl = $baseUrl ?? '';
         </ul>
     </div>
 
-    <div class="ds-policy-card" style="border-color: rgba(212,175,55,0.3);">
+    <div class="ds-policy-card" style="margin-bottom: 18px; border-color: rgba(212,175,55,0.38);">
+        <span class="ds-policy-badge" style="background:rgba(212,175,55,0.16); color:#F0D060;">COMPROMISSO DE ENTREGA &amp; PROTEÇÃO AO COMPRADOR</span>
         <h2>🛡️ Garantia de Entrega, Atrasos e Política de Reembolso</h2>
+        <p style="margin-bottom: 14px;">
+            Nossa política acompanha as diretrizes oficiais do <strong>Compromisso de Proteção ao Comprador do AliExpress</strong> somadas ao <strong>Código de Defesa do Consumidor (CDC)</strong> no Brasil. Os prazos podem variar conforme condições logísticas e esta página é atualizada regularmente.
+        </p>
+
+        <div class="ds-policy-grid" style="margin-bottom: 14px;">
+            <div style="background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.28); border-radius: 10px; padding: 15px;">
+                <div style="font-weight: 800; color: #34d399; font-size: 0.92rem; margin-bottom: 8px;">⚡ Itens com Selo "Entrega Rápida"</div>
+                <ul style="margin: 0; padding-left: 16px;">
+                    <li><strong>Reembolso por dano no transporte:</strong> solicite reembolso caso algum item chegue danificado ou com avaria.</li>
+                    <li><strong>Pacote perdido em trânsito:</strong> se o rastreamento oficial indicar <em>"perdido em trânsito"</em> / extravio, garantimos <strong>reembolso integral</strong> (se o pacote eventualmente chegar depois, você pode ficar com o item sem precisar devolvê-lo).</li>
+                    <li><strong>Não entregue em até 45 dias após o envio:</strong> você pode solicitar <strong>reembolso integral</strong>; caso o pedido chegue posteriormente, você permanece com o reembolso já pago.</li>
+                    <li><strong>Atraso na entrega estimada:</strong> após 48h da data estimada mais recente sem entrega, o pedido pode ser elegível a <strong>cupom de cortesia de R$ 5,00</strong> conforme a cobertura do fornecedor.</li>
+                </ul>
+            </div>
+
+            <div style="background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 15px;">
+                <div style="font-weight: 800; color: #7dd3fc; font-size: 0.92rem; margin-bottom: 8px;">🌍 Itens sem Selo "Entrega Rápida" &amp; Força Maior</div>
+                <ul style="margin: 0; padding-left: 16px;">
+                    <li><strong>Prazo padrão de proteção:</strong> para itens sem o selo "Entrega Rápida", caso o pedido não seja entregue em <strong>60, 75, 90 ou 120 dias</strong> após o envio (conforme a modalidade logística indicada na compra), você pode solicitar <strong>reembolso integral</strong> sem necessidade de devolução caso chegue depois.</li>
+                    <li><strong>Alfândega, inspeções e greves:</strong> em atrasos provocados por liberação alfandegária, inspeções da Receita Federal, greves ou atos governamentais, a data estimada de entrega e a data limite de reembolso são <strong>prorrogadas automaticamente</strong> de acordo com o tempo real da interrupção.</li>
+                </ul>
+            </div>
+        </div>
+
         <ul>
-            <li><strong>Transparência da curadoria:</strong> o valor pago remunera a nossa busca técnica especializada + acompanhamento completo da entrega até sua residência.</li>
-            <li><strong>Proteção contra extravio ou não recebimento:</strong> caso a transportadora confirme extravio, ou o pedido ultrapasse o prazo limite de proteção estipulado nas diretrizes do AliExpress (em regra até 50 dias corridos para envios globais ou atraso crítico no Brasil sem movimentação), garantimos mediação imediata ou <strong>reembolso integral</strong>.</li>
-            <li><strong>Avarias ou divergências:</strong> ao receber, registre fotos/vídeo da embalagem e entre em contato em até 7 dias corridos (CDC Art. 49 para direito de arrependimento em compras online) pelo canal <strong style="color:#F0D060;">contato@rachidd.com</strong>.</li>
+            <li><strong>Política de Devolução &amp; Direito de Arrependimento (CDC Art. 49):</strong> pedidos elegíveis dentro do período de proteção do comprador contam com devolução e reembolso facilitados. Em caso de arrependimento, avaria ou divergência, registre fotos/vídeo da embalagem e acione nossa equipe em até <strong>7 dias corridos</strong> após o recebimento pelo e-mail <strong style="color:#F0D060;">contato@rachidd.com</strong> ou diretamente em <a href="<?= $baseUrl ?>/meus-pedidos" rel="nofollow" style="color:#45f3ff;">Meus Pedidos</a>.</li>
+            <li><strong>Transparência da curadoria:</strong> o valor pago remunera a curadoria técnica especializada, verificação de reputação do fornecedor e acompanhamento completo da entrega até sua residência.</li>
+        </ul>
+    </div>
+
+    <div class="ds-policy-card" style="border-color: rgba(56,189,248,0.28);">
+        <span class="ds-policy-badge" style="background:rgba(56,189,248,0.12); color:#7dd3fc;">SEGURANÇA &amp; PRIVACIDADE</span>
+        <h2>🔒 Pagamentos Seguros e Proteção de Dados</h2>
+        <ul>
+            <li><strong>Gateways certificados:</strong> todas as transações são processadas em ambiente criptografado (TLS/SSL) por provedores oficiais (<strong>Pix / Mercado Pago, Stripe e PayPal</strong>), aceitando cartões <strong>Visa, Mastercard, American Express e Elo</strong> (com protocolos de autenticação <em>Visa Secure</em>, <em>Mastercard ID Check</em> e <em>SafeKey</em>; os meios disponíveis podem variar conforme país e moeda).</li>
+            <li><strong>Privacidade garantida:</strong> seus dados pessoais e de pagamento são protegidos conforme nossa Política de Privacidade e a LGPD — <strong>jamais compartilhamos seus dados com terceiros sem autorização</strong>.</li>
         </ul>
     </div>
 
     <div style="text-align:center; margin-top:26px; display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
-        <a href="<?= $baseUrl ?>/rastrear" style="display:inline-flex; align-items:center; gap:8px; padding:12px 22px; border-radius:8px; background:rgba(69,243,255,0.12); border:1px solid rgba(69,243,255,0.4); color:#45f3ff; text-decoration:none; font-weight:700;">
+        <a href="<?= $baseUrl ?>/rastrear" rel="nofollow" style="display:inline-flex; align-items:center; gap:8px; padding:12px 22px; border-radius:8px; background:rgba(69,243,255,0.12); border:1px solid rgba(69,243,255,0.4); color:#45f3ff; text-decoration:none; font-weight:700;">
             📦 Ir para Rastrear Pedido
         </a>
         <a href="<?= $baseUrl ?>/loja" style="display:inline-flex; align-items:center; gap:8px; padding:12px 24px; border-radius:8px; background:linear-gradient(135deg,#F0D060,#D4AF37); color:#0b0f17; text-decoration:none; font-weight:800;">
