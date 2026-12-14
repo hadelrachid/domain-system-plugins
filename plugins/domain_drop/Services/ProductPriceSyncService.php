@@ -29,6 +29,41 @@ final class ProductPriceSyncService
     }
 
     /**
+     * Retorna a fila completa da esteira (publicados + rascunhos importados por Link/ID),
+     * excluindo automaticamente itens SANDBOX_* e Estoque Próprio OWN_*.
+     *
+     * @return list<array{id: int, aliexpress_id: string, title: string, status: string, current_price_brl: float}>
+     */
+    public function getCatalogQueue(int $limit = 200, bool $includeDrafts = true): array
+    {
+        $filters = ['sort' => 'updated_desc'];
+        if (!$includeDrafts) {
+            $filters['status'] = 'published';
+        }
+        $products = $this->catalogRepo->list($filters, max(1, min(500, $limit)), 0);
+        $queue = [];
+
+        foreach ($products as $prod) {
+            if (!$prod instanceof DropshipProductDto || $prod->id === null) {
+                continue;
+            }
+            if (!$this->policy->allowsAliExpressPriceSync($prod)) {
+                continue;
+            }
+            $numericId = preg_replace('/\D/', '', trim($prod->aliexpressId)) ?: '';
+            $queue[] = [
+                'id'                => (int)$prod->id,
+                'aliexpress_id'     => $numericId,
+                'title'             => $prod->title,
+                'status'            => $prod->status,
+                'current_price_brl' => round($prod->salePriceBrl, 2),
+            ];
+        }
+
+        return $queue;
+    }
+
+    /**
      * Retorna a fila de produtos publicados elegíveis para verificação de preço/estoque
      * (exclui automaticamente itens de teste SANDBOX_*).
      *
@@ -123,11 +158,17 @@ final class ProductPriceSyncService
                 $detectedSkuCurrency = 'BRL';
             }
             $totalStock = 0;
+            /** @var array<string, int> $skuStockMap */
+            $skuStockMap = [];
             foreach ($skuList as $sku) {
                 if (!is_array($sku)) {
                     continue;
                 }
                 $stock = (int)($sku['sku_available_stock'] ?? ($sku['ipm_sku_stock'] ?? 0));
+                $skuIdStr = trim((string)($sku['sku_id'] ?? ($sku['id'] ?? '')));
+                if ($skuIdStr !== '' && $stock >= 0) {
+                    $skuStockMap[$skuIdStr] = $stock;
+                }
                 if ($stock > 0) {
                     $totalStock += $stock;
                 }
@@ -138,6 +179,18 @@ final class ProductPriceSyncService
                         $detectedSkuCurrency = strtoupper(trim((string)$sku['currency_code']));
                     }
                 }
+            }
+
+            // Extrai prazo estimado de entrega da resposta oficial da API (zero chamada HTTP extra)
+            $logisticsDto = is_array($result['ae_item_logistics_info_dto'] ?? null)
+                ? $result['ae_item_logistics_info_dto']
+                : (is_array($result['logistics_info_dto'] ?? null) ? $result['logistics_info_dto'] : []);
+            $rawDeliveryDays = (int)($logisticsDto['delivery_time'] ?? ($baseInfo['delivery_time'] ?? ($result['delivery_time'] ?? 0)));
+            $deliveryEstimate = '';
+            if ($rawDeliveryDays > 0 && $rawDeliveryDays <= 120) {
+                $deliveryEstimate = $rawDeliveryDays === 1
+                    ? 'Entrega estimada em 1 dia útil'
+                    : "Entrega estimada em até {$rawDeliveryDays} dias";
             }
 
             // Se anúncio foi removido ou estoque zerou no fornecedor -> pausa (draft) automaticamente
@@ -195,7 +248,13 @@ final class ProductPriceSyncService
 
             $newSaleBrl = round(max($newCostBrl * $markupMultiplier, $newCostBrl + $minMarginLocal), 2);
 
-            if (abs($newSaleBrl - $prod->salePriceBrl) < 0.05 && abs($newCostUsd - $prod->costPriceUsd) < 0.02) {
+            $priceChanged = (abs($newSaleBrl - $prod->salePriceBrl) >= 0.05 || abs($newCostUsd - $prod->costPriceUsd) >= 0.02);
+            $prevStock = isset($prod->attributes['stock_quantity']) ? (int)$prod->attributes['stock_quantity'] : -1;
+            $stockChanged = ($totalStock > 0 && $totalStock !== $prevStock);
+            $prevDelivery = trim((string)($prod->attributes['delivery_estimate'] ?? ''));
+            $deliveryChanged = ($deliveryEstimate !== '' && $deliveryEstimate !== $prevDelivery);
+
+            if (!$priceChanged && !$stockChanged && !$deliveryChanged) {
                 return $this->result(
                     true,
                     $productId,
@@ -205,7 +264,13 @@ final class ProductPriceSyncService
                     $prod->salePriceBrl,
                     $newCostBrl,
                     $totalStock,
-                    sprintf('Preço conferido (%s %s) — sem alteração.', $currencySymbol, number_format($prod->salePriceBrl, 2, ',', '.'))
+                    sprintf(
+                        'Conferido (%s %s | Estoque: %d un.%s) — sem alteração.',
+                        $currencySymbol,
+                        number_format($prod->salePriceBrl, 2, ',', '.'),
+                        $totalStock,
+                        $prevDelivery !== '' ? " | {$prevDelivery}" : ''
+                    )
                 );
             }
 
@@ -216,8 +281,42 @@ final class ProductPriceSyncService
             if ($totalStock > 0) {
                 $attrs['stock_quantity'] = $totalStock;
             }
+            if ($deliveryEstimate !== '') {
+                $attrs['delivery_estimate'] = $deliveryEstimate;
+            }
+            // Sincroniza estoque individual de cada variação quando casar pelo sku_id
+            if ($skuStockMap !== [] && !empty($attrs['variants']) && is_array($attrs['variants'])) {
+                foreach ($attrs['variants'] as $vIdx => $vRow) {
+                    if (!is_array($vRow)) {
+                        continue;
+                    }
+                    $vSkuId = trim((string)($vRow['sku_id'] ?? ($vRow['id'] ?? '')));
+                    if ($vSkuId !== '' && array_key_exists($vSkuId, $skuStockMap)) {
+                        $attrs['variants'][$vIdx]['stock'] = $skuStockMap[$vSkuId];
+                    }
+                }
+            }
 
-            $this->catalogRepo->save($this->cloneWithUpdates($prod, $newCostUsd, $newSaleBrl, $attrs, $prod->status));
+            $finalCostUsd = $priceChanged ? $newCostUsd : $prod->costPriceUsd;
+            $finalSaleBrl = $priceChanged ? $newSaleBrl : $prod->salePriceBrl;
+            $this->catalogRepo->save($this->cloneWithUpdates($prod, $finalCostUsd, $finalSaleBrl, $attrs, $prod->status));
+
+            $parts = [];
+            if ($priceChanged) {
+                $parts[] = sprintf(
+                    'Preço: %s %s → %s %s',
+                    $currencySymbol,
+                    number_format($prod->salePriceBrl, 2, ',', '.'),
+                    $currencySymbol,
+                    number_format($finalSaleBrl, 2, ',', '.')
+                );
+            }
+            if ($stockChanged) {
+                $parts[] = "Estoque: {$totalStock} un.";
+            }
+            if ($deliveryChanged) {
+                $parts[] = $deliveryEstimate;
+            }
 
             return $this->result(
                 true,
@@ -225,18 +324,10 @@ final class ProductPriceSyncService
                 $prod->title,
                 'updated',
                 $prod->salePriceBrl,
-                $newSaleBrl,
+                $finalSaleBrl,
                 $newCostBrl,
                 $totalStock,
-                sprintf(
-                    'Atualizado: %s %s → %s %s (custo fornecedor %s %s)',
-                    $currencySymbol,
-                    number_format($prod->salePriceBrl, 2, ',', '.'),
-                    $currencySymbol,
-                    number_format($newSaleBrl, 2, ',', '.'),
-                    $currencySymbol,
-                    number_format($newCostBrl, 2, ',', '.')
-                )
+                'Atualizado (' . implode(' | ', $parts) . ')'
             );
         } catch (Throwable $e) {
             return $this->result(false, $productId, $prod->title, 'error', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, 'Erro API AliExpress: ' . $e->getMessage());

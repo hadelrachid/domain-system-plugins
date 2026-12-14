@@ -522,7 +522,7 @@ class DropshipAdminController
             apiClient: $this->apiClient,
             currencyConverter: $this->currencyConverter
         );
-        $queue = $svc->getPublishedQueue($limit);
+        $queue = $svc->getCatalogQueue($limit, true);
 
         return new JsonResponse([
             'success' => true,

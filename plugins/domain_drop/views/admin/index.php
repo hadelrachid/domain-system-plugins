@@ -44,8 +44,8 @@
                     <i class="fas fa-bullhorn"></i> Publicar Todos (Ativar em Venda)
                 </button>
             </form>
-            <button type="button" id="btnStartPriceQueue" onclick="startPriceSyncQueue()" style="background: linear-gradient(135deg, #10b981, #059669); border: 1px solid rgba(16,185,129,0.6); color: #fff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(16,185,129,0.28);" title="Coloca todos os produtos publicados em fila e verifica preço/estoque ao vivo pela API oficial do AliExpress (zero scraping)">
-                <i class="fas fa-sync-alt"></i> 🔄 Update Preços
+            <button type="button" id="btnStartPriceQueue" onclick="startPriceSyncQueue()" style="background: linear-gradient(135deg, #10b981, #059669); border: 1px solid rgba(16,185,129,0.6); color: #fff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(16,185,129,0.28);" title="Coloca toda a esteira (publicados + importados) em fila e atualiza preço, quantidade de estoque e prazo de entrega pela API oficial do AliExpress">
+                <i class="fas fa-sync-alt"></i> 🔄 Atualizar Preços, Estoque e Prazo
             </button>
             <button type="button" onclick="document.getElementById('modalOwnProduct').style.display='flex'" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid rgba(245,158,11,0.65); color: #0f172a; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(245,158,11,0.28);" title="Cadastrar produto físico em Estoque Próprio Nacional (OWN_*) com baixa automática de estoque">
                 <i class="fas fa-box-open"></i> 📦 + Produto Próprio
@@ -123,7 +123,7 @@
             if (bar) bar.style.width = '0%';
             if (btn) { btn.disabled = true; btn.style.opacity = '0.65'; }
             if (stopBtn) stopBtn.style.display = 'inline-block';
-            if (summary) summary.textContent = 'Carregando fila de produtos publicados na loja...';
+            if (summary) summary.textContent = 'Carregando toda a esteira de produtos (publicados + rascunhos)...';
 
             try {
                 var qRes = await fetch(baseAdmin + '/price-sync-queue', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -137,7 +137,7 @@
                 }
 
                 var updated = 0, unchanged = 0, paused = 0, errors = 0;
-                appendPriceLog('📋 Fila iniciada: ' + queue.length + ' produto(s) publicados serão consultados na API oficial.', '#38bdf8');
+                appendPriceLog('📋 Fila iniciada: ' + queue.length + ' produto(s) da esteira serão atualizados (preço, estoque e prazo) na API oficial.', '#38bdf8');
 
                 for (var i = 0; i < queue.length; i++) {
                     if (abortFlag) break;
