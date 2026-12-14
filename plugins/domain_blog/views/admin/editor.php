@@ -571,8 +571,9 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                     <span style="font-size:11.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">#${i+1} • ${esc(b.type)}</span>
                     <div style="display:flex;gap:6px;">
-                        <button type="button" onclick="moveBlock(${i},-1)" style="background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:3px 7px;border-radius:4px;cursor:pointer;">↑</button>
-                        <button type="button" onclick="moveBlock(${i},1)" style="background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:3px 7px;border-radius:4px;cursor:pointer;">↓</button>
+                        <button type="button" onclick="moveBlock(${i},-1)" title="Mover para cima" style="background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:3px 7px;border-radius:4px;cursor:pointer;">↑</button>
+                        <button type="button" onclick="moveBlock(${i},1)" title="Mover para baixo" style="background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:3px 7px;border-radius:4px;cursor:pointer;">↓</button>
+                        <button type="button" onclick="duplicateBlock(${i})" title="Duplicar bloco" style="background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;">📋 Duplicar</button>
                         <button type="button" onclick="removeBlock(${i})" style="background:rgba(239,68,68,0.2);border:none;color:#fca5a5;padding:3px 7px;border-radius:4px;cursor:pointer;">✕</button>
                     </div>
                 </div>
@@ -752,6 +753,16 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         if (t < 0 || t >= blocks.length) return;
         const tmp = blocks[i]; blocks[i] = blocks[t]; blocks[t] = tmp;
         renderBlocks();
+    };
+    window.duplicateBlock = function (i) {
+        if (!blocks[i]) return;
+        const clone = JSON.parse(JSON.stringify(blocks[i]));
+        blocks.splice(i + 1, 0, clone);
+        renderBlocks();
+        const container = document.getElementById('dblogBlocksContainer');
+        if (container && container.children[i + 1]) {
+            container.children[i + 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     };
     window.removeBlock = function (i) { blocks.splice(i, 1); renderBlocks(); };
 
