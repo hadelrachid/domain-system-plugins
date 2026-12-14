@@ -83,7 +83,7 @@ final class ProductOfferCardBlockRenderer implements ContentBlockRendererInterfa
         if (!$isAvailable) {
             $html .= '<span class="dblog-offer-badge">Indisponível no momento</span>';
             $html .= '<h3 class="dblog-offer-title">' . $esc($title) . '</h3>';
-            $html .= '<p style="margin:0;font-size:13.5px;color:#64748b;">Esta oferta está temporariamente fora de estoque na loja.</p>';
+            $html .= '<p class="dblog-offer-unavail-msg">Esta oferta está temporariamente fora de estoque na loja.</p>';
             $html .= '</div></aside>';
             return $html;
         }

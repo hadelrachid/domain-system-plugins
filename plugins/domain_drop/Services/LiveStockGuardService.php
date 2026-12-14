@@ -344,7 +344,7 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
                 ];
             }
             // Se o anúncio possui lista de SKUs e o SKU solicitado não existe mais, bloqueia a variação
-            if (!empty($skuList)) {
+            if (!empty($rawSkus)) {
                 return [
                     'available'       => false,
                     'stock'           => 0,

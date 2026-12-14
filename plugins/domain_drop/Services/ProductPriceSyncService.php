@@ -160,6 +160,8 @@ final class ProductPriceSyncService
             $totalStock = 0;
             /** @var array<string, int> $skuStockMap */
             $skuStockMap = [];
+            /** @var array<string, float> $skuPriceMap */
+            $skuPriceMap = [];
             foreach ($skuList as $sku) {
                 if (!is_array($sku)) {
                     continue;
@@ -173,10 +175,15 @@ final class ProductPriceSyncService
                     $totalStock += $stock;
                 }
                 $offerPrice = (float)($sku['offer_sale_price'] ?? ($sku['sku_price'] ?? 0.0));
-                if ($offerPrice > 0.0 && ($minPrice === null || $offerPrice < $minPrice)) {
-                    $minPrice = $offerPrice;
-                    if (!empty($sku['currency_code'])) {
-                        $detectedSkuCurrency = strtoupper(trim((string)$sku['currency_code']));
+                if ($offerPrice > 0.0) {
+                    if ($skuIdStr !== '') {
+                        $skuPriceMap[$skuIdStr] = $offerPrice;
+                    }
+                    if ($minPrice === null || $offerPrice < $minPrice) {
+                        $minPrice = $offerPrice;
+                        if (!empty($sku['currency_code'])) {
+                            $detectedSkuCurrency = strtoupper(trim((string)$sku['currency_code']));
+                        }
                     }
                 }
             }
@@ -301,8 +308,9 @@ final class ProductPriceSyncService
             if ($deliveryEstimate !== '') {
                 $attrs['delivery_estimate'] = $deliveryEstimate;
             }
-            // Sincroniza estoque individual de cada variação quando casar pelo sku_id
-            if ($skuStockMap !== [] && !empty($attrs['variants']) && is_array($attrs['variants'])) {
+            // Sincroniza estoque e preço individual de cada variação quando casar pelo sku_id
+            if (($skuStockMap !== [] || $skuPriceMap !== []) && !empty($attrs['variants']) && is_array($attrs['variants'])) {
+                $fxRatio = ($minPrice > 0.0) ? ($newCostBrl / $minPrice) : 1.0;
                 foreach ($attrs['variants'] as $vIdx => $vRow) {
                     if (!is_array($vRow)) {
                         continue;
@@ -311,6 +319,21 @@ final class ProductPriceSyncService
                     if ($vSkuId !== '' && array_key_exists($vSkuId, $skuStockMap)) {
                         $attrs['variants'][$vIdx]['stock'] = $skuStockMap[$vSkuId];
                     }
+                    if ($vSkuId !== '' && array_key_exists($vSkuId, $skuPriceMap) && $supplierCostChanged) {
+                        $vCostLocal = round($skuPriceMap[$vSkuId] * $fxRatio, 2);
+                        $vSaleLocal = $hasCustomMarkup
+                            ? round($vCostLocal * $markupMultiplier, 2)
+                            : round(max($vCostLocal * $markupMultiplier, $vCostLocal + $minMarginLocal), 2);
+                        if (array_key_exists('price_brl', $vRow)) {
+                            $attrs['variants'][$vIdx]['price_brl'] = $vSaleLocal;
+                        }
+                        if (array_key_exists('sale_price_brl', $vRow)) {
+                            $attrs['variants'][$vIdx]['sale_price_brl'] = $vSaleLocal;
+                        }
+                        if (array_key_exists('price', $vRow)) {
+                            $attrs['variants'][$vIdx]['price'] = $vSaleLocal;
+                        }
+                    }
                 }
             }
 
@@ -318,9 +341,9 @@ final class ProductPriceSyncService
             $finalSaleBrl = $priceChanged ? $newSaleBrl : $prod->salePriceBrl;
 
             // Se o produto tem desconto promocional (De/Por) e o preço de venda mudou, mantém o percentual de desconto coerente
-            $promoPct = isset($attrs['promo_discount_percent']) ? (int)$attrs['promo_discount_percent'] : 0;
-            if ($promoPct > 0 && $promoPct < 90 && abs($finalSaleBrl - $prod->salePriceBrl) >= 0.05) {
-                $attrs['preco_original_brl'] = round($finalSaleBrl / (1 - ($promoPct / 100)), 2);
+            $promoPct = isset($attrs['promo_discount_percent']) ? (float)$attrs['promo_discount_percent'] : 0.0;
+            if ($promoPct > 0.0 && $promoPct < 90.0 && abs($finalSaleBrl - $prod->salePriceBrl) >= 0.05) {
+                $attrs['preco_original_brl'] = round($finalSaleBrl / (1.0 - ($promoPct / 100.0)), 2);
             }
 
             $this->catalogRepo->save($this->cloneWithUpdates($prod, $finalCostUsd, $finalSaleBrl, $attrs, $prod->status));
@@ -373,14 +396,14 @@ final class ProductPriceSyncService
 
         if (isset($attrs['custom_markup_multiplier']) && is_numeric($attrs['custom_markup_multiplier'])) {
             $mult = (float)$attrs['custom_markup_multiplier'];
-            if ($mult >= 1.01) {
+            if ($mult >= 1.0) {
                 return ['multiplier' => round($mult, 4), 'is_custom' => true];
             }
         }
 
         if (isset($attrs['custom_markup_percent']) && is_numeric($attrs['custom_markup_percent'])) {
             $pct = (float)$attrs['custom_markup_percent'];
-            if ($pct >= 1.0) {
+            if ($pct >= 0.0) {
                 return ['multiplier' => round(1.0 + ($pct / 100.0), 4), 'is_custom' => true];
             }
         }
@@ -390,7 +413,7 @@ final class ProductPriceSyncService
             : 0.0;
         if ($prevCostBrl > 0.0 && $prod->salePriceBrl > 0.0) {
             $inferred = round($prod->salePriceBrl / $prevCostBrl, 4);
-            if ($inferred >= 1.01) {
+            if ($inferred >= 1.0) {
                 return ['multiplier' => $inferred, 'is_custom' => true];
             }
         }
@@ -406,7 +429,15 @@ final class ProductPriceSyncService
      */
     private function resolveMarkupMultiplier(array $config): float
     {
-        $raw = (float)($config['default_markup_percent'] ?? $config['markup_percent'] ?? $config['markup'] ?? 100.0);
+        if (isset($config['default_markup_percent']) && is_numeric($config['default_markup_percent'])) {
+            $pct = (float)$config['default_markup_percent'];
+            return $pct >= 0.0 ? round(1.0 + ($pct / 100.0), 4) : 2.0;
+        }
+        if (isset($config['markup_percent']) && is_numeric($config['markup_percent'])) {
+            $pct = (float)$config['markup_percent'];
+            return $pct >= 0.0 ? round(1.0 + ($pct / 100.0), 4) : 2.0;
+        }
+        $raw = (float)($config['markup'] ?? 100.0);
         if ($raw > 0.0 && $raw < 10.0) {
             return $raw;
         }

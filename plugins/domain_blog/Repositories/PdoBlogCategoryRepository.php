@@ -159,6 +159,14 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
             return;
         }
         $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $markerFile = null;
+        if ($driver !== 'sqlite' && defined('DOMAIN_SYSTEM_ROOT')) {
+            $markerFile = DOMAIN_SYSTEM_ROOT . '/storage/cache/domain_blog_categories_schema_v1.ok';
+            if (is_file($markerFile)) {
+                $this->schemaEnsured = true;
+                return;
+            }
+        }
         $tableAlreadyExisted = $this->tableExists($driver);
 
         if ($driver === 'sqlite') {
@@ -210,6 +218,11 @@ final class PdoBlogCategoryRepository implements BlogCategoryRepositoryInterface
             foreach ($defaults as [$n, $s, $d, $c]) {
                 $stmt->execute([':n' => $n, ':s' => $s, ':d' => $d, ':c' => $c, ':t' => $now]);
             }
+        }
+
+        if ($markerFile !== null) {
+            @mkdir(dirname($markerFile), 0775, true);
+            @file_put_contents($markerFile, date('c'));
         }
     }
 

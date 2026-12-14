@@ -373,6 +373,22 @@ final class DomainBlogTest extends TestCase
         $updatedCat = $catRepo->findById($catId);
         $this->assertNotNull($updatedCat);
         $this->assertSame('Moda Íntima & Pijamas', $updatedCat->name);
+
+        // Renomear categoria deve propagar para artigos já vinculados (zero artigos órfãos)
+        $postInCatId = $this->repo->save(new BlogPostDto(
+            title: 'Guia de Pijamas',
+            slug: 'guia-de-pijamas',
+            category: 'Moda Íntima & Pijamas',
+            status: 'published'
+        ));
+        $admin->saveCategory(new Request(request: [
+            'csrf_token'  => 'valid_tok',
+            'id'          => (string)$catId,
+            'name'        => 'Moda Íntima Feminina',
+            'description' => 'Conforto diário',
+            'color'       => '#db2777',
+        ]));
+        $this->assertSame('Moda Íntima Feminina', $this->repo->findById($postInCatId)?->category);
     }
 
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void

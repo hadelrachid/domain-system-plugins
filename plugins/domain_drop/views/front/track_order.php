@@ -243,6 +243,22 @@ $statusMap = [
                     </a>
                 </div>
             </div>
+            <?php if (!empty($sdkEvents)): ?>
+                <div class="ds-track-card" style="border-color:rgba(69,243,255,0.3);">
+                    <h3 style="color:#45f3ff; font-size:1rem; margin:0 0 12px 0;">🛰️ Movimentações Recebidas do SDK AliExpress</h3>
+                    <div style="display:flex; flex-direction:column; gap:10px;">
+                        <?php foreach ($sdkEvents as $ev): ?>
+                            <div style="padding:10px 12px; border-radius:8px; background:rgba(255,255,255,0.03); border-left:3px solid #45f3ff; font-size:0.85rem;">
+                                <div style="color:#94a3b8; font-size:0.76rem;"><?= htmlspecialchars((string)($ev['event_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+                                <div style="color:#fff; font-weight:600;"><?= htmlspecialchars((string)($ev['event_desc'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php if (!empty($ev['address'])): ?>
+                                    <div style="color:#cbd5e1; font-size:0.78rem;"><?= htmlspecialchars((string)$ev['address'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         <?php else: ?>
             <div class="ds-track-card" style="border-color:rgba(251,191,36,0.35);">
                 <h3 style="color:#fbbf24; font-size:1.05rem; margin:0 0 8px 0;">⚠️ Pedido ou Código Não Localizado</h3>

@@ -737,6 +737,12 @@ class DropshipFrontController
                     $matchedOrders = $children;
                 }
             }
+            if ($matchedOrders === [] && method_exists($this->orderRepo, 'findByTrackingCode')) {
+                $byTrack = $this->orderRepo->findByTrackingCode($searchCode);
+                if (is_array($byTrack) && $byTrack !== []) {
+                    $matchedOrders = $byTrack;
+                }
+            }
 
             foreach ($matchedOrders as &$ord) {
                 if (!empty($ord['customer_email'])) {
@@ -841,7 +847,7 @@ class DropshipFrontController
         }
 
         $trackingSync = ['checked' => 0, 'updated' => 0, 'errors' => 0];
-        if (!$throttled && $this->trackingContainer !== null) {
+        if (!$throttled && $this->trackingContainer !== null && $this->acquireCronTickThrottle(300, 'tracking')) {
             try {
                 $trackingSync = $this->trackingContainer->syncPendingShipments(20);
             } catch (Throwable $e) {
@@ -869,9 +875,9 @@ class DropshipFrontController
     }
 
     /**
-     * Limita disparos públicos de /dropship/cron-tick a no máximo 1 tentativa a cada $cooldownSeconds.
+     * Limita disparos públicos de /dropship/cron-tick a no máximo 1 tentativa a cada $cooldownSeconds por canal.
      */
-    private function acquireCronTickThrottle(int $cooldownSeconds = 60): bool
+    private function acquireCronTickThrottle(int $cooldownSeconds = 60, string $channel = 'cycle'): bool
     {
         $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
         $cacheDir = $root . '/storage/cache';
@@ -879,7 +885,8 @@ class DropshipFrontController
             @mkdir($cacheDir, 0775, true);
         }
 
-        $lockPath = $cacheDir . '/dropship_cron_tick.throttle';
+        $safeChannel = preg_replace('/[^a-z0-9_-]/i', '', $channel) ?: 'cycle';
+        $lockPath = $cacheDir . '/dropship_cron_tick_' . $safeChannel . '.throttle';
         $fp = @fopen($lockPath, 'c+b');
         if ($fp === false) {
             return false;

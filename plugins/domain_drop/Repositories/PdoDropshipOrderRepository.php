@@ -139,6 +139,24 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    /**
+     * Busca pedidos pelo código de rastreamento (usado por /rastrear?codigo=...).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findByTrackingCode(string $trackingCode): array
+    {
+        $clean = trim($trackingCode);
+        if ($clean === '') {
+            return [];
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM domain_drop_orders WHERE UPPER(tracking_code) = :code ORDER BY id ASC LIMIT 20'
+        );
+        $stmt->execute([':code' => strtoupper($clean)]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
     public function findByCustomerEmail(string $email, int $limit = 50): array
     {
         $stmt = $this->pdo->prepare(

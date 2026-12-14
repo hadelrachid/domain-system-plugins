@@ -263,12 +263,13 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $resultErrCode = strtoupper(trim((string)($result['error_code'] ?? '')));
         $payStatusRaw = strtoupper(trim((string)($result['pay_status'] ?? '')));
         $confirmedRemoteStatuses = ['WAIT_SELLER_SEND_GOODS', 'SELLER_PART_SEND_GOODS', 'WAIT_BUYER_ACCEPT_GOODS', 'FINISH', 'FUND_PROCESSING'];
+        $warningRemoteStatuses = ['WAIT_BUYER_PAY', 'IN_ISSUE', 'RISK_CONTROL', 'CLOSED'];
 
         $supplierStatus = \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::PAYMENT_PENDING;
         $paymentStatus = 'awaiting_payment';
 
         if ($tryToPay) {
-            $hasPaymentWarning = $remoteOrderStatus === 'WAIT_BUYER_PAY'
+            $hasPaymentWarning = in_array($remoteOrderStatus, $warningRemoteStatuses, true)
                 || $payStatusRaw === 'UNPAID'
                 || (bool)preg_match('/PAY|FUND|BALANCE|RISK|CSC_7200015|3DS|AUTH/i', $resultErrCode);
 
@@ -280,7 +281,7 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                     if ($verifiedStatus !== '') {
                         $remoteOrderStatus = $verifiedStatus;
                     }
-                    if ($verifiedStatus === 'WAIT_BUYER_PAY') {
+                    if (in_array($verifiedStatus, $warningRemoteStatuses, true)) {
                         $hasPaymentWarning = true;
                     }
                 } catch (Throwable) {
@@ -299,6 +300,27 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                 // Pedido criado, mas sem confirmação positiva final do pagamento remoto
                 $supplierStatus = \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::CREATED;
                 $paymentStatus = 'auto_pay_pending_verification';
+            }
+        }
+
+        // Persiste metadados do Auto Pay / link manual dentro do dossiê do pedido (sobrevive a recarregamentos da UI)
+        if (method_exists($this->orderRepo, 'updateOrderDossier')) {
+            try {
+                $existingDossier = is_array($order['fulfillment_dossier'] ?? null)
+                    ? $order['fulfillment_dossier']
+                    : (is_string($order['fulfillment_dossier'] ?? null) ? (json_decode($order['fulfillment_dossier'], true) ?: []) : []);
+                $existingDossier['aliexpress_dispatch'] = [
+                    'aliexpress_order_id' => $primaryAeOrderId,
+                    'supplier_status'     => $supplierStatus->value,
+                    'payment_status'      => $paymentStatus,
+                    'remote_order_status' => $remoteOrderStatus,
+                    'aliexpress_pay_url'  => $payUrl,
+                    'try_to_pay'          => $tryToPay,
+                    'updated_at'          => date('Y-m-d H:i:s'),
+                ];
+                $this->orderRepo->updateOrderDossier($orderRef, ['fulfillment_dossier' => $existingDossier]);
+            } catch (Throwable) {
+                // Não interrompe retorno de sucesso após pedido criado no AliExpress
             }
         }
 
@@ -478,7 +500,11 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $city = trim((string)($shipAddr['city'] ?? ''));
         $state = trim((string)($shipAddr['state'] ?? ($shipAddr['province'] ?? '')));
         $rawZip = trim((string)($shipAddr['zip'] ?? ($shipAddr['postal_code'] ?? '')));
-        $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '';
+        $dossierPhone = '';
+        if (is_array($shipAddr['dossier']['customer'] ?? null)) {
+            $dossierPhone = (string)($shipAddr['dossier']['customer']['phone'] ?? '');
+        }
+        $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? $dossierPhone))) ?: '';
 
         if ($country === 'BR') {
             $zip = preg_replace('/\D/', '', $rawZip) ?: '';
@@ -531,7 +557,11 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $rawState = trim((string)($shipAddr['state'] ?? ($shipAddr['province'] ?? '')));
         $rawZip = trim((string)($shipAddr['zip'] ?? ($shipAddr['postal_code'] ?? '')));
         $cpf = preg_replace('/\D/', '', (string)($order['customer_document'] ?? ($shipAddr['cpf'] ?? ''))) ?: '';
-        $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? ''))) ?: '';
+        $dossierPhone = '';
+        if (is_array($shipAddr['dossier']['customer'] ?? null)) {
+            $dossierPhone = (string)($shipAddr['dossier']['customer']['phone'] ?? '');
+        }
+        $rawPhone = preg_replace('/\D/', '', (string)($shipAddr['phone'] ?? ($order['customer_phone'] ?? $dossierPhone))) ?: '';
 
         $phoneCountry = self::COUNTRY_PHONE_CODES[$country] ?? '+1';
         $dialDigits = ltrim($phoneCountry, '+');
@@ -591,6 +621,18 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
 
         if ($skuAttr !== '') {
             $item['sku_attr'] = $skuAttr;
+        }
+
+        // Envia logistics_service_name oficial quando conhecido (ex: CAINIAO_STANDARD, AE_STANDARD, EMS)
+        $logisticsService = trim((string)($order['logistics_service_name'] ?? ''));
+        if ($logisticsService === '') {
+            $rawShipType = trim((string)($order['shipping_type'] ?? ''));
+            if ($rawShipType !== '' && preg_match('/^[A-Z0-9][A-Z0-9_-]{2,48}$/', $rawShipType)) {
+                $logisticsService = $rawShipType;
+            }
+        }
+        if ($logisticsService !== '') {
+            $item['logistics_service_name'] = $logisticsService;
         }
 
         return [$item];

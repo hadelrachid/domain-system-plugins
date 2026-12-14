@@ -555,6 +555,20 @@ foreach ($orders as $ordItem) {
                                         </button>
                                     </div>
                                 </form>
+                                <?php
+                                    $aeDispatchMeta = is_array($dossier['aliexpress_dispatch'] ?? null) ? $dossier['aliexpress_dispatch'] : [];
+                                    $aeSupplierStatus = (string)($aeDispatchMeta['supplier_status'] ?? '');
+                                    $aePayUrl = trim((string)($aeDispatchMeta['aliexpress_pay_url'] ?? ''));
+                                    if ($aePayUrl === '' && !empty($o['aliexpress_order_id'])) {
+                                        $aePayUrl = 'https://www.aliexpress.com/p/order/detail.html?orderId=' . urlencode((string)$o['aliexpress_order_id']);
+                                    }
+                                ?>
+                                <?php if (!empty($o['aliexpress_order_id']) && $aeSupplierStatus === 'supplier_payment_pending'): ?>
+                                    <div style="margin-top: 6px; padding: 7px 10px; border-radius: 6px; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 11px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <span>⚠️ <strong>Auto Pay Pendente</strong> (Pedido #<?= $e((string)$o['aliexpress_order_id']) ?> aguardando pagamento)</span>
+                                        <a href="<?= $e($aePayUrl) ?>" target="_blank" rel="noopener noreferrer" style="background: rgba(245,158,11,0.25); border: 1px solid rgba(245,158,11,0.6); color: #fde68a; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; text-decoration: none;">💳 Pagar no AliExpress ↗</a>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if ($ordStatus === 'dispatch_unknown'): ?>
                                     <div style="margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 11px; text-align: right;">
                                         <div style="margin-bottom: 6px;">⚠️ <strong>Falha incerta no envio (<code>dispatch_unknown</code>):</strong> confira no painel AliExpress antes de reenviar para evitar cobrança duplicada.</div>

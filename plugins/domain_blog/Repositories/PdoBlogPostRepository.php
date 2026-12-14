@@ -276,12 +276,37 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         }
     }
 
+    public function renameCategory(string $oldName, string $newName): int
+    {
+        $this->ensureSchema();
+        $old = trim($oldName);
+        $new = trim($newName);
+        if ($old === '' || $new === '' || $old === $new) {
+            return 0;
+        }
+        $stmt = $this->pdo->prepare('UPDATE blog_posts SET category = :new, updated_at = :now WHERE category = :old');
+        $stmt->execute([
+            ':new' => $new,
+            ':now' => date('Y-m-d H:i:s'),
+            ':old' => $old,
+        ]);
+        return $stmt->rowCount();
+    }
+
     private function ensureSchema(): void
     {
         if ($this->schemaEnsured) {
             return;
         }
         $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $markerFile = null;
+        if ($driver !== 'sqlite' && defined('DOMAIN_SYSTEM_ROOT')) {
+            $markerFile = DOMAIN_SYSTEM_ROOT . '/storage/cache/domain_blog_posts_schema_v1.ok';
+            if (is_file($markerFile)) {
+                $this->schemaEnsured = true;
+                return;
+            }
+        }
         if ($driver === 'sqlite') {
             if (method_exists($this->pdo, 'sqliteCreateFunction')) {
                 $this->pdo->sqliteCreateFunction(
@@ -331,5 +356,9 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
             );
         }
         $this->schemaEnsured = true;
+        if ($markerFile !== null) {
+            @mkdir(dirname($markerFile), 0775, true);
+            @file_put_contents($markerFile, date('c'));
+        }
     }
 }

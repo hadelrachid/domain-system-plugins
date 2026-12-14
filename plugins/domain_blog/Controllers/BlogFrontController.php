@@ -127,6 +127,9 @@ final class BlogFrontController
         $listingPath = $activeCatDto !== null
             ? ('/blog/categoria/' . $activeCatDto->slug)
             : '/blog';
+        if ($page > 1 && $searchQ === '') {
+            $listingPath .= '?page=' . $page;
+        }
         $canonicalUrl = BlogUrlSanitizer::toAbsoluteUrl($listingPath, $baseUrl, $request);
 
         $this->applySeoMetadata(
@@ -155,7 +158,11 @@ final class BlogFrontController
             'dateFormatter'    => $this->dateFormatter,
         ]);
 
-        return new ViewResponse($html, false);
+        $response = new ViewResponse($html, false);
+        if ($searchQ !== '' && method_exists($response, 'withHeader')) {
+            return $response->withHeader('X-Robots-Tag', 'noindex, follow');
+        }
+        return $response;
     }
 
     private function renderEntry(Request $request, string $slug, string $type): ResponseInterface

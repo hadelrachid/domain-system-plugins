@@ -175,8 +175,13 @@ return <<<'CSS'
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-faq-item,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-related-card,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-card { background: #000000; color: #ffffff; border: 2px solid #fde047; }
+    .dblog-offer-unavail-msg { margin: 0; font-size: 13.5px; color: #64748b; }
+    .dblog-post-page[data-dblog-theme="dark"] .dblog-offer-unavail-msg { color: #cbd5e1; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-title,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-now { color: #fde047; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-badge { background: #fde047; color: #000000; border: 1px solid #ffffff; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-was,
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-unavail-msg { color: #ffffff; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-article a.dblog-offer-cta,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-article a.dblog-cta-btn,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-cta,

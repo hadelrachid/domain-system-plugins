@@ -43,7 +43,8 @@ class DropshipOrderAdminController
         private readonly ?DropshipCustomerNotificationService $notificationService = null,
         private readonly ?AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
         ?callable $refundExecutor = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null
     ) {
         $this->refundExecutor = $refundExecutor;
     }
@@ -153,12 +154,29 @@ class DropshipOrderAdminController
                 );
             }
 
-            // Notifica o cliente por e-mail automaticamente caso haja novo código de rastreio
-            if ($this->notificationService !== null && $tracking !== '' && is_array($existingOrder)) {
+            // Sincroniza com o Container de Rastreios para evitar e-mail duplicado no próximo cron;
+            // se o container anexar o código, ele próprio dispara o evento de notificação única.
+            $notifiedByContainer = false;
+            if ($tracking !== '' && is_array($existingOrder)) {
                 $prevTracking = trim((string)($existingOrder['tracking_code'] ?? ''));
                 if (strcasecmp($prevTracking, $tracking) !== 0) {
-                    $existingOrder['order_ref'] = $orderRef;
-                    $this->notificationService->notifyOrderShipped($existingOrder, $tracking);
+                    if ($this->trackingContainer !== null) {
+                        try {
+                            $attachRes = $this->trackingContainer->attachTrackingCode(
+                                $orderRef,
+                                $tracking,
+                                '',
+                                $aeOrderId !== '' ? $aeOrderId : null
+                            );
+                            $notifiedByContainer = !empty($attachRes['success']);
+                        } catch (Throwable) {
+                            $notifiedByContainer = false;
+                        }
+                    }
+                    if (!$notifiedByContainer && $this->notificationService !== null) {
+                        $existingOrder['order_ref'] = $orderRef;
+                        $this->notificationService->notifyOrderShipped($existingOrder, $tracking);
+                    }
                 }
             }
 

@@ -584,7 +584,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 expiryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService::class),
                 refundExecutor: $refundExecutor,
                 returnRepo: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface::class),
-                ownInventoryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class)
+                ownInventoryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class),
+                trackingContainer: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                    ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                    : null
             );
         });
 
@@ -1039,6 +1042,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
                         $shipAddr['dossier'] = $dossier;
                         $shipAddr['carbon_copy'] = $dossier;
+                        if ($custPhone !== '' && empty($shipAddr['phone'])) {
+                            $shipAddr['phone'] = $custPhone;
+                        }
                         $shipAddr['selected_color'] = $selectedColor;
                         $shipAddr['selected_size'] = $selectedSize;
                         $shipAddr['selected_sku_attr'] = $selectedSkuAttr ?? null;
@@ -1238,8 +1244,33 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             $cRef = trim((string)($cOrder['order_ref'] ?? ''));
                             if ($cRef !== '') {
                                 $autoRes = $autoDispatcher->dispatchOrder($cRef, true);
-                                if (empty($autoRes['success'])) {
-                                    error_log("[DomainDrop][AutoDispatch] Falha controlada ao despachar {$cRef}: " . (string)($autoRes['message'] ?? ''));
+                                $sStatus = (string)($autoRes['supplier_status'] ?? '');
+                                $needsAdminAlert = empty($autoRes['success'])
+                                    || in_array($sStatus, ['supplier_payment_pending', 'dispatch_unknown'], true);
+                                if ($needsAdminAlert) {
+                                    $alertMsg = (string)($autoRes['message'] ?? 'Falha ou pendência no Auto Pay.');
+                                    error_log("[DomainDrop][AutoDispatch] Atenção necessária em {$cRef} ({$sStatus}): {$alertMsg}");
+                                    if ($runtime->has(\DomainSystem\Core\Contracts\MailerInterface::class)) {
+                                        try {
+                                            /** @var \DomainSystem\Core\Contracts\MailerInterface $adminMailer */
+                                            $adminMailer = $runtime->make(\DomainSystem\Core\Contracts\MailerInterface::class);
+                                            $adminEmail = trim((string)($cfgData['alert_email'] ?? ($cfgData['support_email'] ?? 'contato@rachidd.com')));
+                                            if ($adminEmail !== '' && filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                                                $payLink = trim((string)($autoRes['aliexpress_pay_url'] ?? ''));
+                                                $body = "Atenção! O pedido {$cRef} precisa de ação manual no AliExpress.\n\n"
+                                                    . "Status: {$sStatus}\n"
+                                                    . "Detalhes: {$alertMsg}\n"
+                                                    . ($payLink !== '' ? "Link direto de pagamento: {$payLink}\n" : '');
+                                                $adminMailer->send(
+                                                    $adminEmail,
+                                                    "⚠️ [DomainDrop] Ação necessária no AliExpress — Pedido {$cRef}",
+                                                    nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8'))
+                                                );
+                                            }
+                                        } catch (Throwable) {
+                                            // Isolado para não quebrar fluxo de pagamento
+                                        }
+                                    }
                                 }
                             }
                         }

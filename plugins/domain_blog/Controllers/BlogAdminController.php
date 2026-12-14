@@ -142,6 +142,8 @@ final class BlogAdminController
             $desc = trim((string)$request->input('description', ''));
             $color = BlogCategoryDto::sanitizeColor((string)$request->input('color', '#d97706'));
 
+            $previousCategory = ($id > 0) ? $this->categoryRepo->findById($id) : null;
+
             $this->categoryRepo->save(new BlogCategoryDto(
                 name: $name,
                 slug: $slug,
@@ -149,6 +151,9 @@ final class BlogAdminController
                 color: $color,
                 id: $id > 0 ? $id : null
             ));
+            if ($previousCategory !== null && $previousCategory->name !== $name && method_exists($this->repo, 'renameCategory')) {
+                $this->repo->renameCategory($previousCategory->name, $name);
+            }
             $action = $id > 0 ? 'atualizada' : 'criada';
             $this->session->set('flash_success', "✅ Categoria \"{$name}\" {$action} com sucesso.");
         } catch (Throwable $e) {

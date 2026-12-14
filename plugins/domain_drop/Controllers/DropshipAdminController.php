@@ -59,7 +59,8 @@ class DropshipAdminController
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\ProductVisibilityExpiryService $expiryService = null,
         ?callable $refundExecutor = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface $ownInventoryService = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface $ownInventoryService = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null
     ) {
         $this->refundExecutor = $refundExecutor;
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
@@ -103,7 +104,8 @@ class DropshipAdminController
             notificationService: $this->notificationService,
             orderDispatcher: $this->orderDispatcher,
             refundExecutor: $this->refundExecutor,
-            returnRepo: $this->returnRepo
+            returnRepo: $this->returnRepo,
+            trackingContainer: $this->trackingContainer
         );
     }
 
