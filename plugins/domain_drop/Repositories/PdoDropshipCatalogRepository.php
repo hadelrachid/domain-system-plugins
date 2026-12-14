@@ -581,7 +581,11 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
     public function delete(int $id): bool
     {
         $stmt = $this->pdo->prepare("DELETE FROM domain_drop_catalog WHERE id = ?");
-        return $stmt->execute([$id]);
+        $ok = $stmt->execute([$id]);
+        if ($ok) {
+            \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontHomeProvider::invalidateCache();
+        }
+        return $ok;
     }
 
     public function updatePrice(int $id, float $salePriceBrl, ?float $costPriceUsd = null): bool
@@ -817,7 +821,11 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             WHERE id = ?
         ");
 
-        return $stmt->execute([$status, date('Y-m-d H:i:s'), $id]);
+        $ok = $stmt->execute([$status, date('Y-m-d H:i:s'), $id]);
+        if ($ok) {
+            \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontHomeProvider::invalidateCache();
+        }
+        return $ok;
     }
 
     public function batchUpdateStatus(array $ids, string $status): int

@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 /**
  * Template da página Institucional "Sobre a RachidD.com" (Tema RachidD Store)
  */
@@ -19,7 +22,7 @@ $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
             </div>
             <div class="rachidd-about-stat">
                 <strong>Compra Protegida</strong>
-                <span>Pagamentos criptografados via Pix, Cartão em até 12x, Mercado Pago e PayPal.</span>
+                <span>Pagamentos criptografados via Pix, Cartão em até 12x, Mercado Pago, Stripe e PayPal.</span>
             </div>
             <div class="rachidd-about-stat">
                 <strong>Rastreamento Real</strong>
@@ -30,33 +33,33 @@ $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 
     <div class="rachidd-about-grid">
         <article class="rachidd-about-card">
-            <h2>Garimpagem de Qualidade</h2>
+            <h2>Curadoria de Qualidade</h2>
             <p>
-                Em vez de listar milhares de itens aleatórios, analisamos avaliações reais, notas acima de 4.7 estrelas, histórico de despacho e confiabilidade do fabricante antes de disponibilizar qualquer produto no catálogo.
+                Em vez de listar milhares de itens aleatórios, selecionamos produtos com alta avaliação, histórico consistente de despacho e fornecedores confiáveis antes de disponibilizá-los em nossa loja.
             </p>
         </article>
         <article class="rachidd-about-card">
-            <h2>Logística Nacional e Global</h2>
+            <h2>Parceria Logística Brasil &amp; Global</h2>
             <p>
-                Trabalhamos com centros de distribuição parceiros no Brasil e no exterior (como fornecedores certificados AliExpress Brasil &amp; Global) para equilibrar preço competitivo, envio ágil e código de rastreio ativo.
+                Operamos com envio direto a partir de centros de distribuição parceiros no <strong>Brasil 🇧🇷</strong> (prazo médio de ~7 dias úteis) e centros logísticos internacionais verificados <strong>🇨🇳</strong>, conectados via integração oficial de pedidos e rastreamento (Correios / Cainiao).
             </p>
         </article>
         <article class="rachidd-about-card">
-            <h2>Suporte Humanizado</h2>
+            <h2>Suporte Humanizado em Português</h2>
             <p>
-                Comprou e ficou com dúvida sobre prazo, rastreio ou troca? Nossa equipe acompanha o pedido de ponta a ponta pelo e-mail <strong>contato@rachidd.com</strong> com suporte em português.
+                Comprou e ficou com dúvida sobre prazo, rastreio ou troca? Nossa equipe acompanha o pedido de ponta a ponta pelo e-mail <strong>contato@rachidd.com</strong>, sem você precisar lidar com fornecedores no exterior.
             </p>
         </article>
     </div>
 
     <div class="rachidd-about-story">
         <div class="rachidd-about-panel">
-            <h2>Como funciona comprar na RachidD.com</h2>
+            <h2>Como funciona nossa parceria logística</h2>
             <p>
-                Nosso modelo de curadoria e logística direta elimina intermediários desnecessários. Assim que o pagamento é confirmado, o pedido segue para separação junto ao parceiro logístico homologado e você recebe o código de rastreamento para acompanhar cada movimentação até a porta da sua casa.
+                Nosso modelo de curadoria com envio direto de centros parceiros elimina intermediários desnecessários para entregar preços mais competitivos e variedade exclusiva. Em cada página de produto informamos com total transparência a origem do envio (<strong>🇧🇷 Brasil</strong> ou <strong>🇨🇳 China</strong>) e a janela estimada de entrega.
             </p>
             <p>
-                Mantemos regras claras de garantia contra extravio, defeito de fabricação e avaria no transporte, com direito a reenvio ou reembolso integral conforme nossa política de envio e devoluções.
+                Assim que o pagamento é confirmado, o pedido segue para separação no centro logístico parceiro e você recebe o código de rastreamento oficial. Garantimos suporte completo contra extravio, defeito de fabricação ou avaria no transporte, com reenvio ou reembolso integral conforme nossa política de envio.
             </p>
         </div>
         <div class="rachidd-about-panel">

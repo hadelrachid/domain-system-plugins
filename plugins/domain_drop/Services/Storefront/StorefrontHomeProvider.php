@@ -19,15 +19,46 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
 {
     /** @var callable|null */
     private $errorLogger;
+    private ?string $cacheDir;
+    private int $cacheTtlSeconds;
 
     public function __construct(
         private readonly DropshipCatalogRepositoryInterface $catalog,
         private readonly ProductMiningServiceInterface $mining,
         private readonly ProductCardPresenter $presenter,
         ?callable $errorLogger = null,
-        private readonly ?StorefrontDepartmentVisibilityService $deptVisibility = null
+        private readonly ?StorefrontDepartmentVisibilityService $deptVisibility = null,
+        ?string $cacheDir = null,
+        int $cacheTtlSeconds = 60
     ) {
         $this->errorLogger = $errorLogger;
+        if ($cacheDir !== null) {
+            $this->cacheDir = rtrim($cacheDir, '/\\');
+        } elseif (PHP_SAPI !== 'cli' && defined('DOMAIN_SYSTEM_ROOT')) {
+            $this->cacheDir = rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') . '/temp/domain_drop_cache';
+        } else {
+            $this->cacheDir = null;
+        }
+        $this->cacheTtlSeconds = max(15, $cacheTtlSeconds);
+    }
+
+    public static function invalidateCache(?string $cacheDir = null): int
+    {
+        $dir = $cacheDir !== null
+            ? rtrim($cacheDir, '/\\')
+            : (defined('DOMAIN_SYSTEM_ROOT') ? rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') . '/temp/domain_drop_cache' : null);
+
+        if ($dir === null || !is_dir($dir)) {
+            return 0;
+        }
+
+        $removed = 0;
+        foreach (glob($dir . '/home_*.json') ?: [] as $file) {
+            if (is_file($file) && @unlink($file)) {
+                $removed++;
+            }
+        }
+        return $removed;
     }
 
     public function build(int $limit = 12, string $baseUrl = ''): array
@@ -41,6 +72,16 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
         ];
 
         $safeLimit = max(1, $limit);
+        $cacheFile = $this->resolveCacheFile($safeLimit, $baseUrl);
+        if ($cacheFile !== null && is_file($cacheFile)) {
+            $mtime = (int)@filemtime($cacheFile);
+            if ($mtime > 0 && (time() - $mtime) <= $this->cacheTtlSeconds) {
+                $decoded = json_decode((string)@file_get_contents($cacheFile), true);
+                if (is_array($decoded) && isset($decoded['state'])) {
+                    return $decoded;
+                }
+            }
+        }
 
         try {
             $allPublished = $this->catalog->list(['status' => 'published', 'sort' => 'updated_desc'], max(60, $safeLimit));
@@ -109,7 +150,7 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
 
         $cards = $hasFlashDeals ? $flashCards : $catalogCards;
 
-        return [
+        $result = [
             'cards'              => $cards,
             'flash_cards'        => $flashCards,
             'catalog_cards'      => $catalogCards,
@@ -117,6 +158,24 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
             'flash_deals_active' => $hasFlashDeals,
             'state'              => ($flashCards === [] && $catalogCards === []) ? 'empty' : 'ok',
         ];
+
+        if ($cacheFile !== null) {
+            $dir = dirname($cacheFile);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            @file_put_contents($cacheFile, json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+        }
+
+        return $result;
+    }
+
+    private function resolveCacheFile(int $safeLimit, string $baseUrl): ?string
+    {
+        if ($this->cacheDir === null) {
+            return null;
+        }
+        return $this->cacheDir . '/home_' . md5($baseUrl . '|' . $safeLimit) . '.json';
     }
 
     private function logError(string $event, Throwable $e): void

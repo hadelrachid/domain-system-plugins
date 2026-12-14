@@ -102,7 +102,7 @@ class ThemeController
         
         if (!file_exists($themePath)) {
             if (trim($assignedSection) !== '') {
-                return $this->withNoCache(new Response($assignedSection));
+                return $this->withSelectivePublicCache($request, new Response($assignedSection));
             }
             return new Response("Tema não encontrado em: " . htmlspecialchars($themeDir), 404);
         }
@@ -125,7 +125,7 @@ class ThemeController
         }
 
         // O SEO Middleware vai interceptar esta Response e envelopá-la no main.php + Minificar!
-        return $this->withNoCache(new Response($html));
+        return $this->withSelectivePublicCache($request, new Response($html));
     }
 
     /**
@@ -153,6 +153,35 @@ class ThemeController
         }
 
         return $data;
+    }
+
+    /**
+     * Política seletiva de cache HTTP para a Home pública:
+     * - Visitante anônimo sem preview/builder → cache público curto (120s + stale-while-revalidate=300)
+     * - Preview do Builder, cliente logado ou admin logado → no-store (nunca serve conteúdo personalizado/obsoleto)
+     */
+    private function withSelectivePublicCache(Request $request, Response $response): Response
+    {
+        $isPreview = !empty($request->input('preview_theme'))
+            || !empty($request->input('preview'))
+            || !empty($request->input('builder'));
+
+        $isAuthenticated = false;
+        if ($this->session !== null) {
+            $role = strtolower((string)$this->session->get('user_role', ''));
+            $isAuthenticated = (int)$this->session->get('customer_id', 0) > 0
+                || (int)$this->session->get('admin_id', 0) > 0
+                || (bool)$this->session->get('is_admin', false)
+                || in_array($role, ['admin', 'superadmin', 'super_admin'], true);
+        }
+
+        if ($isPreview || $isAuthenticated) {
+            return $this->withNoCache($response);
+        }
+
+        $response->setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+        $response->setHeader('Vary', 'Cookie, Accept-Encoding');
+        return $response;
     }
 
     private function withNoCache(Response $response): Response

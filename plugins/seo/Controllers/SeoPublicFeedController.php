@@ -52,24 +52,35 @@ class SeoPublicFeedController
             return $this->buildCachedResponse($request, $cached['body'], 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
         }
 
-        $entries = [
-            [
-                'loc'        => $baseUrl . '/',
-                'lastmod'    => gmdate('Y-m-d'),
-                'changefreq' => 'daily',
-                'priority'   => '1.0',
-            ],
-        ];
-
-        if ($this->runtime !== null) {
-            $collected = $this->runtime->applyFilter('seo.sitemap.collect', $entries, $baseUrl);
-            if (is_array($collected)) {
-                $entries = $collected;
+        // Lock exclusivo contra cache-stampede: 100 requisições simultâneas reconstroem o XML apenas 1 vez
+        $lock = $this->acquireCacheLock($cacheKey);
+        try {
+            $cached = $this->readCache($cacheKey);
+            if ($cached !== null) {
+                return $this->buildCachedResponse($request, $cached['body'], 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
             }
-        }
 
-        $xml = $this->sitemapGenerator->generateXml($entries);
-        $mtime = $this->writeCache($cacheKey, $xml);
+            $entries = [
+                [
+                    'loc'        => $baseUrl . '/',
+                    'lastmod'    => gmdate('Y-m-d'),
+                    'changefreq' => 'daily',
+                    'priority'   => '1.0',
+                ],
+            ];
+
+            if ($this->runtime !== null) {
+                $collected = $this->runtime->applyFilter('seo.sitemap.collect', $entries, $baseUrl);
+                if (is_array($collected)) {
+                    $entries = $collected;
+                }
+            }
+
+            $xml = $this->sitemapGenerator->generateXml($entries);
+            $mtime = $this->writeCache($cacheKey, $xml);
+        } finally {
+            $this->releaseCacheLock($lock);
+        }
 
         return $this->buildCachedResponse($request, $xml, 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $mtime);
     }
@@ -159,6 +170,36 @@ class SeoPublicFeedController
             @rename($tmp, $path);
         }
         return $now;
+    }
+
+    /**
+     * @return resource|null
+     */
+    private function acquireCacheLock(string $filename)
+    {
+        if ($this->cacheDir === null) {
+            return null;
+        }
+        if (!is_dir($this->cacheDir) && !@mkdir($this->cacheDir, 0775, true) && !is_dir($this->cacheDir)) {
+            return null;
+        }
+        $fp = @fopen($this->cacheDir . '/' . $filename . '.lock', 'c+');
+        if ($fp === false) {
+            return null;
+        }
+        @flock($fp, LOCK_EX);
+        return $fp;
+    }
+
+    /**
+     * @param resource|null $lock
+     */
+    private function releaseCacheLock($lock): void
+    {
+        if (is_resource($lock)) {
+            @flock($lock, LOCK_UN);
+            @fclose($lock);
+        }
     }
 
     private function buildCachedResponse(

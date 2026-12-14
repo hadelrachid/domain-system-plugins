@@ -15,30 +15,6 @@
     pointer-events: none; /* Permite interação e cliques com todos os botões */
 }
 
-/* Estrelas fixas cintilantes */
-.hero-star {
-    position: absolute;
-    background: #ffffff;
-    border-radius: 50%;
-    box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.4);
-    animation: heroTwinkle var(--duration, 4s) infinite ease-in-out;
-    opacity: var(--opacity, 0.6);
-    width: var(--size, 2px);
-    height: var(--size, 2px);
-    will-change: transform, opacity;
-}
-
-@keyframes heroTwinkle {
-    0%, 100% {
-        opacity: var(--opacity, 0.4);
-        transform: scale(0.8);
-    }
-    50% {
-        opacity: 1;
-        transform: scale(1.25);
-    }
-}
-
 /* Estrelas cadentes (Shooting Stars) */
 .hero-shooting-star {
     position: absolute;

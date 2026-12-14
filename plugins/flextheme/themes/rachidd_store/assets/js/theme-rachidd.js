@@ -1,65 +1,83 @@
 /**
  * Theme RachidD Store — JavaScript Oficial Consolidado
- * Otimizado com carregamento não-bloqueante (defer) pelo DomainSEO AssetPipeline
+ * Otimizado com carregamento não-bloqueante (defer) pelo DomainSEO AssetPipeline.
+ *
+ * Contrato de integração JS (DomainDrop <-> Tema):
+ * - Consumido pelo tema (opcional, definido em domain_drop/views/front/storefront.php):
+ *     window.filterCatalogDynamically(url: string, pushHistory: boolean, shouldScroll: boolean)
+ * - Expostos pelo tema para scripts de plugins:
+ *     window.syncHeaderFilterActiveState(selectedCat: string, selectedSort: string, searchVal?: string)
+ *     window.smoothScrollToProducts()
+ *     window.closeCatDrawer()
+ *     window.initRachidDCycleCountdown(cfg)
  */
 (function() {
     'use strict';
 
     /* ==========================================================================
-       1. PROTEÇÃO DE IMAGENS E CONTEÚDO
-       ========================================================================== */
-    document.addEventListener('contextmenu', function(e) {
-        if (e.target && (e.target.tagName === 'IMG' || (e.target.closest && e.target.closest('img')))) {
-            e.preventDefault();
-            return false;
-        }
-    }, false);
-
-    document.addEventListener('dragstart', function(e) {
-        if (e.target && (e.target.tagName === 'IMG' || (e.target.closest && e.target.closest('img')))) {
-            e.preventDefault();
-            return false;
-        }
-    }, false);
-
-    /* ==========================================================================
-       2. DRAWER LATERAL DE DEPARTAMENTOS & HAMBÚRGUER MOBILE
+       1. DRAWER LATERAL DE DEPARTAMENTOS & HAMBÚRGUER MOBILE
        ========================================================================== */
     var btnToggle = document.getElementById('btnToggleCatDrawer');
     var btnMobileToggle = document.getElementById('btnMobileHeaderToggle');
     var btnClose = document.getElementById('btnCloseCatDrawer');
     var overlay = document.getElementById('catDrawerOverlay');
     var panel = document.getElementById('catDrawerPanel');
+    var lastDrawerTrigger = null;
 
-    function openDrawer() {
-        if (overlay && panel) {
-            overlay.classList.add('active');
-            panel.classList.add('active');
-            document.body.style.overflow = 'hidden';
-            if (btnToggle) btnToggle.setAttribute('aria-expanded', 'true');
-            if (btnMobileToggle) btnMobileToggle.setAttribute('aria-expanded', 'true');
+    if (panel) {
+        panel.setAttribute('inert', '');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+    }
+    if (btnToggle) {
+        btnToggle.setAttribute('aria-controls', 'catDrawerPanel');
+        btnToggle.setAttribute('aria-expanded', 'false');
+    }
+    if (btnMobileToggle) {
+        btnMobileToggle.setAttribute('aria-controls', 'catDrawerPanel');
+        btnMobileToggle.setAttribute('aria-expanded', 'false');
+    }
+
+    function openDrawer(triggerEl) {
+        if (!overlay || !panel) return;
+        lastDrawerTrigger = (triggerEl && triggerEl.nodeType === 1) ? triggerEl : document.activeElement;
+        overlay.classList.add('active');
+        panel.classList.add('active');
+        panel.removeAttribute('inert');
+        document.body.style.overflow = 'hidden';
+        if (btnToggle) btnToggle.setAttribute('aria-expanded', 'true');
+        if (btnMobileToggle) btnMobileToggle.setAttribute('aria-expanded', 'true');
+        var firstFocusable = panel.querySelector('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if (firstFocusable && typeof firstFocusable.focus === 'function') {
+            firstFocusable.focus();
         }
     }
 
-    function closeDrawer() {
-        if (overlay && panel) {
-            overlay.classList.remove('active');
-            panel.classList.remove('active');
-            document.body.style.overflow = '';
-            if (btnToggle) btnToggle.setAttribute('aria-expanded', 'false');
-            if (btnMobileToggle) btnMobileToggle.setAttribute('aria-expanded', 'false');
+    function closeDrawer(restoreFocus) {
+        if (!overlay || !panel) return;
+        var wasActive = panel.classList.contains('active');
+        overlay.classList.remove('active');
+        panel.classList.remove('active');
+        panel.setAttribute('inert', '');
+        document.body.style.overflow = '';
+        if (btnToggle) btnToggle.setAttribute('aria-expanded', 'false');
+        if (btnMobileToggle) btnMobileToggle.setAttribute('aria-expanded', 'false');
+        if (wasActive && restoreFocus !== false && lastDrawerTrigger && typeof lastDrawerTrigger.focus === 'function') {
+            lastDrawerTrigger.focus();
         }
     }
 
-    window.closeCatDrawer = closeDrawer;
+    window.closeCatDrawer = function() { closeDrawer(false); };
 
-    if (btnToggle) btnToggle.addEventListener('click', openDrawer);
-    if (btnMobileToggle) btnMobileToggle.addEventListener('click', openDrawer);
-    if (btnClose) btnClose.addEventListener('click', closeDrawer);
-    if (overlay) overlay.addEventListener('click', closeDrawer);
+    if (btnToggle) btnToggle.addEventListener('click', function() { openDrawer(btnToggle); });
+    if (btnMobileToggle) btnMobileToggle.addEventListener('click', function() { openDrawer(btnMobileToggle); });
+    if (btnClose) btnClose.addEventListener('click', function() { closeDrawer(true); });
+    if (overlay) overlay.addEventListener('click', function() { closeDrawer(true); });
 
     window.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') closeDrawer();
+        if (e.key === 'Escape' && panel && panel.classList.contains('active')) {
+            closeDrawer(true);
+        }
     });
 
     /* ==========================================================================
@@ -218,7 +236,7 @@
             action: String(actionType || 'view_details'),
             timestamp: Math.floor(Date.now() / 1000)
         });
-        var base = (window.RACHIDD_BASE_URL || '').replace(/\/+$/, '');
+        var base = ((document.body && document.body.dataset && document.body.dataset.baseUrl) || window.RACHIDD_BASE_URL || '').replace(/\/+$/, '');
         var endpoint = base + '/api/drop/track-demand';
         try {
             if (navigator.sendBeacon) {
@@ -247,16 +265,18 @@
     window.initRachidDCycleCountdown = function(cfg) {
         if (!cfg) return;
         var remSeconds = Math.max(0, parseInt(cfg.remainingSeconds, 10) || 0);
-        var singleElem = cfg.singleElementId ? document.getElementById(cfg.singleElementId) : null;
+        var singleElem = cfg.singleElement || (cfg.singleElementId ? document.getElementById(cfg.singleElementId) : null);
         var hElem = cfg.hElementId ? document.getElementById(cfg.hElementId) : null;
         var mElem = cfg.mElementId ? document.getElementById(cfg.mElementId) : null;
         var sElem = cfg.sElementId ? document.getElementById(cfg.sElementId) : null;
-        var cronUrl = cfg.cronUrl || '/dropship/cron-tick';
+        var cronUrl = cfg.cronUrl || '';
+        var noCron = !!cfg.noCron || cronUrl === '';
+        var prefix = cfg.prefix || '';
         var autoTickFired = false;
         var intervalId = null;
 
         function triggerTick() {
-            if (autoTickFired) return;
+            if (noCron || autoTickFired) return;
             autoTickFired = true;
             fetch(cronUrl, {
                 method: 'POST',
@@ -273,9 +293,13 @@
                     if (intervalId === null) {
                         intervalId = setInterval(update, 1000);
                     }
+                } else {
+                    if (singleElem) singleElem.textContent = 'Atualizando...';
                 }
             })
-            .catch(function() {});
+            .catch(function() {
+                if (singleElem && remSeconds <= 0) singleElem.textContent = 'Atualizando...';
+            });
         }
 
         function update() {
@@ -296,7 +320,7 @@
             var m = String(Math.floor((remSeconds % 3600) / 60)).padStart(2, '0');
             var s = String(remSeconds % 60).padStart(2, '0');
 
-            if (singleElem) singleElem.textContent = h + ':' + m + ':' + s;
+            if (singleElem) singleElem.textContent = prefix + h + ':' + m + ':' + s;
             if (hElem) hElem.textContent = h;
             if (mElem) mElem.textContent = m;
             if (sElem) sElem.textContent = s;
@@ -304,9 +328,108 @@
 
         if (remSeconds > 0) {
             intervalId = setInterval(update, 1000);
-        } else {
-            triggerTick();
         }
     };
+
+    /* ==========================================================================
+       6. DELEGAÇÃO DE EVENTOS (ZERO HANDLERS INLINE) & AUTO-INIT DE CRONÔMETROS
+       ========================================================================== */
+    document.addEventListener('input', function(e) {
+        var target = e.target;
+        if (!target || !target.dataset) return;
+        if (target.dataset.mask === 'cpf') {
+            window.homeMaskCpf(target);
+        } else if (target.dataset.mask === 'phone') {
+            window.homeMaskPhone(target);
+        }
+    });
+
+    document.addEventListener('click', function(e) {
+        var passBtn = e.target && e.target.closest ? e.target.closest('[data-toggle-password]') : null;
+        if (passBtn) {
+            window.togglePasswordVisibility(passBtn, passBtn.dataset.togglePassword);
+            return;
+        }
+        var cookieBtn = e.target && e.target.closest ? e.target.closest('[data-cookie-settings]') : null;
+        if (cookieBtn && window.RachidDCookieConsent && typeof window.RachidDCookieConsent.open === 'function') {
+            window.RachidDCookieConsent.open();
+        }
+    });
+
+    function initDeclarativeCountdowns() {
+        document.querySelectorAll('[data-countdown-seconds]').forEach(function(el) {
+            if (el.dataset.countdownBound === '1') return;
+            el.dataset.countdownBound = '1';
+            var hasLightning = el.textContent && el.textContent.indexOf('⚡') !== -1;
+            window.initRachidDCycleCountdown({
+                remainingSeconds: parseInt(el.dataset.countdownSeconds, 10) || 0,
+                singleElement: el,
+                singleElementId: el.id || '',
+                cronUrl: el.dataset.cronUrl || '',
+                noCron: el.dataset.noCron === '1' || !el.dataset.cronUrl,
+                prefix: hasLightning ? '⚡ ' : ''
+            });
+        });
+    }
+
+    function initHeaderChipsCarousel() {
+        var track = document.getElementById('headerQuickChipsTrack');
+        var leftBtn = document.getElementById('btnChipsScrollLeft');
+        var rightBtn = document.getElementById('btnChipsScrollRight');
+        if (!track || !leftBtn || !rightBtn) return;
+
+        function updateArrowState() {
+            var maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+            leftBtn.disabled = track.scrollLeft <= 2;
+            rightBtn.disabled = track.scrollLeft >= (maxScroll - 2);
+            var hasOverflow = maxScroll > 4;
+            leftBtn.style.visibility = hasOverflow ? 'visible' : 'hidden';
+            rightBtn.style.visibility = hasOverflow ? 'visible' : 'hidden';
+        }
+
+        leftBtn.addEventListener('click', function() {
+            track.scrollBy({ left: -240, behavior: 'smooth' });
+        });
+        rightBtn.addEventListener('click', function() {
+            track.scrollBy({ left: 240, behavior: 'smooth' });
+        });
+        track.addEventListener('scroll', updateArrowState, { passive: true });
+        window.addEventListener('resize', updateArrowState);
+        updateArrowState();
+    }
+
+    window.refreshHeaderCartBadge = function() {
+        var b1 = document.getElementById('headerCartBadge');
+        var b2 = document.getElementById('drawerCartBadge');
+        if (!b1 && !b2) return;
+        var base = ((document.body && document.body.dataset && document.body.dataset.baseUrl) || window.RACHIDD_BASE_URL || '').replace(/\/+$/, '');
+        fetch(base + '/api/cart', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var count = (data && data.cart && data.cart.total_quantity) ? parseInt(data.cart.total_quantity, 10) : 0;
+                [b1, b2].forEach(function(el) {
+                    if (!el) return;
+                    if (count > 0) {
+                        el.textContent = String(count);
+                        el.style.display = 'inline-flex';
+                    } else {
+                        el.style.display = 'none';
+                    }
+                });
+            })
+            .catch(function() {});
+    };
+
+    function bootThemeEnhancements() {
+        initDeclarativeCountdowns();
+        initHeaderChipsCarousel();
+        window.refreshHeaderCartBadge();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootThemeEnhancements);
+    } else {
+        bootThemeEnhancements();
+    }
 
 })();
