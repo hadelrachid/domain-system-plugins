@@ -349,12 +349,23 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     return { url: (p[0] || '').trim(), caption: (p.slice(1).join('|') || '').trim() };
                 }).filter(s => /^(https?:\/\/|\/(?!\/|\\))/i.test(s.url));
                 if (slides.length) {
-                    out += '<section class="dblog-carousel"><div class="dblog-carousel-head">'
+                    const cid = 'dblog-prev-car-' + i;
+                    const navBtns = slides.length > 1
+                        ? '<button type="button" class="dblog-car-nav dblog-car-prev" aria-label="Imagem anterior" onclick="window.dblogCarStep&&window.dblogCarStep(\'' + cid + '\',-1)">&#8249;</button>'
+                          + '<button type="button" class="dblog-car-nav dblog-car-next" aria-label="Próxima imagem" onclick="window.dblogCarStep&&window.dblogCarStep(\'' + cid + '\',1)">&#8250;</button>'
+                        : '';
+                    const dotsHtml = slides.length > 1
+                        ? '<div class="dblog-carousel-dots" role="tablist">'
+                          + slides.map((_, si) => '<button type="button" class="dblog-car-dot' + (si === 0 ? ' is-active' : '') + '" data-car-dot="' + si + '" aria-label="Ir para foto ' + (si + 1) + '" onclick="window.dblogCarGo&&window.dblogCarGo(\'' + cid + '\',' + si + ')"></button>').join('')
+                          + '</div>'
+                        : '';
+                    out += '<section class="dblog-carousel" id="' + cid + '"><div class="dblog-carousel-head">'
                         + (d.title ? '<h3 class="dblog-carousel-title">' + esc(d.title) + '</h3>' : '<span class="dblog-carousel-hint">Deslize para ver mais fotos</span>')
-                        + '<span class="dblog-carousel-counter">1 / ' + slides.length + '</span></div>'
-                        + '<div class="dblog-carousel-viewport"><div class="dblog-carousel-track">'
+                        + '<span class="dblog-carousel-counter" data-car-counter>1 / ' + slides.length + '</span></div>'
+                        + '<div class="dblog-carousel-viewport">' + navBtns
+                        + '<div class="dblog-carousel-track" data-car-track onscroll="window.dblogCarSync&&window.dblogCarSync(\'' + cid + '\')">'
                         + slides.map(s => '<figure class="dblog-carousel-slide"><div class="dblog-carousel-media"><img class="dblog-carousel-img" src="' + esc(s.url) + '" alt="' + esc(s.caption) + '"></div>' + (s.caption ? '<figcaption class="dblog-carousel-caption">' + esc(s.caption) + '</figcaption>' : '') + '</figure>').join('')
-                        + '</div></div></section>';
+                        + '</div></div>' + dotsHtml + '</section>';
                 }
             } else if (b.type === 'video' && (d.url || '').trim()) {
                 const vu = d.url.trim();
@@ -415,9 +426,44 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
 
         frame.onload = function () {
             try {
-                const h = frame.contentDocument && frame.contentDocument.documentElement
-                    ? frame.contentDocument.documentElement.scrollHeight
-                    : 640;
+                const doc = frame.contentDocument;
+                if (doc) {
+                    doc.querySelectorAll('.dblog-carousel').forEach(function (car) {
+                        const track = car.querySelector('[data-car-track]');
+                        if (!track) return;
+                        const sync = function () {
+                            if (!track.clientWidth) return;
+                            const n = track.children.length;
+                            const cur = Math.max(0, Math.min(n - 1, Math.round(track.scrollLeft / track.clientWidth)));
+                            const c = car.querySelector('[data-car-counter]');
+                            if (c) c.textContent = (cur + 1) + ' / ' + n;
+                            car.querySelectorAll('[data-car-dot]').forEach(function (b, idx) {
+                                b.classList.toggle('is-active', idx === cur);
+                            });
+                        };
+                        const go = function (idx) {
+                            const n = track.children.length;
+                            if (!n) return;
+                            const target = ((idx % n) + n) % n;
+                            track.scrollTo({ left: target * track.clientWidth, behavior: 'smooth' });
+                        };
+                        const prev = car.querySelector('.dblog-car-prev');
+                        const next = car.querySelector('.dblog-car-next');
+                        if (prev) prev.addEventListener('click', function () {
+                            const cur = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0;
+                            go(cur - 1);
+                        });
+                        if (next) next.addEventListener('click', function () {
+                            const cur = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0;
+                            go(cur + 1);
+                        });
+                        car.querySelectorAll('[data-car-dot]').forEach(function (dot, idx) {
+                            dot.addEventListener('click', function () { go(idx); });
+                        });
+                        track.addEventListener('scroll', sync, { passive: true });
+                    });
+                }
+                const h = doc && doc.documentElement ? doc.documentElement.scrollHeight : 640;
                 frame.style.height = Math.max(540, h + 32) + 'px';
             } catch (e) {}
         };
