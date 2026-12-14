@@ -61,14 +61,15 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/api/analytics/track', [\DomainSystem\Plugins\analytics\Controllers\TrackerController::class, 'track']);
         });
 
-        // 3. Adicionar Widgets no Dashboard
-        try {
-            
-            $db = $runtime->getLink('core.db')->getPdo();
-            $runtime->onHook('dashboard.register_widgets', function($registry) use ($db) {
+        // 3. Adicionar Widgets no Dashboard (conexão DB estritamente lazy — só abre MySQL quando o painel admin renderiza widgets)
+        $runtime->onHook('dashboard.register_widgets', function($registry) use ($runtime) {
+            try {
+                $db = $runtime->getLink('core.db')->getPdo();
                 $registry->registerProvider(new \DomainSystem\Plugins\analytics\Widgets\AnalyticsWidgetProvider($db));
-            });
-        } catch (\Exception $e) {}
+            } catch (\Throwable $e) {
+                // Isolamento gracioso
+            }
+        });
     }
 
     public function activate(\DomainSystem\Core\Contracts\OsRuntimeInterface $runtime): void

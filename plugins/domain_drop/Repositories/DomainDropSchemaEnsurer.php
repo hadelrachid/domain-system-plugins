@@ -202,6 +202,7 @@ final class DomainDropSchemaEnsurer
 
             if (self::schemaAlreadyPresent($pdo)) {
                 self::$ensuredConnections[$pdo] = true;
+                self::writeMarker($markerFile);
             }
         } catch (Throwable $e) {
             error_log('[DomainDropSchemaEnsurer] Falha ao garantir schema: ' . $e->getMessage());

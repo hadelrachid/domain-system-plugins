@@ -45,7 +45,7 @@ class SeoPublicFeedController
     public function sitemap(Request $request): ResponseInterface
     {
         $baseUrl = $this->resolveBaseUrl($request);
-        $cacheKey = 'sitemap_' . md5($baseUrl) . '.xml';
+        $cacheKey = 'sitemap.xml';
         $cached = $this->readCache($cacheKey);
 
         if ($cached !== null) {
@@ -94,7 +94,7 @@ class SeoPublicFeedController
     public function googleShoppingFeed(Request $request): ResponseInterface
     {
         $baseUrl = $this->resolveBaseUrl($request);
-        $cacheKey = 'merchant_feed_' . md5($baseUrl) . '.xml';
+        $cacheKey = 'merchant_feed.xml';
         $cached = $this->readCache($cacheKey);
 
         if ($cached !== null) {
@@ -190,6 +190,12 @@ class SeoPublicFeedController
 
     public function resolveBaseUrl(?Request $request = null): string
     {
+        // Prioridade 1: APP_URL confiável no .env (evita envenenamento de cache via cabeçalho Host forjado)
+        $appUrl = rtrim(trim((string)($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')), '/');
+        if ($appUrl !== '' && preg_match('#^https?://#i', $appUrl)) {
+            return $appUrl;
+        }
+
         if (defined('BASE_URL') && is_string(BASE_URL)) {
             $base = rtrim(trim(BASE_URL), '/');
             if ($base !== '' && preg_match('#^https?://#i', $base)) {
