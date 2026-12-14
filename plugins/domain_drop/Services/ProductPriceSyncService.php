@@ -211,7 +211,9 @@ final class ProductPriceSyncService
                 return $this->result(true, $productId, $prod->title, 'unchanged', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, $totalStock, 'API não retornou novo preço; mantido valor atual.');
             }
 
-            $markupMultiplier = $this->resolveMarkupMultiplier($config);
+            $markupInfo = $this->resolveProductMarkup($prod, $config);
+            $markupMultiplier = $markupInfo['multiplier'];
+            $hasCustomMarkup = $markupInfo['is_custom'];
             $minMarginLocal = max(0.0, (float)($config['min_profit_margin_brl'] ?? 0.0));
 
             // Converte apenas se a moeda retornada pelo SKU divergir da moeda base da loja
@@ -246,9 +248,20 @@ final class ProductPriceSyncService
                 $newCostUsd = round($newCostBrl / $usdToStore, 2);
             }
 
-            $newSaleBrl = round(max($newCostBrl * $markupMultiplier, $newCostBrl + $minMarginLocal), 2);
+            $prevCostBrl = isset($prod->attributes['cost_price_brl']) ? (float)$prod->attributes['cost_price_brl'] : 0.0;
+            $supplierCostChanged = ($prevCostBrl <= 0.0) || (abs($newCostBrl - $prevCostBrl) >= 0.05);
 
-            $priceChanged = (abs($newSaleBrl - $prod->salePriceBrl) >= 0.05 || abs($newCostUsd - $prod->costPriceUsd) >= 0.02);
+            if ($hasCustomMarkup) {
+                // Preserva o percentual individual definido pelo lojista (ex: 30%).
+                // Se o custo do fornecedor não mudou, mantém o preço de venda exato sem deriva de centavos.
+                $newSaleBrl = $supplierCostChanged
+                    ? round($newCostBrl * $markupMultiplier, 2)
+                    : round($prod->salePriceBrl, 2);
+            } else {
+                $newSaleBrl = round(max($newCostBrl * $markupMultiplier, $newCostBrl + $minMarginLocal), 2);
+            }
+
+            $priceChanged = (abs($newSaleBrl - $prod->salePriceBrl) >= 0.05 || abs($newCostUsd - $prod->costPriceUsd) >= 0.02 || ($prevCostBrl > 0.0 && abs($newCostBrl - $prevCostBrl) >= 0.05));
             $prevStock = isset($prod->attributes['stock_quantity']) ? (int)$prod->attributes['stock_quantity'] : -1;
             $stockChanged = ($totalStock > 0 && $totalStock !== $prevStock);
             $prevDelivery = trim((string)($prod->attributes['delivery_estimate'] ?? ''));
@@ -278,6 +291,10 @@ final class ProductPriceSyncService
             $attrs['cost_price_brl'] = $newCostBrl;
             $attrs['store_currency'] = $storeCurrency;
             $attrs['price_synced_at'] = date('Y-m-d H:i:s');
+            if ($hasCustomMarkup) {
+                $attrs['custom_markup_multiplier'] = round($markupMultiplier, 4);
+                $attrs['custom_markup_percent'] = round(($markupMultiplier - 1.0) * 100.0, 2);
+            }
             if ($totalStock > 0) {
                 $attrs['stock_quantity'] = $totalStock;
             }
@@ -299,6 +316,13 @@ final class ProductPriceSyncService
 
             $finalCostUsd = $priceChanged ? $newCostUsd : $prod->costPriceUsd;
             $finalSaleBrl = $priceChanged ? $newSaleBrl : $prod->salePriceBrl;
+
+            // Se o produto tem desconto promocional (De/Por) e o preço de venda mudou, mantém o percentual de desconto coerente
+            $promoPct = isset($attrs['promo_discount_percent']) ? (int)$attrs['promo_discount_percent'] : 0;
+            if ($promoPct > 0 && $promoPct < 90 && abs($finalSaleBrl - $prod->salePriceBrl) >= 0.05) {
+                $attrs['preco_original_brl'] = round($finalSaleBrl / (1 - ($promoPct / 100)), 2);
+            }
+
             $this->catalogRepo->save($this->cloneWithUpdates($prod, $finalCostUsd, $finalSaleBrl, $attrs, $prod->status));
 
             $parts = [];
@@ -332,6 +356,49 @@ final class ProductPriceSyncService
         } catch (Throwable $e) {
             return $this->result(false, $productId, $prod->title, 'error', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, 'Erro API AliExpress: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Resolve o multiplicador de markup respeitando primeiro o percentual individual do produto:
+     * 1) `custom_markup_multiplier` ou `custom_markup_percent` salvo manualmente pelo lojista;
+     * 2) Razão existente `salePriceBrl / cost_price_brl` do próprio produto (protege itens já editados);
+     * 3) Fallback para o markup global da loja apenas em produtos sem custo local anterior.
+     *
+     * @param array<string, mixed> $config
+     * @return array{multiplier: float, is_custom: bool}
+     */
+    private function resolveProductMarkup(DropshipProductDto $prod, array $config): array
+    {
+        $attrs = $prod->attributes;
+
+        if (isset($attrs['custom_markup_multiplier']) && is_numeric($attrs['custom_markup_multiplier'])) {
+            $mult = (float)$attrs['custom_markup_multiplier'];
+            if ($mult >= 1.01) {
+                return ['multiplier' => round($mult, 4), 'is_custom' => true];
+            }
+        }
+
+        if (isset($attrs['custom_markup_percent']) && is_numeric($attrs['custom_markup_percent'])) {
+            $pct = (float)$attrs['custom_markup_percent'];
+            if ($pct >= 1.0) {
+                return ['multiplier' => round(1.0 + ($pct / 100.0), 4), 'is_custom' => true];
+            }
+        }
+
+        $prevCostBrl = isset($attrs['cost_price_brl']) && is_numeric($attrs['cost_price_brl'])
+            ? (float)$attrs['cost_price_brl']
+            : 0.0;
+        if ($prevCostBrl > 0.0 && $prod->salePriceBrl > 0.0) {
+            $inferred = round($prod->salePriceBrl / $prevCostBrl, 4);
+            if ($inferred >= 1.01) {
+                return ['multiplier' => $inferred, 'is_custom' => true];
+            }
+        }
+
+        return [
+            'multiplier' => $this->resolveMarkupMultiplier($config),
+            'is_custom'  => false,
+        ];
     }
 
     /**

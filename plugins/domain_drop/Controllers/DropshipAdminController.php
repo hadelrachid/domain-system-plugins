@@ -710,6 +710,11 @@ class DropshipAdminController
 
         $attrs = $product->attributes;
         $attrs['cost_price_brl'] = round($finalCostBrl, 2);
+        if ($finalCostBrl > 0.0 && $salePriceBrl > 0.0) {
+            $customMult = round($salePriceBrl / $finalCostBrl, 4);
+            $attrs['custom_markup_multiplier'] = $customMult;
+            $attrs['custom_markup_percent'] = round(($customMult - 1.0) * 100.0, 2);
+        }
         if ($compareAtBrl > $salePriceBrl + 0.01) {
             $attrs['preco_original_brl'] = $compareAtBrl;
             $attrs['promo_discount_percent'] = $promoPct > 0
