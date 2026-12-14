@@ -65,6 +65,9 @@ class SeoMiddleware implements MiddlewareInterface
 
         // Se retornou uma Response, aplica a mágica
         if ($response instanceof Response) {
+            if ($this->isNoIndexRoute($uri, $request)) {
+                $response->setHeader('X-Robots-Tag', 'noindex, nofollow');
+            }
             $content = $response->getContent();
             
             // 2. Verifica se o HTML retornado é apenas um fragmento (não tem tag <html>)
@@ -138,6 +141,36 @@ class SeoMiddleware implements MiddlewareInterface
         }
 
         return $response;
+    }
+
+    private function isNoIndexRoute(string $uri, Request $request): bool
+    {
+        $path = '/' . ltrim(strtolower($uri), '/');
+        foreach ([
+            '/entrar',
+            '/login',
+            '/cadastro',
+            '/sair',
+            '/checkout',
+            '/carrinho',
+            '/minha-conta',
+            '/meus-pedidos',
+            '/conta',
+            '/rastrear',
+            '/desejos',
+            '/aluno',
+            '/i18n',
+        ] as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return true;
+            }
+        }
+
+        if (trim((string)$request->input('redirect', '')) !== '') {
+            return true;
+        }
+
+        return false;
     }
 
     /**

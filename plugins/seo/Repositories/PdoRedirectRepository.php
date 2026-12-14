@@ -32,6 +32,14 @@ class PdoRedirectRepository implements RedirectRepositoryInterface
         }
 
         $driver = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $markerFile = null;
+        if ($driver === 'mysql' && PHP_SAPI !== 'cli' && defined('DOMAIN_SYSTEM_ROOT')) {
+            $markerFile = rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') . '/temp/schema_seo_redirects_v1.ok';
+            if (is_file($markerFile)) {
+                $this->ensured = true;
+                return;
+            }
+        }
 
         if ($driver === 'mysql') {
             $sql = "
@@ -66,6 +74,13 @@ class PdoRedirectRepository implements RedirectRepositoryInterface
                 $this->pdo->exec("CREATE INDEX IF NOT EXISTS idx_seo_redirects_hits ON seo_redirects(hits)");
             }
             $this->ensured = true;
+            if ($markerFile !== null) {
+                $dir = dirname($markerFile);
+                if (!is_dir($dir)) {
+                    @mkdir($dir, 0775, true);
+                }
+                @file_put_contents($markerFile, 'ok');
+            }
         } catch (Throwable $e) {
             // Silencia falha se já existir
         }

@@ -1408,6 +1408,12 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         $productId = (string)($product->id ?? '');
                     }
 
+                    $attrs = is_array($product->attributes ?? null) ? $product->attributes : [];
+                    $feedBrand = trim((string)($attrs['brand'] ?? ($attrs['real_store_name'] ?? '')));
+                    if ($feedBrand === '') {
+                        $feedBrand = 'RachidD';
+                    }
+
                     $items[] = [
                         'id'           => $productId,
                         'title'        => (string)($product->title ?? ''),
@@ -1418,7 +1424,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         'price'        => $price,
                         'currency'     => 'BRL',
                         'condition'    => 'new',
-                        'brand'        => 'Loja Oficial',
+                        'brand'        => $feedBrand,
                         'product_type' => (string)($product->category ?? ''),
                     ];
                 }

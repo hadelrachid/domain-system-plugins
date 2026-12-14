@@ -19,10 +19,22 @@ class RobotsTxtGenerator implements RobotsTxtGeneratorInterface
         '/cadastro',
         '/sair',
         '/checkout',
+        '/carrinho',
         '/minha-conta',
+        '/meus-pedidos',
+        '/conta',
+        '/desejos',
+        '/rastrear',
+        '/i18n/',
+        '/aluno/',
         '/api',
         '/webhook',
+        '/dropship/',
         '/dropship/cron-tick',
+        '/*?q=',
+        '/*?sort=',
+        '/*?ajax=',
+        '/*?redirect=',
     ];
 
     public function generate(string $baseUrl, array $disallowPaths = []): string

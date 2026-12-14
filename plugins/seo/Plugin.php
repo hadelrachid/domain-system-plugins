@@ -236,8 +236,31 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         );
 
         // 3. Intercepta redirecionamentos 301/302 ANTES do dispatch (garante Anti-404 inclusive em URLs multi-segmento)
+        // Pula rotas estáticas/sistema/transacionais ANTES de instanciar PdoRedirectRepository (evita abrir MySQL em /, /robots.txt, /sitemap.xml, etc.)
         $runtime->onHook('router.before_dispatch', function (string $uri) use ($runtime): void {
             $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+            if ($method !== 'GET' && $method !== 'HEAD') {
+                return;
+            }
+            $cleanPath = '/' . ltrim((string)(strtok($uri, '?') ?: '/'), '/');
+            if (
+                $cleanPath === '/'
+                || $cleanPath === '/robots.txt'
+                || $cleanPath === '/sitemap.xml'
+                || str_starts_with($cleanPath, '/admin')
+                || str_starts_with($cleanPath, '/api')
+                || str_starts_with($cleanPath, '/webhook')
+                || str_starts_with($cleanPath, '/assets/')
+                || str_starts_with($cleanPath, '/feed/')
+                || str_starts_with($cleanPath, '/entrar')
+                || str_starts_with($cleanPath, '/login')
+                || str_starts_with($cleanPath, '/cadastro')
+                || str_starts_with($cleanPath, '/checkout')
+                || str_starts_with($cleanPath, '/carrinho')
+                || str_starts_with($cleanPath, '/i18n')
+            ) {
+                return;
+            }
             /** @var RedirectMiddleware $redirectMw */
             $redirectMw = $runtime->make(RedirectMiddleware::class);
             $response = $redirectMw->resolveRedirectResponse($uri, $method);

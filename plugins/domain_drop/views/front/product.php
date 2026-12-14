@@ -435,7 +435,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                         <button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade" style="width: 38px; height: 100%; background: rgba(255,255,255,0.04); border: none; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer;">+</button>
                     </div>
 
-                    <a id="btn-buy-now" href="<?= htmlspecialchars($checkoutUrl) ?>?qty=1" onclick="return handleBuyNowClick(event, this)" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; text-decoration: none; padding: 0 20px; border-radius: 8px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35); transition: transform 0.2s ease;">
+                    <a id="btn-buy-now" href="<?= htmlspecialchars($checkoutUrl) ?>?qty=1" rel="nofollow" onclick="return handleBuyNowClick(event, this)" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; text-decoration: none; padding: 0 20px; border-radius: 8px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35); transition: transform 0.2s ease;">
                         <span>Comprar Agora</span>
                         <span>➔</span>
                     </a>
@@ -1004,7 +1004,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                                 <a href="<?= $offerUrl ?>" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;">
                                     Ver Oferta
                                 </a>
-                                <a href="<?= $offerCheckoutUrl ?>" style="background: <?= $isCheaper ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'linear-gradient(135deg, #ff4747 0%, #e03232 100%)' ?>; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
+                                <a href="<?= $offerCheckoutUrl ?>" rel="nofollow" style="background: <?= $isCheaper ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'linear-gradient(135deg, #ff4747 0%, #e03232 100%)' ?>; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
                                     Comprar
                                 </a>
                             </div>

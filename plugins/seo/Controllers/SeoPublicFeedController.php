@@ -20,19 +20,37 @@ use DomainSystem\Plugins\seo\Services\GoogleMerchantFeedGenerator;
 class SeoPublicFeedController
 {
     private MerchantFeedGeneratorInterface $merchantFeedGenerator;
+    private ?string $cacheDir;
+    private int $cacheTtlSeconds;
 
     public function __construct(
         private readonly SitemapGeneratorInterface $sitemapGenerator,
         private readonly RobotsTxtGeneratorInterface $robotsGenerator,
         private readonly ?OsRuntimeInterface $runtime = null,
-        ?MerchantFeedGeneratorInterface $merchantFeedGenerator = null
+        ?MerchantFeedGeneratorInterface $merchantFeedGenerator = null,
+        ?string $cacheDir = null,
+        int $cacheTtlSeconds = 900
     ) {
         $this->merchantFeedGenerator = $merchantFeedGenerator ?? new GoogleMerchantFeedGenerator();
+        if ($cacheDir !== null) {
+            $this->cacheDir = rtrim($cacheDir, '/\\');
+        } elseif (PHP_SAPI !== 'cli' && defined('DOMAIN_SYSTEM_ROOT')) {
+            $this->cacheDir = rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') . '/temp/seo_cache';
+        } else {
+            $this->cacheDir = null;
+        }
+        $this->cacheTtlSeconds = max(60, $cacheTtlSeconds);
     }
 
     public function sitemap(Request $request): ResponseInterface
     {
         $baseUrl = $this->resolveBaseUrl($request);
+        $cacheKey = 'sitemap_' . md5($baseUrl) . '.xml';
+        $cached = $this->readCache($cacheKey);
+
+        if ($cached !== null) {
+            return $this->buildCachedResponse($request, $cached['body'], 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
+        }
 
         $entries = [
             [
@@ -51,11 +69,9 @@ class SeoPublicFeedController
         }
 
         $xml = $this->sitemapGenerator->generateXml($entries);
+        $mtime = $this->writeCache($cacheKey, $xml);
 
-        return new Response($xml, 200, [
-            'Content-Type'  => 'application/xml; charset=UTF-8',
-            'Cache-Control' => 'public, max-age=900',
-        ]);
+        return $this->buildCachedResponse($request, $xml, 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $mtime);
     }
 
     public function robots(Request $request): ResponseInterface
@@ -72,15 +88,19 @@ class SeoPublicFeedController
 
         $txt = $this->robotsGenerator->generate($baseUrl, $extraDisallows);
 
-        return new Response($txt, 200, [
-            'Content-Type'  => 'text/plain; charset=UTF-8',
-            'Cache-Control' => 'public, max-age=3600',
-        ]);
+        return $this->buildCachedResponse($request, $txt, 'text/plain; charset=UTF-8', 3600, time());
     }
 
     public function googleShoppingFeed(Request $request): ResponseInterface
     {
         $baseUrl = $this->resolveBaseUrl($request);
+        $cacheKey = 'merchant_feed_' . md5($baseUrl) . '.xml';
+        $cached = $this->readCache($cacheKey);
+
+        if ($cached !== null) {
+            return $this->buildCachedResponse($request, $cached['body'], 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
+        }
+
         $items = [];
 
         if ($this->runtime !== null) {
@@ -96,10 +116,76 @@ class SeoPublicFeedController
             'description' => 'Feed automatizado de produtos ativos para Google Merchant Center.',
         ]);
 
-        return new Response($xml, 200, [
-            'Content-Type'  => 'application/xml; charset=UTF-8',
-            'Cache-Control' => 'public, max-age=900',
-        ]);
+        $mtime = $this->writeCache($cacheKey, $xml);
+
+        return $this->buildCachedResponse($request, $xml, 'application/xml; charset=UTF-8', $this->cacheTtlSeconds, $mtime);
+    }
+
+    /**
+     * @return array{body: string, mtime: int}|null
+     */
+    private function readCache(string $filename): ?array
+    {
+        if ($this->cacheDir === null) {
+            return null;
+        }
+        $path = $this->cacheDir . '/' . $filename;
+        if (!is_file($path)) {
+            return null;
+        }
+        $mtime = (int)@filemtime($path);
+        if ($mtime <= 0 || (time() - $mtime) > $this->cacheTtlSeconds) {
+            return null;
+        }
+        $body = @file_get_contents($path);
+        if (!is_string($body) || $body === '') {
+            return null;
+        }
+        return ['body' => $body, 'mtime' => $mtime];
+    }
+
+    private function writeCache(string $filename, string $body): int
+    {
+        $now = time();
+        if ($this->cacheDir === null || $body === '') {
+            return $now;
+        }
+        if (!is_dir($this->cacheDir)) {
+            @mkdir($this->cacheDir, 0775, true);
+        }
+        $path = $this->cacheDir . '/' . $filename;
+        $tmp = $path . '.tmp.' . getmypid() . '.' . mt_rand(1000, 9999);
+        if (@file_put_contents($tmp, $body, LOCK_EX) !== false) {
+            @rename($tmp, $path);
+        }
+        return $now;
+    }
+
+    private function buildCachedResponse(
+        Request $request,
+        string $body,
+        string $contentType,
+        int $maxAge,
+        int $mtime
+    ): ResponseInterface {
+        $etag = '"' . md5($body) . '"';
+        $lastModified = gmdate('D, d M Y H:i:s', $mtime) . ' GMT';
+        $headers = [
+            'Content-Type'  => $contentType,
+            'Cache-Control' => 'public, max-age=' . $maxAge . ', stale-while-revalidate=300',
+            'ETag'          => $etag,
+            'Last-Modified' => $lastModified,
+        ];
+
+        $ifNoneMatch = trim((string)$request->header('If-None-Match'));
+        if ($ifNoneMatch === '' && !empty($_SERVER['HTTP_IF_NONE_MATCH'])) {
+            $ifNoneMatch = trim((string)$_SERVER['HTTP_IF_NONE_MATCH']);
+        }
+        if ($ifNoneMatch !== '' && ($ifNoneMatch === $etag || $ifNoneMatch === 'W/' . $etag)) {
+            return new Response('', 304, $headers);
+        }
+
+        return new Response($body, 200, $headers);
     }
 
     public function resolveBaseUrl(?Request $request = null): string

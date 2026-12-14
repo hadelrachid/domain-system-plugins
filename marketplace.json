@@ -68,10 +68,7 @@
             "author": "Rachid"
         },
         "domain_drop": {
-            "slug": "domain_drop",
-            "name": "domain_drop",
-            "title": "domain_drop",
-            "version": "2.14.0",
+            2.14.1,
             "os_version": "2.9",
             "description": "Motor autônomo de dropshipping com Arquitetura SOLID Desacoplada (ProductMiningService desidratado via ProductAssemblyLine, Decomposição SRP em DropshipOAuthAdminController, DropshipMediaAdminController e DropshipOrderAdminController), Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos e diálogo modal assíncrono), Salvamento Instantâneo via AJAX, Abas Oficiais AliExpress e Markdown, Título/Subtítulo Editáveis (SEO) e Reforço Estrito de Criptografia SSL.",
             "zip_filename": "domain_drop.zip",
@@ -147,10 +144,7 @@
             "author": "Domain System"
         },
         "seo": {
-            "slug": "seo",
-            "name": "SEO & Theme Engine",
-            "title": "SEO & Theme Engine",
-            "version": "2.9.18",
+            2.9.19,
             "os_version": "2.9",
             "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS), gerenciar cache de assets e auditar performance via PageSpeed API v5.",
             "zip_filename": "seo.zip",

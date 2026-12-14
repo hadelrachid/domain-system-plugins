@@ -26,8 +26,15 @@ final class DomainDropSchemaEnsurer
             return;
         }
 
+        $markerFile = self::resolveProductionMarkerFile($pdo);
+        if ($markerFile !== null && is_file($markerFile)) {
+            self::$ensuredConnections[$pdo] = true;
+            return;
+        }
+
         if (self::schemaAlreadyPresent($pdo)) {
             self::$ensuredConnections[$pdo] = true;
+            self::writeMarker($markerFile);
             return;
         }
 
@@ -262,5 +269,32 @@ final class DomainDropSchemaEnsurer
         } catch (Throwable $e) {
             return false;
         }
+    }
+
+    private static function resolveProductionMarkerFile(PDO $pdo): ?string
+    {
+        if (PHP_SAPI === 'cli' || !defined('DOMAIN_SYSTEM_ROOT')) {
+            return null;
+        }
+        try {
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                return null;
+            }
+        } catch (Throwable $e) {
+            return null;
+        }
+        return rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') . '/temp/schema_domain_drop_v2_14_1.ok';
+    }
+
+    private static function writeMarker(?string $markerFile): void
+    {
+        if ($markerFile === null) {
+            return;
+        }
+        $dir = dirname($markerFile);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents($markerFile, 'ok');
     }
 }
