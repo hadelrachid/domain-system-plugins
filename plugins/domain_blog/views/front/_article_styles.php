@@ -177,8 +177,10 @@ return <<<'CSS'
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-card { background: #000000; color: #ffffff; border: 2px solid #fde047; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-title,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-now { color: #fde047; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-article a.dblog-offer-cta,
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-article a.dblog-cta-btn,
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-offer-cta,
-    .dblog-post-page[data-dblog-theme="contrast"] .dblog-cta-btn { background: #fde047; color: #000000; }
+    .dblog-post-page[data-dblog-theme="contrast"] .dblog-cta-btn { background: #fde047; color: #000000 !important; border: 2px solid #ffffff; }
     .dblog-post-page[data-dblog-theme="contrast"] .dblog-tag-pill { background: #000000; color: #fde047; border: 1px solid #fde047; }
 
     .dblog-carousel { margin: 26px 0; border-radius: 14px; padding: 14px; background: rgba(15,23,42,0.04); border: 1px solid rgba(15,23,42,0.1); }
