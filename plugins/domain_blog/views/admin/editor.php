@@ -327,7 +327,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         if (!blocks.length) {
             out += '<p class="dblog-paragraph" style="text-align:center;padding:24px;border:1px dashed currentColor;border-radius:10px;opacity:0.7;">Adicione blocos para ver a pré-visualização fiel aqui.</p>';
         }
-        blocks.forEach((b) => {
+        blocks.forEach((b, bi) => {
             const d = b.data || {};
             const st = buildSafeStyleCss(b, true);
             const stAttr = st ? ' style="' + st + '"' : '';
@@ -349,21 +349,21 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     return { url: (p[0] || '').trim(), caption: (p.slice(1).join('|') || '').trim() };
                 }).filter(s => /^(https?:\/\/|\/(?!\/|\\))/i.test(s.url));
                 if (slides.length) {
-                    const cid = 'dblog-prev-car-' + i;
+                    const cid = 'dblog-prev-car-' + bi;
                     const navBtns = slides.length > 1
-                        ? '<button type="button" class="dblog-car-nav dblog-car-prev" aria-label="Imagem anterior" onclick="window.dblogCarStep&&window.dblogCarStep(\'' + cid + '\',-1)">&#8249;</button>'
-                          + '<button type="button" class="dblog-car-nav dblog-car-next" aria-label="Próxima imagem" onclick="window.dblogCarStep&&window.dblogCarStep(\'' + cid + '\',1)">&#8250;</button>'
+                        ? '<button type="button" class="dblog-car-nav dblog-car-prev" aria-label="Imagem anterior">&#8249;</button>'
+                          + '<button type="button" class="dblog-car-nav dblog-car-next" aria-label="Próxima imagem">&#8250;</button>'
                         : '';
                     const dotsHtml = slides.length > 1
                         ? '<div class="dblog-carousel-dots" role="tablist">'
-                          + slides.map((_, si) => '<button type="button" class="dblog-car-dot' + (si === 0 ? ' is-active' : '') + '" data-car-dot="' + si + '" aria-label="Ir para foto ' + (si + 1) + '" onclick="window.dblogCarGo&&window.dblogCarGo(\'' + cid + '\',' + si + ')"></button>').join('')
+                          + slides.map((_, si) => '<button type="button" class="dblog-car-dot' + (si === 0 ? ' is-active' : '') + '" data-car-dot="' + si + '" aria-label="Ir para foto ' + (si + 1) + '"></button>').join('')
                           + '</div>'
                         : '';
                     out += '<section class="dblog-carousel" id="' + cid + '"><div class="dblog-carousel-head">'
                         + (d.title ? '<h3 class="dblog-carousel-title">' + esc(d.title) + '</h3>' : '<span class="dblog-carousel-hint">Deslize para ver mais fotos</span>')
                         + '<span class="dblog-carousel-counter" data-car-counter>1 / ' + slides.length + '</span></div>'
                         + '<div class="dblog-carousel-viewport">' + navBtns
-                        + '<div class="dblog-carousel-track" data-car-track onscroll="window.dblogCarSync&&window.dblogCarSync(\'' + cid + '\')">'
+                        + '<div class="dblog-carousel-track" data-car-track>'
                         + slides.map(s => '<figure class="dblog-carousel-slide"><div class="dblog-carousel-media"><img class="dblog-carousel-img" src="' + esc(s.url) + '" alt="' + esc(s.caption) + '"></div>' + (s.caption ? '<figcaption class="dblog-carousel-caption">' + esc(s.caption) + '</figcaption>' : '') + '</figure>').join('')
                         + '</div></div>' + dotsHtml + '</section>';
                 }
