@@ -59,7 +59,7 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         if ($provider !== BlogAiConfigStore::PROVIDER_LOCAL && $apiKey !== '') {
             try {
                 $prompt = $this->buildBlockLanguagePrompt($product, $focusPrompt, $availableCategories);
-                $rawJson = $this->httpGateway->call($provider, $apiKey, $model, $prompt, 35);
+                $rawJson = $this->httpGateway->call($provider, $apiKey, $model, $prompt, 50);
                 if (is_string($rawJson) && trim($rawJson) !== '') {
                     $parsed = $this->decodeAiJson($rawJson);
                     if (is_array($parsed)) {
@@ -69,13 +69,17 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
                             return [
                                 'success' => true,
                                 'engine'  => $provider . ':' . $model,
-                                'message' => "✨ Rascunho gerado com {$label} ({$model}) na régua oficial de blocos! Revise, edite como quiser e salve quando aprovar.",
+                                'message' => "✨ Rascunho redigido por {$label} ({$model}) na régua oficial de blocos! Revise, edite como quiser e salve quando aprovar.",
                                 'draft'   => $draft,
                             ];
                         }
+                        $providerError = 'A IA respondeu JSON, mas nenhum bloco passou na validação.';
+                    } else {
+                        $providerError = 'A IA retornou texto fora do formato JSON (possível truncamento).';
                     }
+                } else {
+                    $providerError = 'A API da IA retornou resposta vazia.';
                 }
-                $providerError = 'Resposta da API vazia ou fora do esquema JSON esperado.';
             } catch (Throwable $e) {
                 $providerError = $e->getMessage();
             }
@@ -83,10 +87,10 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
 
         $fallbackDraft = $this->buildStructuredFallbackDraft($product, $focusPrompt, $availableCategories);
         if ($provider === BlogAiConfigStore::PROVIDER_LOCAL || $apiKey === '') {
-            $msg = '✨ Rascunho estruturado montado com os dados reais do produto (configure Gemini, ChatGPT ou Claude em Blog → 🤖 Configurar IA para redação generativa avançada). Edite livremente antes de salvar!';
+            $msg = '⚠️ Modo Estruturado Local usado (nenhuma IA ativa com API Key salva em Blog → 🤖 Configurar IA). Edite o rascunho livremente!';
         } else {
             $label = BlogAiConfigStore::PROVIDER_LABELS[$provider] ?? $provider;
-            $msg = "✨ Rascunho estruturado montado com fallback local ({$label} indisponível: " . mb_substr($providerError, 0, 90) . '). Edite livremente antes de salvar!';
+            $msg = "⚠️ {$label} ({$model}) falhou e o rascunho caiu no Fallback Local. Motivo: " . mb_substr($providerError, 0, 180);
         }
 
         return [
@@ -320,11 +324,12 @@ PROMPT;
         ];
 
         $blocks[] = ['type' => 'heading', 'data' => ['level' => 2, 'text' => "Por que {$prodTitle} chama atenção?"]];
+        $safeDescSnippet = $desc !== '' ? $this->truncateCleanSentence($desc, 480) : '';
         $blocks[] = [
             'type' => 'paragraph',
             'data' => [
-                'text' => $desc !== ''
-                    ? mb_substr($desc, 0, 520)
+                'text' => $safeDescSnippet !== ''
+                    ? $safeDescSnippet
                     : "O modelo **{$prodTitle}** combina praticidade no uso diário com excelente custo-benefício, sendo uma das opções mais procuradas da categoria **{$category}**.",
             ],
         ];
@@ -460,6 +465,23 @@ PROMPT;
             'tags'            => $tags,
             'blocks'          => $blocksOut,
         ];
+    }
+
+    /**
+     * Trunca um texto longo sem cortar palavras ao meio.
+     */
+    private function truncateCleanSentence(string $text, int $maxLen): string
+    {
+        $clean = trim((string)preg_replace('/\s+/', ' ', $text));
+        if (mb_strlen($clean) <= $maxLen) {
+            return $clean;
+        }
+        $slice = mb_substr($clean, 0, $maxLen);
+        $lastSpace = mb_strrpos($slice, ' ');
+        if ($lastSpace !== false && $lastSpace > (int)($maxLen * 0.6)) {
+            $slice = mb_substr($slice, 0, $lastSpace);
+        }
+        return rtrim($slice, " ,;:-") . '…';
     }
 
     /**

@@ -137,7 +137,10 @@ final class ProductPageContextExtractor implements ProductContextProviderInterfa
             $badge = $isNational ? 'Envio Brasil • Compra Protegida' : 'Envio Rastreado • Compra Protegida';
 
             $rawDesc = (string)($row['description'] ?? '');
-            $cleanDesc = trim((string)preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($rawDesc), ENT_QUOTES, 'UTF-8')));
+            // Preserva separação entre tags HTML antes de strip_tags para não colar palavras
+            $spacedDesc = (string)preg_replace('#<\s*(?:br\s*/?|/(?:p|div|li|h[1-6]|tr))\s*>#i', '. ', $rawDesc);
+            $cleanDesc = trim((string)preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($spacedDesc), ENT_QUOTES, 'UTF-8')));
+            $cleanDesc = trim((string)preg_replace('/(?:\.\s*){2,}/', '. ', $cleanDesc));
 
             return [
                 'title'             => trim((string)$row['title']),

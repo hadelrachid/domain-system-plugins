@@ -46,6 +46,7 @@ final class BlogAiHttpGateway
             'contents'         => [['parts' => [['text' => $prompt]]]],
             'generationConfig' => [
                 'temperature'      => 0.65,
+                'maxOutputTokens'  => 4096,
                 'responseMimeType' => 'application/json',
             ],
         ], [

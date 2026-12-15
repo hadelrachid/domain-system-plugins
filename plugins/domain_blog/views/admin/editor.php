@@ -1078,7 +1078,11 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 renderBlocks();
                 syncSelectionUi();
             }
-            showAiFeedback(data.message || '✨ Rascunho carregado no editor! Edite livremente e salve quando aprovar.', true);
+            const isFallback = (data.engine === 'structured_fallback');
+            showAiFeedback(
+                data.message || '✨ Rascunho carregado no editor! Edite livremente e salve quando aprovar.',
+                !isFallback
+            );
         } catch (err) {
             showAiFeedback('Erro de conexão ao gerar rascunho. Tente novamente.', false);
         } finally {
