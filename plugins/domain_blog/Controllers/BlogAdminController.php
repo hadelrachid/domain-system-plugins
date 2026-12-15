@@ -219,7 +219,7 @@ final class BlogAdminController
             'flashError'   => $flashError,
             'aiSummary'    => $aiSummary,
             'aiHasKey'     => !empty($aiSummary['active_ready']),
-            'aiModel'      => (string)($aiSummary['active_model'] ?? 'gemini-2.5-flash'),
+            'aiModel'      => (string)($aiSummary['active_model'] ?? 'gemini-3.5-flash-lite'),
         ]), true);
     }
 
@@ -245,7 +245,7 @@ final class BlogAdminController
             'flashError'   => $flashError,
             'aiSummary'    => $aiSummary,
             'aiHasKey'     => !empty($aiSummary['active_ready']),
-            'aiModel'      => (string)($aiSummary['active_model'] ?? 'gemini-2.5-flash'),
+            'aiModel'      => (string)($aiSummary['active_model'] ?? 'gemini-3.5-flash-lite'),
         ]), true);
     }
 

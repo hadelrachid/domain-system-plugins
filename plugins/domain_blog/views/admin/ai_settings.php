@@ -57,8 +57,9 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
             'gemini' => [
                 'icon'        => '✨',
                 'title'       => 'Google Gemini',
-                'placeholder' => 'AIza...',
-                'models'      => 'Ex.: gemini-2.5-flash, gemini-2.5-pro',
+                'placeholder' => 'AIza... ou AQ....',
+                'models'      => 'Ex.: gemini-3.5-flash-lite, gemini-3.5-flash',
+                'suggestions' => ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'],
                 'hint'        => 'Obtenha sua chave gratuita ou paga no Google AI Studio (aistudio.google.com).',
             ],
             'openai' => [
@@ -66,13 +67,15 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
                 'title'       => 'OpenAI (ChatGPT)',
                 'placeholder' => 'sk-...',
                 'models'      => 'Ex.: gpt-4o-mini, gpt-4o',
+                'suggestions' => ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'],
                 'hint'        => 'Obtenha sua API Key em platform.openai.com/api-keys.',
             ],
             'anthropic' => [
                 'icon'        => '🧠',
                 'title'       => 'Anthropic (Claude)',
                 'placeholder' => 'sk-ant-...',
-                'models'      => 'Ex.: claude-3-5-sonnet-latest, claude-3-5-haiku-latest',
+                'models'      => 'Ex.: claude-sonnet-4-20250514, claude-3-5-haiku-latest',
+                'suggestions' => ['claude-sonnet-4-20250514', 'claude-3-5-haiku-latest', 'claude-3-5-sonnet-latest'],
                 'hint'        => 'Obtenha sua API Key em console.anthropic.com.',
             ],
         ];
@@ -106,11 +109,19 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
                         <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">
                             API Key / Token <?= $hasKey ? '(deixe em branco para manter o token já salvo)' : '' ?>
                         </label>
-                        <input type="password" id="dblogKey_<?= $esc($key) ?>" name="<?= $esc($key) ?>_api_key" placeholder="<?= $esc($hasKey ? '•••••••• (token guardado — preencha só para trocar)' : $meta['placeholder']) ?>" autocomplete="new-password" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                        <div style="position: relative; display: flex; align-items: center;">
+                            <input type="password" id="dblogKey_<?= $esc($key) ?>" name="<?= $esc($key) ?>_api_key" placeholder="<?= $esc($hasKey ? '•••••••• (token guardado — preencha só para trocar)' : $meta['placeholder']) ?>" autocomplete="new-password" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 40px 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                            <button type="button" id="dblogEye_<?= $esc($key) ?>" onclick="dblogToggleKeyVisibility('<?= $esc($key) ?>')" title="Mostrar / ocultar chave colada" aria-label="Mostrar ou ocultar chave" style="position: absolute; right: 6px; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 15px; padding: 4px 6px; line-height: 1;">👁️</button>
+                        </div>
                     </div>
                     <div>
                         <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Modelo</label>
-                        <input type="text" id="dblogModel_<?= $esc($key) ?>" name="<?= $esc($key) ?>_model" value="<?= $esc($modelVal) ?>" placeholder="<?= $esc($meta['models']) ?>" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                        <input type="text" id="dblogModel_<?= $esc($key) ?>" list="dblogModels_<?= $esc($key) ?>" name="<?= $esc($key) ?>_model" value="<?= $esc($modelVal) ?>" placeholder="<?= $esc($meta['models']) ?>" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                        <datalist id="dblogModels_<?= $esc($key) ?>">
+                            <?php foreach ((array)($meta['suggestions'] ?? []) as $sug): ?>
+                                <option value="<?= $esc($sug) ?>"></option>
+                            <?php endforeach; ?>
+                        </datalist>
                     </div>
                 </div>
 
@@ -168,6 +179,18 @@ document.addEventListener('DOMContentLoaded', function () {
     dblogNotifyToast(<?= json_encode((string)$flashError, $jsonFlags) ?>, 'error');
 });
 <?php endif; ?>
+
+window.dblogToggleKeyVisibility = function (provider) {
+    const input = document.getElementById('dblogKey_' + provider);
+    const btn = document.getElementById('dblogEye_' + provider);
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    if (btn) {
+        btn.textContent = isHidden ? '🙈' : '👁️';
+        btn.style.color = isHidden ? '#fde68a' : '#94a3b8';
+    }
+};
 
 window.dblogTestAiProvider = async function (provider) {
     const btn = document.getElementById('dblogTestBtn_' + provider);

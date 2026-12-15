@@ -18,7 +18,7 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
     public const PROVIDER_LOCAL     = 'local';
 
     public const DEFAULT_MODELS = [
-        self::PROVIDER_GEMINI    => 'gemini-2.5-flash',
+        self::PROVIDER_GEMINI    => 'gemini-3.5-flash-lite',
         self::PROVIDER_OPENAI    => 'gpt-4o-mini',
         self::PROVIDER_ANTHROPIC => 'claude-3-5-sonnet-latest',
     ];
@@ -149,7 +149,7 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
                 return $legacy;
             }
         }
-        return self::DEFAULT_MODELS[$provider] ?? 'gemini-2.5-flash';
+        return self::DEFAULT_MODELS[$provider] ?? 'gemini-3.5-flash-lite';
     }
 
     public function resolveProviderApiKey(string $provider): string
