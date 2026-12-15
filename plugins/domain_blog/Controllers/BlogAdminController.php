@@ -8,7 +8,9 @@ use DomainSystem\Core\Contracts\ResponseInterface;
 use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
+use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Responses\ViewResponse;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
@@ -38,7 +40,8 @@ final class BlogAdminController
         ?BlogReadingTimeCalculator $readingTime = null,
         ?BlogDateFormatter $dateFormatter = null,
         ?BlogViewRenderer $viewRenderer = null,
-        ?ContentBlockValidator $blockValidator = null
+        ?ContentBlockValidator $blockValidator = null,
+        private readonly ?BlogArticleGeneratorInterface $articleGenerator = null
     ) {
         $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
         $this->dateFormatter = $dateFormatter ?? new BlogDateFormatter();
@@ -208,6 +211,8 @@ final class BlogAdminController
             'csrfToken'    => $this->session->getCsrfToken(),
             'flashSuccess' => $flashSuccess,
             'flashError'   => $flashError,
+            'aiHasKey'     => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'hasGeminiApiKey') ? (bool)$this->articleGenerator->hasGeminiApiKey() : false,
+            'aiModel'      => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'resolveGeminiModel') ? (string)$this->articleGenerator->resolveGeminiModel() : 'gemini-2.5-flash',
         ]), true);
     }
 
@@ -230,7 +235,65 @@ final class BlogAdminController
             'csrfToken'    => $this->session->getCsrfToken(),
             'flashSuccess' => $flashSuccess,
             'flashError'   => $flashError,
+            'aiHasKey'     => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'hasGeminiApiKey') ? (bool)$this->articleGenerator->hasGeminiApiKey() : false,
+            'aiModel'      => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'resolveGeminiModel') ? (string)$this->articleGenerator->resolveGeminiModel() : 'gemini-2.5-flash',
         ]), true);
+    }
+
+    /**
+     * Endpoint AJAX (POST /admin/blog/ai-generate): gera rascunho estruturado de artigo
+     * a partir do link de um produto da loja, devolvendo JSON para o editor humano revisar e editar.
+     */
+    public function aiGenerate(Request $request): ResponseInterface
+    {
+        if (!$this->validateCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
+        }
+        if ($this->articleGenerator === null) {
+            return new JsonResponse(['success' => false, 'message' => 'Gerador de artigos indisponível.'], 503);
+        }
+
+        $productUrl = trim((string)$request->input('product_url', ''));
+        $focusPrompt = trim((string)$request->input('focus_prompt', ''));
+        if ($productUrl === '') {
+            return new JsonResponse(['success' => false, 'message' => 'Informe o link do produto na loja (ex.: https://rachidd.com/produto/...).'], 422);
+        }
+
+        $catNames = [];
+        if ($this->categoryRepo !== null) {
+            foreach ($this->categoryRepo->listAll() as $c) {
+                $catNames[] = $c->name;
+            }
+        }
+
+        $res = $this->articleGenerator->generateFromProductUrl($productUrl, $focusPrompt, $catNames);
+        return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
+    }
+
+    /**
+     * Endpoint AJAX (POST /admin/blog/ai-config): salva chave Gemini API e modelo em config/plugins/domain_blog.json.
+     */
+    public function saveAiConfig(Request $request): ResponseInterface
+    {
+        if (!$this->validateCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
+        }
+        if ($this->articleGenerator === null || !method_exists($this->articleGenerator, 'saveAiConfig')) {
+            return new JsonResponse(['success' => false, 'message' => 'Configuração de IA indisponível.'], 503);
+        }
+
+        $apiKey = trim((string)$request->input('gemini_api_key', ''));
+        $model = trim((string)$request->input('gemini_model', 'gemini-2.5-flash'));
+        $ok = (bool)$this->articleGenerator->saveAiConfig($apiKey, $model);
+
+        return new JsonResponse([
+            'success' => $ok,
+            'has_key' => $apiKey !== '',
+            'model'   => $model !== '' ? $model : 'gemini-2.5-flash',
+            'message' => $ok
+                ? ($apiKey !== '' ? '✅ Chave Gemini API salva com sucesso! Já está pronta para gerar artigos.' : 'Chave removida — o gerador usará o modo estruturado local.')
+                : 'Não foi possível salvar o arquivo de configuração.',
+        ], $ok ? 200 : 500);
     }
 
     public function save(Request $request): ResponseInterface

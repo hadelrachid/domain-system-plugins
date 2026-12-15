@@ -391,6 +391,100 @@ final class DomainBlogTest extends TestCase
         $this->assertSame('Moda Íntima Feminina', $this->repo->findById($postInCatId)?->category);
     }
 
+    public function testAiArticleGeneratorExtractsLocalProductAndSpeaksBlockLanguage(): void
+    {
+        // Cria tabela dropship_products no SQLite de teste simulando catálogo da loja
+        $this->pdo->exec(
+            'CREATE TABLE IF NOT EXISTS dropship_products (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title VARCHAR(255) NOT NULL,
+                slug VARCHAR(180) NOT NULL,
+                sale_price_brl REAL NOT NULL,
+                category VARCHAR(120) NOT NULL,
+                description TEXT NULL,
+                main_image_url TEXT NULL,
+                images_json TEXT NULL,
+                rating REAL DEFAULT 4.9,
+                orders_count INTEGER DEFAULT 85,
+                attributes_json TEXT NULL
+            )'
+        );
+        $this->pdo->prepare(
+            'INSERT INTO dropship_products (title, slug, sale_price_brl, category, description, main_image_url, images_json, attributes_json)
+             VALUES (:t, :s, :p, :c, :d, :m, :imgs, :attrs)'
+        )->execute([
+            ':t'     => 'Calça Jacquard Montaria Cintura Alta',
+            ':s'     => 'calca-jacquard-montaria-8409',
+            ':p'     => 92.99,
+            ':c'     => 'Moda & Roupas',
+            ':d'     => 'Tecido encorpado que disfarça celulites com extremo conforto.',
+            ':m'     => 'https://cdn.example.com/calca-1.jpg',
+            ':imgs'  => json_encode(['https://cdn.example.com/calca-1.jpg', 'https://cdn.example.com/calca-2.jpg']),
+            ':attrs' => json_encode(['preco_original_brl' => 129.90, 'delivery_estimate' => 'Entrega estimada em até 12 dias']),
+        ]);
+
+        $extractor = new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($this->pdo);
+        $tmpCfg = sys_get_temp_dir() . '/dblog_ai_test_' . uniqid() . '.json';
+
+        // 1. Modo Estruturado Local (sem API Key) -> monta rascunho completo com carrossel, oferta, tabela, prós/contras, FAQ e CTA
+        $fallbackGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+            extractor: $extractor,
+            configFile: $tmpCfg
+        );
+        $resFallback = $fallbackGen->generateFromProductUrl(
+            'https://rachidd.com/produto/calca-jacquard-montaria-8409',
+            'disfarça celulite',
+            ['Moda & Roupas', 'Eletrônicos & Tech']
+        );
+        $this->assertTrue($resFallback['success']);
+        $this->assertSame('structured_fallback', $resFallback['engine']);
+        $blockTypes = array_column($resFallback['draft']['blocks'], 'type');
+        $this->assertContains('image_carousel', $blockTypes);
+        $this->assertContains('product_offer', $blockTypes);
+        $this->assertContains('divider', $blockTypes);
+        $this->assertContains('table', $blockTypes);
+        $this->assertContains('pros_cons', $blockTypes);
+        $this->assertContains('faq', $blockTypes);
+        $this->assertContains('cta_banner', $blockTypes);
+
+        // 2. Modo Gemini IA (chave salva + caller injetado) -> garante validação de blocos e preserva URL/preço reais
+        $this->assertTrue($fallbackGen->saveAiConfig('AIza_TEST_KEY', 'gemini-2.5-flash'));
+        $geminiGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+            extractor: $extractor,
+            configFile: $tmpCfg,
+            geminiCaller: static function (string $key, string $model, string $prompt): string {
+                return json_encode([
+                    'title'    => 'Calça Jacquard Montaria Vale a Pena?',
+                    'slug'     => 'calca-jacquard-montaria-vale-a-pena',
+                    'excerpt'  => 'Review completo da Calça Jacquard Montaria cintura alta.',
+                    'category' => 'Moda & Roupas',
+                    'tags'     => ['calça montaria', 'jacquard'],
+                    'blocks'   => [
+                        ['type' => 'heading', 'data' => ['level' => 2, 'text' => 'Por que escolher tecido Jacquard?']],
+                        ['type' => 'paragraph', 'data' => ['text' => 'Tecido encorpado de **alta compressão**.']],
+                        ['type' => 'product_offer', 'data' => ['title' => 'Calça Jacquard', 'product_url' => 'https://url-inventada.com', 'price_brl' => 1.00]],
+                        ['type' => 'faq', 'data' => ['items' => [['q' => 'Fica transparente?', 'a' => 'Não, gramatura encorpada.']]]],
+                    ],
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+        );
+        $resAi = $geminiGen->generateFromProductUrl(
+            'https://rachidd.com/produto/calca-jacquard-montaria-8409',
+            '',
+            ['Moda & Roupas']
+        );
+        @unlink($tmpCfg);
+
+        $this->assertTrue($resAi['success']);
+        $this->assertSame('gemini:gemini-2.5-flash', $resAi['engine']);
+        // Confirma que a URL inventada e o preço inventado pela IA foram sobrescritos pelos dados REAIS do produto
+        $offerBlock = array_values(array_filter($resAi['draft']['blocks'], static fn (array $b): bool => $b['type'] === 'product_offer'))[0] ?? null;
+        $this->assertNotNull($offerBlock);
+        $this->assertSame('https://rachidd.com/produto/calca-jacquard-montaria-8409', $offerBlock['data']['product_url']);
+        $this->assertSame(92.99, (float)$offerBlock['data']['price_brl']);
+        $this->assertSame(129.90, (float)$offerBlock['data']['was_price_brl']);
+    }
+
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void
     {
         $catRepo = new PdoBlogCategoryRepository($this->pdo, false);

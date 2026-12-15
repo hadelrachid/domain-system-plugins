@@ -77,6 +77,28 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new ContentBlockValidator();
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor {
+            $pdo = null;
+            try {
+                $db = $runtime->getLink('core.db');
+                if (is_object($db) && method_exists($db, 'getPdo')) {
+                    $pdo = $db->getPdo();
+                } elseif ($db instanceof \PDO) {
+                    $pdo = $db;
+                }
+            } catch (Throwable) {
+                $pdo = null;
+            }
+            return new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($pdo);
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+                extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor::class),
+                validator: $runtime->make(ContentBlockValidator::class)
+            );
+        });
+
         $runtime->singleton(BlockStyleRendererInterface::class, static function (): BlockStyleRendererInterface {
             return new BlogBlockStyleRenderer();
         });
@@ -118,7 +140,10 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 readingTime: $runtime->make(BlogReadingTimeCalculator::class),
                 dateFormatter: $runtime->make(BlogDateFormatter::class),
                 viewRenderer: $runtime->make(BlogViewRenderer::class),
-                blockValidator: $runtime->make(ContentBlockValidator::class)
+                blockValidator: $runtime->make(ContentBlockValidator::class),
+                articleGenerator: $runtime->has(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class)
+                    ? $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class)
+                    : null
             );
         });
 
@@ -154,6 +179,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/blog/new', [BlogAdminController::class, 'create'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/{id}/edit', [BlogAdminController::class, 'edit'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/save', [BlogAdminController::class, 'save'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/ai-generate', [BlogAdminController::class, 'aiGenerate'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/ai-config', [BlogAdminController::class, 'saveAiConfig'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/toggle-pause', [BlogAdminController::class, 'togglePause'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/delete', [BlogAdminController::class, 'delete'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/categories', [BlogAdminController::class, 'categories'], 'domain_blog', ['admin']);

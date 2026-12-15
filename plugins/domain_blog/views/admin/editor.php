@@ -87,6 +87,48 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         <div style="background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;"><?= $esc($flashError) ?></div>
     <?php endif; ?>
 
+    <!-- Assistente IA: Gera Rascunho Estruturado pelo Link do Produto (100% editável pelo humano) -->
+    <?php $aiKeyReady = !empty($aiHasKey); $aiModelName = (string)($aiModel ?? 'gemini-2.5-flash'); ?>
+    <section style="background: linear-gradient(135deg, rgba(124,58,237,0.12), rgba(212,175,55,0.08)); border: 1px solid rgba(212,175,55,0.35); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <strong style="color: #fde68a; font-size: 13.5px;">✨ Assistente IA — Gerar Rascunho pelo Link do Produto</strong>
+                <span id="dblogAiStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; <?= $aiKeyReady ? 'background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45);' : 'background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);' ?>">
+                    <?= $aiKeyReady ? ('Gemini IA Ativo (' . $esc($aiModelName) . ')') : 'Modo Estruturado Local (sem chave Gemini)' ?>
+                </span>
+            </div>
+            <button type="button" onclick="dblogToggleAiConfig()" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer;">⚙️ Configurar Gemini API</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1.2fr auto; gap: 8px; align-items: end;">
+            <div>
+                <label style="display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Link do Produto na Loja *</label>
+                <input type="text" id="dblogAiProductUrl" placeholder="https://rachidd.com/produto/..." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 8px 10px; border-radius: 6px; box-sizing: border-box; font-size: 13px;">
+            </div>
+            <div>
+                <label style="display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Palavras-chave / Foco SEO (opcional)</label>
+                <input type="text" id="dblogAiFocusPrompt" placeholder="Ex: cintura alta, disfarça celulite, oferta..." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 8px 10px; border-radius: 6px; box-sizing: border-box; font-size: 13px;">
+            </div>
+            <button type="button" id="dblogAiGenerateBtn" onclick="dblogGenerateFromProductLink()" style="background: linear-gradient(135deg, #d4af37, #f0d060); border: none; color: #111827; padding: 9px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap;">✨ Gerar Rascunho</button>
+        </div>
+
+        <div id="dblogAiFeedback" style="display: none; margin-top: 10px; padding: 9px 12px; border-radius: 6px; font-size: 12.5px;"></div>
+
+        <div id="dblogAiConfigBox" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,0.15);">
+            <div style="display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; align-items: end;">
+                <div>
+                    <label style="display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px;">Chave Gemini API (Google AI Studio — deixe vazio para usar modo local)</label>
+                    <input type="password" id="dblogAiKeyInput" placeholder="AIza..." autocomplete="off" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 7px 10px; border-radius: 6px; box-sizing: border-box; font-size: 12.5px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px;">Modelo Gemini</label>
+                    <input type="text" id="dblogAiModelInput" value="<?= $esc($aiModelName) ?>" placeholder="gemini-2.5-flash" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 7px 10px; border-radius: 6px; box-sizing: border-box; font-size: 12.5px;">
+                </div>
+                <button type="button" onclick="dblogSaveAiConfig()" style="background: rgba(16,185,129,0.22); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">💾 Salvar Chave</button>
+            </div>
+        </div>
+    </section>
+
     <form id="dblogEditorForm" action="<?= $esc($baseUrl) ?>/admin/blog/save" method="POST" style="display: grid; gap: 18px;">
         <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
         <input type="hidden" name="id" value="<?= (int)($post->id ?? 0) ?>">
@@ -943,6 +985,125 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         }
         renderBlocks();
         syncSelectionUi();
+    };
+
+    window.dblogToggleAiConfig = function () {
+        const box = document.getElementById('dblogAiConfigBox');
+        if (box) box.style.display = (box.style.display === 'none' || box.style.display === '') ? 'block' : 'none';
+    };
+
+    function showAiFeedback(msg, ok) {
+        const fb = document.getElementById('dblogAiFeedback');
+        if (!fb) return;
+        fb.style.display = 'block';
+        fb.style.background = ok ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.14)';
+        fb.style.border = ok ? '1px solid rgba(16,185,129,0.45)' : '1px solid rgba(239,68,68,0.45)';
+        fb.style.color = ok ? '#6ee7b7' : '#fca5a5';
+        fb.textContent = msg;
+    }
+
+    window.dblogSaveAiConfig = async function () {
+        const keyInput = document.getElementById('dblogAiKeyInput');
+        const modelInput = document.getElementById('dblogAiModelInput');
+        const fd = new FormData();
+        fd.append('csrf_token', <?= json_encode($csrfToken, JSON_UNESCAPED_SLASHES) ?>);
+        fd.append('gemini_api_key', keyInput ? keyInput.value.trim() : '');
+        fd.append('gemini_model', modelInput ? modelInput.value.trim() : 'gemini-2.5-flash');
+        try {
+            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-config', JSON_UNESCAPED_SLASHES) ?>, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            });
+            const data = await resp.json();
+            showAiFeedback(data.message || 'Configuração atualizada.', !!data.success);
+            if (data.success) {
+                const badge = document.getElementById('dblogAiStatusBadge');
+                if (badge) {
+                    badge.textContent = data.has_key ? ('Gemini IA Ativo (' + (data.model || 'gemini-2.5-flash') + ')') : 'Modo Estruturado Local (sem chave Gemini)';
+                }
+                if (keyInput) keyInput.value = '';
+                const box = document.getElementById('dblogAiConfigBox');
+                if (box) box.style.display = 'none';
+            }
+        } catch (err) {
+            showAiFeedback('Erro de conexão ao salvar configuração da IA.', false);
+        }
+    };
+
+    window.dblogGenerateFromProductLink = async function () {
+        const urlEl = document.getElementById('dblogAiProductUrl');
+        const focusEl = document.getElementById('dblogAiFocusPrompt');
+        const btn = document.getElementById('dblogAiGenerateBtn');
+        const prodUrl = urlEl ? urlEl.value.trim() : '';
+        if (!prodUrl) {
+            showAiFeedback('Cole o link completo do produto da sua loja antes de gerar.', false);
+            return;
+        }
+        if (blocks.length > 0 && !confirm('Substituir os blocos atuais no editor pelo novo rascunho gerado? (Nada será salvo no banco até você clicar em Salvar.)')) {
+            return;
+        }
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando artigo...'; }
+        showAiFeedback('Lendo informações do produto e montando os blocos na régua do DomainBlog...', true);
+
+        const fd = new FormData();
+        fd.append('csrf_token', <?= json_encode($csrfToken, JSON_UNESCAPED_SLASHES) ?>);
+        fd.append('product_url', prodUrl);
+        fd.append('focus_prompt', focusEl ? focusEl.value.trim() : '');
+
+        try {
+            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-generate', JSON_UNESCAPED_SLASHES) ?>, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            });
+            const data = await resp.json();
+            if (!data.success || !data.draft) {
+                showAiFeedback(data.message || 'Não foi possível gerar o rascunho.', false);
+                return;
+            }
+            const d = data.draft;
+            const form = document.getElementById('dblogEditorForm');
+            if (form) {
+                const setVal = function (name, val) {
+                    const el = form.querySelector('[name="' + name + '"]');
+                    if (el && val !== undefined && val !== null) el.value = val;
+                };
+                setVal('title', d.title || '');
+                setVal('slug', d.slug || '');
+                setVal('excerpt', d.excerpt || '');
+                setVal('cover_image_url', d.cover_image_url || '');
+                setVal('tags', Array.isArray(d.tags) ? d.tags.join(', ') : '');
+                const catSel = form.querySelector('select[name="category"]');
+                if (catSel && d.category) {
+                    let matched = false;
+                    Array.from(catSel.options).forEach(function (opt) {
+                        if (opt.value.toLowerCase() === String(d.category).toLowerCase()) {
+                            catSel.value = opt.value;
+                            matched = true;
+                        }
+                    });
+                    if (!matched) {
+                        const opt = document.createElement('option');
+                        opt.value = d.category;
+                        opt.textContent = d.category;
+                        opt.selected = true;
+                        catSel.appendChild(opt);
+                    }
+                }
+            }
+            if (Array.isArray(d.blocks)) {
+                blocks = d.blocks;
+                selectedIndex = blocks.length ? 0 : null;
+                renderBlocks();
+                syncSelectionUi();
+            }
+            showAiFeedback(data.message || '✨ Rascunho carregado no editor! Edite livremente e salve quando aprovar.', true);
+        } catch (err) {
+            showAiFeedback('Erro de conexão ao gerar rascunho. Tente novamente.', false);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '✨ Gerar Rascunho'; }
+        }
     };
 
     const editorForm = document.getElementById('dblogEditorForm');
