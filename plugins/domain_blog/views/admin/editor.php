@@ -127,6 +127,25 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             <button type="button" id="dblogAiGenerateBtn" onclick="dblogGenerateFromProductLink()" style="background: linear-gradient(135deg, #d4af37, #f0d060); border: none; color: #111827; padding: 9px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap;">✨ Gerar Rascunho</button>
         </div>
 
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.12);">
+            <span style="font-size: 11.5px; color: #94a3b8;">
+                💡 <strong style="color: #cbd5e1;">Modo Zero-API (Sem API Key):</strong> copie o Prompt Kit pronto, cole no ChatGPT/Gemini/Claude/DeepSeek gratuito e importe o JSON aqui.
+            </span>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" id="dblogPromptKitBtn" onclick="dblogCopyPromptKit()" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 6px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">📋 Copiar Prompt Kit (Zero API)</button>
+                <button type="button" onclick="dblogToggleBlueprintBox()" style="background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; padding: 6px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">📥 Colar JSON da IA</button>
+            </div>
+        </div>
+
+        <div id="dblogBlueprintBox" style="display: none; margin-top: 10px; padding: 12px; border-radius: 8px; background: rgba(0,0,0,0.28); border: 1px solid rgba(16,185,129,0.35);">
+            <label for="dblogBlueprintInput" style="display: block; font-size: 11.5px; color: #6ee7b7; font-weight: 700; margin-bottom: 6px;">🧩 Cole o Blueprint JSON retornado pela IA (nada é publicado automaticamente — carrega em rascunho no editor):</label>
+            <textarea id="dblogBlueprintInput" rows="6" placeholder='{"schema":"domain_blog.blueprint.v1","title":"...","blocks":[...]}' style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #e2e8f0; padding: 9px 10px; border-radius: 6px; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;"></textarea>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;">
+                <button type="button" onclick="dblogToggleBlueprintBox()" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 7px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;">Fechar</button>
+                <button type="button" id="dblogImportBlueprintBtn" onclick="dblogImportBlueprintJson()" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 800; cursor: pointer;">🧩 Montar Blocos no Editor</button>
+            </div>
+        </div>
+
         <div id="dblogAiFeedback" style="display: none; margin-top: 10px; padding: 9px 12px; border-radius: 6px; font-size: 12.5px;"></div>
     </section>
 
@@ -1011,6 +1030,146 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     }
 
     <?php $dblogJsFlags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT; ?>
+    function applyDraftToEditor(d) {
+        const form = document.getElementById('dblogEditorForm');
+        if (form) {
+            const setVal = function (name, val) {
+                const el = form.querySelector('[name="' + name + '"]');
+                if (el && val !== undefined && val !== null) el.value = val;
+            };
+            if (d.title) setVal('title', d.title);
+            if (d.slug) setVal('slug', d.slug);
+            if (d.excerpt !== undefined) setVal('excerpt', d.excerpt || '');
+            if (d.cover_image_url) setVal('cover_image_url', d.cover_image_url);
+            if (Array.isArray(d.tags) && d.tags.length) setVal('tags', d.tags.join(', '));
+            const catSel = form.querySelector('select[name="category"]');
+            if (catSel && d.category) {
+                let matched = false;
+                Array.from(catSel.options).forEach(function (opt) {
+                    if (opt.value.toLowerCase() === String(d.category).toLowerCase()) {
+                        catSel.value = opt.value;
+                        matched = true;
+                    }
+                });
+                if (!matched) {
+                    const opt = document.createElement('option');
+                    opt.value = d.category;
+                    opt.textContent = d.category;
+                    opt.selected = true;
+                    catSel.appendChild(opt);
+                }
+            }
+        }
+        if (Array.isArray(d.blocks)) {
+            blocks = d.blocks;
+            selectedIndex = blocks.length ? 0 : null;
+            renderBlocks();
+            syncSelectionUi();
+        }
+    }
+
+    window.dblogToggleBlueprintBox = function () {
+        const box = document.getElementById('dblogBlueprintBox');
+        if (!box) return;
+        const willOpen = (box.style.display === 'none' || box.style.display === '');
+        box.style.display = willOpen ? 'block' : 'none';
+        if (willOpen) {
+            const ta = document.getElementById('dblogBlueprintInput');
+            if (ta) ta.focus();
+        }
+    };
+
+    window.dblogCopyPromptKit = async function () {
+        const urlEl = document.getElementById('dblogAiProductUrl');
+        const focusEl = document.getElementById('dblogAiFocusPrompt');
+        const btn = document.getElementById('dblogPromptKitBtn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Montando Prompt...'; }
+
+        const fd = new FormData();
+        fd.append('csrf_token', <?= json_encode($csrfToken, $dblogJsFlags) ?>);
+        fd.append('product_url', urlEl ? urlEl.value.trim() : '');
+        fd.append('focus_prompt', focusEl ? focusEl.value.trim() : '');
+
+        try {
+            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/prompt-kit', $dblogJsFlags) ?>, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            });
+            const data = await resp.json();
+            if (!data.success || !data.prompt) {
+                showAiFeedback(data.message || 'Não foi possível montar o Prompt Kit.', false);
+                return;
+            }
+            let copied = false;
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                try {
+                    await navigator.clipboard.writeText(data.prompt);
+                    copied = true;
+                } catch (e) {
+                    copied = false;
+                }
+            }
+            if (!copied) {
+                const tmp = document.createElement('textarea');
+                tmp.value = data.prompt;
+                tmp.style.position = 'fixed';
+                tmp.style.opacity = '0';
+                document.body.appendChild(tmp);
+                tmp.select();
+                try { copied = document.execCommand('copy'); } catch (e) {}
+                document.body.removeChild(tmp);
+            }
+            showAiFeedback(data.message || '📋 Prompt Kit copiado! Cole na sua IA preferida.', true);
+        } catch (err) {
+            showAiFeedback('Erro de conexão ao gerar o Prompt Kit.', false);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '📋 Copiar Prompt Kit (Zero API)'; }
+        }
+    };
+
+    window.dblogImportBlueprintJson = async function () {
+        const ta = document.getElementById('dblogBlueprintInput');
+        const urlEl = document.getElementById('dblogAiProductUrl');
+        const btn = document.getElementById('dblogImportBlueprintBtn');
+        const raw = ta ? ta.value.trim() : '';
+        if (!raw) {
+            showAiFeedback('Cole o JSON retornado pela IA na caixa de texto antes de importar.', false);
+            return;
+        }
+        if (blocks.length > 0 && !confirm('Substituir os blocos atuais no editor pelo Blueprint colado? (Nada será salvo no banco até você clicar em Salvar.)')) {
+            return;
+        }
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Validando blocos...'; }
+
+        const fd = new FormData();
+        fd.append('csrf_token', <?= json_encode($csrfToken, $dblogJsFlags) ?>);
+        fd.append('raw_blueprint', raw);
+        fd.append('product_url', urlEl ? urlEl.value.trim() : '');
+
+        try {
+            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/import-blueprint', $dblogJsFlags) ?>, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            });
+            const data = await resp.json();
+            if (!data.success || !data.draft) {
+                showAiFeedback(data.message || 'Blueprint JSON inválido.', false);
+                return;
+            }
+            applyDraftToEditor(data.draft);
+            const box = document.getElementById('dblogBlueprintBox');
+            if (box) box.style.display = 'none';
+            if (ta) ta.value = '';
+            showAiFeedback(data.message || '🧩 Blueprint montado no editor!', true);
+        } catch (err) {
+            showAiFeedback('Erro de conexão ao validar o Blueprint JSON.', false);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '🧩 Montar Blocos no Editor'; }
+        }
+    };
+
     window.dblogGenerateFromProductLink = async function () {
         const urlEl = document.getElementById('dblogAiProductUrl');
         const focusEl = document.getElementById('dblogAiFocusPrompt');

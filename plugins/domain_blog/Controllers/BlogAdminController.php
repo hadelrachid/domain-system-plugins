@@ -13,8 +13,11 @@ use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
@@ -45,7 +48,10 @@ final class BlogAdminController
         ?ContentBlockValidator $blockValidator = null,
         private readonly ?BlogArticleGeneratorInterface $articleGenerator = null,
         private readonly ?BlogAiConfigurationInterface $aiConfig = null,
-        private readonly ?BlogAiProviderTesterInterface $aiTester = null
+        private readonly ?BlogAiProviderTesterInterface $aiTester = null,
+        private readonly ?BlogPromptKitBuilderInterface $promptKitBuilder = null,
+        private readonly ?BlogBlueprintImporterInterface $blueprintImporter = null,
+        private readonly ?ProductContextProviderInterface $productContextProvider = null
     ) {
         $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
         $this->dateFormatter = $dateFormatter ?? new BlogDateFormatter();
@@ -391,6 +397,81 @@ final class BlogAdminController
         }
 
         $res = $this->articleGenerator->generateFromProductUrl($productUrl, $focusPrompt, $catNames);
+        return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
+    }
+
+    /**
+     * Modo Zero-API (POST /admin/blog/prompt-kit): monta o Prompt Kit oficial da régua de blocos
+     * (com dados reais do produto quando o link é informado) para colar em qualquer IA gratuita.
+     */
+    public function buildPromptKit(Request $request): ResponseInterface
+    {
+        if (!$this->validateCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
+        }
+
+        $builder = $this->promptKitBuilder ?? new \DomainSystem\Plugins\domain_blog\Services\BlogPromptKitBuilder();
+        $productUrl = trim((string)$request->input('product_url', ''));
+        $focusPrompt = trim((string)$request->input('focus_prompt', ''));
+
+        $productContext = null;
+        $productFound = false;
+        if ($productUrl !== '' && $this->productContextProvider !== null) {
+            $productContext = $this->productContextProvider->extract($productUrl);
+            $productFound = is_array($productContext);
+        }
+
+        $catNames = [];
+        if ($this->categoryRepo !== null) {
+            foreach ($this->categoryRepo->listAll() as $c) {
+                $catNames[] = $c->name;
+            }
+        }
+
+        $prompt = $builder->buildPrompt($productContext, $focusPrompt, $catNames);
+        $msg = $productFound
+            ? '📋 Prompt Kit copiado com os dados reais do produto + manual dos 11 blocos! Cole no ChatGPT, Gemini, Claude ou DeepSeek.'
+            : ($productUrl !== ''
+                ? '📋 Prompt Kit copiado em modo livre (não encontramos este link no catálogo local). Cole na sua IA preferida!'
+                : '📋 Prompt Kit editorial copiado com o manual dos 11 blocos! Cole na sua IA preferida e traga o JSON de volta.');
+
+        return new JsonResponse([
+            'success'       => true,
+            'product_found' => $productFound,
+            'prompt'        => $prompt,
+            'message'       => $msg,
+        ], 200);
+    }
+
+    /**
+     * Modo Zero-API (POST /admin/blog/import-blueprint): valida o JSON colado de qualquer IA
+     * bloco a bloco, blinda URL/preço reais quando houver produto de referência e devolve rascunho.
+     */
+    public function importBlueprint(Request $request): ResponseInterface
+    {
+        if (!$this->validateCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
+        }
+
+        $rawBlueprint = trim((string)$request->input('raw_blueprint', ''));
+        if ($rawBlueprint === '') {
+            return new JsonResponse(['success' => false, 'message' => 'Cole o JSON devolvido pela IA antes de importar.'], 422);
+        }
+
+        $importer = $this->blueprintImporter ?? new \DomainSystem\Plugins\domain_blog\Services\BlogBlueprintImporterService($this->blockValidator);
+        $productUrl = trim((string)$request->input('product_url', ''));
+        $referenceProduct = ($productUrl !== '' && $this->productContextProvider !== null)
+            ? $this->productContextProvider->extract($productUrl)
+            : null;
+
+        $catNames = [];
+        if ($this->categoryRepo !== null) {
+            foreach ($this->categoryRepo->listAll() as $c) {
+                $catNames[] = $c->name;
+            }
+        }
+
+        $res = $importer->importRawPayload($rawBlueprint, $referenceProduct, $catNames);
         return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
     }
 

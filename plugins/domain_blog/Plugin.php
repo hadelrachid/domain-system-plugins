@@ -109,12 +109,24 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface::class, static function (): \DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogPromptKitBuilder();
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogBlueprintImporterService(
+                validator: $runtime->make(ContentBlockValidator::class)
+            );
+        });
+
         $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface {
             return new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
                 extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class),
                 validator: $runtime->make(ContentBlockValidator::class),
                 configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class),
-                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class)
+                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class),
+                promptBuilder: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface::class),
+                blueprintImporter: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface::class)
             );
         });
 
@@ -162,7 +174,10 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 blockValidator: $runtime->make(ContentBlockValidator::class),
                 articleGenerator: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class),
                 aiConfig: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class),
-                aiTester: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class)
+                aiTester: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class),
+                promptKitBuilder: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface::class),
+                blueprintImporter: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface::class),
+                productContextProvider: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class)
             );
         });
 
@@ -200,6 +215,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/blog/{id}/edit', [BlogAdminController::class, 'edit'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/save', [BlogAdminController::class, 'save'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-generate', [BlogAdminController::class, 'aiGenerate'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/prompt-kit', [BlogAdminController::class, 'buildPromptKit'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/import-blueprint', [BlogAdminController::class, 'importBlueprint'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/ai-settings', [BlogAdminController::class, 'aiSettings'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-settings/save', [BlogAdminController::class, 'saveAiSettings'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-settings/test', [BlogAdminController::class, 'testAiConnection'], 'domain_blog', ['admin']);

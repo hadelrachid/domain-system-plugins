@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_blog\Services;
 
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use Throwable;
@@ -12,15 +14,15 @@ use Throwable;
 /**
  * Orquestrador de Geração de Artigos do DomainBlog (SRP).
  *
- * Responsabilidade única: receber a URL de um produto, consultar o contexto via
- * `ProductContextProviderInterface`, solicitar o rascunho estruturado na linguagem
- * da régua de blocos ao `BlogAiHttpGateway` (com configurações do `BlogAiConfigStore`),
- * validar bloco a bloco pelo `ContentBlockValidator` e acionar fallback estruturado se necessário.
+ * Reutiliza `BlogPromptKitBuilderInterface` e `BlogBlueprintImporterInterface`
+ * (os mesmos contratos do Modo Zero-API) para falar a linguagem oficial da régua de blocos.
  */
 final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
 {
     private readonly BlogAiConfigStore $configStore;
     private readonly BlogAiHttpGateway $httpGateway;
+    private readonly BlogPromptKitBuilderInterface $promptBuilder;
+    private readonly BlogBlueprintImporterInterface $blueprintImporter;
 
     /**
      * @param ?callable(string, string, string, string): ?string $aiCaller Opcional para injeção em testes.
@@ -31,10 +33,14 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         ?string $configFile = null,
         ?callable $aiCaller = null,
         ?BlogAiConfigStore $configStore = null,
-        ?BlogAiHttpGateway $httpGateway = null
+        ?BlogAiHttpGateway $httpGateway = null,
+        ?BlogPromptKitBuilderInterface $promptBuilder = null,
+        ?BlogBlueprintImporterInterface $blueprintImporter = null
     ) {
         $this->configStore = $configStore ?? new BlogAiConfigStore($configFile);
         $this->httpGateway = $httpGateway ?? new BlogAiHttpGateway($aiCaller);
+        $this->promptBuilder = $promptBuilder ?? new BlogPromptKitBuilder();
+        $this->blueprintImporter = $blueprintImporter ?? new BlogBlueprintImporterService($this->validator);
     }
 
     public function generateFromProductUrl(
@@ -58,25 +64,20 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
 
         if ($provider !== BlogAiConfigStore::PROVIDER_LOCAL && $apiKey !== '') {
             try {
-                $prompt = $this->buildBlockLanguagePrompt($product, $focusPrompt, $availableCategories);
+                $prompt = $this->promptBuilder->buildPrompt($product, $focusPrompt, $availableCategories);
                 $rawJson = $this->httpGateway->call($provider, $apiKey, $model, $prompt, 50);
                 if (is_string($rawJson) && trim($rawJson) !== '') {
-                    $parsed = $this->decodeAiJson($rawJson);
-                    if (is_array($parsed)) {
-                        $draft = $this->normalizeAndValidateDraft($parsed, $product, $availableCategories);
-                        if ($draft['blocks'] !== []) {
-                            $label = BlogAiConfigStore::PROVIDER_LABELS[$provider] ?? ucfirst($provider);
-                            return [
-                                'success' => true,
-                                'engine'  => $provider . ':' . $model,
-                                'message' => "✨ Rascunho redigido por {$label} ({$model}) na régua oficial de blocos! Revise, edite como quiser e salve quando aprovar.",
-                                'draft'   => $draft,
-                            ];
-                        }
-                        $providerError = 'A IA respondeu JSON, mas nenhum bloco passou na validação.';
-                    } else {
-                        $providerError = 'A IA retornou texto fora do formato JSON (possível truncamento).';
+                    $imported = $this->blueprintImporter->importRawPayload($rawJson, $product, $availableCategories);
+                    if (!empty($imported['success']) && !empty($imported['draft'])) {
+                        $label = BlogAiConfigStore::PROVIDER_LABELS[$provider] ?? ucfirst($provider);
+                        return [
+                            'success' => true,
+                            'engine'  => $provider . ':' . $model,
+                            'message' => "✨ Rascunho redigido por {$label} ({$model}) na régua oficial de blocos! Revise, edite como quiser e salve quando aprovar.",
+                            'draft'   => $imported['draft'],
+                        ];
                     }
+                    $providerError = (string)($imported['message'] ?? 'A IA retornou resposta fora do formato JSON esperado.');
                 } else {
                     $providerError = 'A API da IA retornou resposta vazia.';
                 }
@@ -98,194 +99,6 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
             'engine'  => 'structured_fallback',
             'message' => $msg,
             'draft'   => $fallbackDraft,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $product
-     * @param array<int, string> $availableCategories
-     */
-    private function buildBlockLanguagePrompt(array $product, string $focusPrompt, array $availableCategories): string
-    {
-        $catsList = $availableCategories !== [] ? implode(', ', $availableCategories) : 'Geral';
-        $productJson = json_encode([
-            'title'             => $product['title'],
-            'product_url'       => $product['product_url'],
-            'price_brl'         => $product['price_brl'],
-            'was_price_brl'     => $product['was_price_brl'],
-            'category'          => $product['category'],
-            'description'       => $product['description'],
-            'main_image'        => $product['main_image'],
-            'images'            => $product['images'],
-            'variants_sample'   => array_slice((array)($product['variants'] ?? []), 0, 8),
-            'delivery_estimate' => $product['delivery_estimate'],
-            'rating'            => $product['rating'],
-            'badge'             => $product['badge'],
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        $focusLine = trim($focusPrompt) !== ''
-            ? "Foco/palavras-chave adicionais solicitadas pelo editor humano: {$focusPrompt}"
-            : 'Foco: artigo de review completo e fundo de funil (SEO Google + Google Ads), persuasivo, honesto e sem promessas exageradas.';
-
-        return <<<PROMPT
-Você é o redator-chefe de SEO e conversão do DomainBlog (pt-BR).
-Sua tarefa é ler os dados REAIS do produto abaixo e montar um artigo completo usando EXCLUSIVAMENTE a linguagem de blocos da régua do DomainBlog, retornando APENAS um objeto JSON válido (sem markdown ```json).
-
-=== DADOS REAIS DO PRODUTO ===
-{$productJson}
-
-Categorias disponíveis no blog: {$catsList}
-{$focusLine}
-
-=== LINGUAGEM OFICIAL DA RÉGUA DE BLOCOS DO DOMAINBLOG ===
-Cada item em "blocks" DEVE ser {"type": "...", "data": {...}} seguindo um destes tipos:
-1. "heading": {"level": 2 ou 3, "text": "Subtítulo otimizado para SEO"}
-2. "paragraph": {"text": "Parágrafo envolvente. Aceita **negrito** e listas com '- item'"}
-3. "divider": {"variant": "gold" | "subtle" | "dots"}
-4. "image": {"url": "URL real do produto", "alt": "Texto alt SEO", "caption": "Legenda"}
-5. "image_carousel": {"title": "Título/legenda da galeria", "items": [{"url": "URL real do produto", "caption": "Legenda da foto"}]} (use quando houver 2+ imagens reais do produto)
-6. "table": {"caption": "Título da tabela", "headers": ["Coluna 1", "Coluna 2"], "rows": [["Valor 1", "Valor 2"]]}
-7. "product_offer": {"title": "Nome do produto", "product_url": "URL EXATA do produto", "image_url": "URL EXATA da foto principal", "badge": "Selo", "was_price_brl": 0.0, "price_brl": 0.0, "cta_label": "Ver Tamanhos e Comprar Agora →"}
-8. "pros_cons": {"pros": ["Ponto positivo 1", "..."], "cons": ["Ponto de atenção 1", "..."]}
-9. "faq": {"items": [{"q": "Pergunta frequente de comprador?", "a": "Resposta clara e direta."}]}
-10. "cta_banner": {"title": "Chamada final", "subtitle": "Subtítulo persuasivo", "cta_label": "Garantir Oferta na Loja →", "cta_url": "URL EXATA do produto"}
-
-=== REGRAS OBRIGATÓRIAS ===
-- NUNCA invente URLs de imagem ou de produto: use SOMENTE as URLs presentes nos dados reais do produto.
-- NUNCA invente preços diferentes de price_brl e was_price_brl fornecidos.
-- Estruture o artigo com 10 a 14 blocos bem distribuídos: introdução (paragraph), heading H2, benefícios, image_carousel (se houver 2+ fotos) ou image, product_offer no meio do texto, divider ("gold"), table técnica/comparativa, pros_cons, divider ("dots"), faq (4 a 5 perguntas de fundo de funil) e cta_banner final.
-- Escolha "category" exatamente entre as categorias disponíveis quando alguma combinar.
-
-=== FORMATO EXATO DA RESPOSTA JSON ===
-{
-  "title": "Título SEO atraente (55-70 caracteres)",
-  "slug": "slug-seo-amigavel",
-  "excerpt": "Meta descrição persuasiva (130-155 caracteres)",
-  "category": "Categoria escolhida",
-  "tags": ["tag1", "tag2", "tag3", "tag4"],
-  "blocks": [ ... ]
-}
-PROMPT;
-    }
-
-    /**
-     * @return ?array<string, mixed>
-     */
-    private function decodeAiJson(string $raw): ?array
-    {
-        $clean = trim($raw);
-        $clean = (string)preg_replace('/^```(?:json)?\s*/i', '', $clean);
-        $clean = (string)preg_replace('/\s*```$/', '', $clean);
-        $decoded = json_decode($clean, true);
-        if (is_array($decoded)) {
-            return $decoded;
-        }
-        $firstBrace = strpos($clean, '{');
-        $lastBrace = strrpos($clean, '}');
-        if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
-            $slice = substr($clean, $firstBrace, $lastBrace - $firstBrace + 1);
-            $decoded = json_decode($slice, true);
-            if (is_array($decoded)) {
-                return $decoded;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * @param array<string, mixed> $rawDraft
-     * @param array<string, mixed> $product
-     * @param array<int, string> $availableCategories
-     * @return array{title: string, slug: string, excerpt: string, category: string, cover_image_url: string, tags: list<string>, blocks: list<array{type: string, data: array<string, mixed>}>}
-     */
-    private function normalizeAndValidateDraft(array $rawDraft, array $product, array $availableCategories): array
-    {
-        $title = trim((string)($rawDraft['title'] ?? ''));
-        if ($title === '') {
-            $title = $product['title'] . ': Vale a Pena? Análise Completa';
-        }
-        $slug = BlogPostDto::generateSlug((string)($rawDraft['slug'] ?? $title));
-        $excerpt = mb_substr(trim((string)($rawDraft['excerpt'] ?? '')), 0, 220);
-        if ($excerpt === '') {
-            $excerpt = 'Confira nossa análise completa de ' . $product['title'] . ', detalhes, prós, contras e onde comprar com segurança.';
-        }
-
-        $category = $this->resolveBestCategory(
-            (string)($rawDraft['category'] ?? $product['category'] ?? 'Geral'),
-            $availableCategories
-        );
-
-        $tags = [];
-        if (is_array($rawDraft['tags'] ?? null)) {
-            foreach ($rawDraft['tags'] as $t) {
-                $ts = trim((string)$t);
-                if ($ts !== '' && !in_array($ts, $tags, true)) {
-                    $tags[] = $ts;
-                }
-            }
-        }
-        $tags = array_slice($tags, 0, 8);
-
-        $rawBlocks = is_array($rawDraft['blocks'] ?? null) ? $rawDraft['blocks'] : [];
-        foreach ($rawBlocks as $idx => $blk) {
-            if (!is_array($blk)) {
-                continue;
-            }
-            $type = strtolower(trim((string)($blk['type'] ?? '')));
-            $data = is_array($blk['data'] ?? null) ? $blk['data'] : [];
-            if ($type === 'product_offer') {
-                $data['product_url'] = $product['product_url'];
-                if (empty($data['image_url']) && !empty($product['main_image'])) {
-                    $data['image_url'] = $product['main_image'];
-                }
-                if ((float)($product['price_brl'] ?? 0) > 0) {
-                    $data['price_brl'] = (float)$product['price_brl'];
-                }
-                if ((float)($product['was_price_brl'] ?? 0) > (float)($product['price_brl'] ?? 0)) {
-                    $data['was_price_brl'] = (float)$product['was_price_brl'];
-                }
-                $rawBlocks[$idx]['data'] = $data;
-            } elseif ($type === 'cta_banner') {
-                $data['cta_url'] = $product['product_url'];
-                $rawBlocks[$idx]['data'] = $data;
-            } elseif ($type === 'image_carousel') {
-                if (empty($data['items']) && !empty($data['slides']) && is_array($data['slides'])) {
-                    $data['items'] = $data['slides'];
-                    unset($data['slides']);
-                }
-                if (empty($data['title']) && !empty($data['caption']) && is_string($data['caption'])) {
-                    $data['title'] = $data['caption'];
-                    unset($data['caption']);
-                }
-                $rawBlocks[$idx]['data'] = $data;
-            }
-        }
-
-        $blocksOut = [];
-        foreach ($rawBlocks as $blk) {
-            if (!is_array($blk)) {
-                continue;
-            }
-            try {
-                $one = $this->validator->validateAndHydrate([$blk]);
-                if (isset($one[0])) {
-                    $arr = $one[0]->toArray();
-                    $arr['position'] = count($blocksOut);
-                    $blocksOut[] = $arr;
-                }
-            } catch (Throwable) {
-                continue;
-            }
-        }
-
-        return [
-            'title'           => $title,
-            'slug'            => $slug,
-            'excerpt'         => $excerpt,
-            'category'        => $category,
-            'cover_image_url' => (string)($product['main_image'] ?? ''),
-            'tags'            => $tags,
-            'blocks'          => $blocksOut,
         ];
     }
 

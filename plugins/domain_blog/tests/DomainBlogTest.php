@@ -741,6 +741,96 @@ final class DomainBlogTest extends TestCase
         $this->assertSame([], \DomainSystem\Plugins\domain_blog\Blocks\TableBlockRenderer::parseRowCells(['', '  ', '']));
     }
 
+    public function testZeroApiPromptKitAndBlueprintImporterEndpointsAndSecurity(): void
+    {
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('tok_zero_api');
+
+        $stubContext = new class implements \DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface {
+            public function extract(string $rawUrl): ?array
+            {
+                return [
+                    'title'             => 'Calça Cirrê Chapa Barriga',
+                    'slug'              => 'calca-cirre-chapa-barriga',
+                    'product_url'       => $rawUrl,
+                    'price_brl'         => 89.90,
+                    'was_price_brl'     => 129.90,
+                    'category'          => 'Moda & Roupas',
+                    'description'       => 'Tecido cirrê grosso com elastano.',
+                    'main_image'        => 'https://cdn.example.com/cirre-1.jpg',
+                    'images'            => ['https://cdn.example.com/cirre-1.jpg', 'https://cdn.example.com/cirre-2.jpg'],
+                    'variants'          => [],
+                    'delivery_estimate' => 'Entrega em 7 dias',
+                    'rating'            => 4.9,
+                    'orders_count'      => 200,
+                    'badge'             => 'Estoque Brasil',
+                    'source'            => 'local_db',
+                ];
+            }
+        };
+
+        $ctrl = new BlogAdminController(
+            repo: $this->repo,
+            session: $session,
+            promptKitBuilder: new \DomainSystem\Plugins\domain_blog\Services\BlogPromptKitBuilder(),
+            blueprintImporter: new \DomainSystem\Plugins\domain_blog\Services\BlogBlueprintImporterService(),
+            productContextProvider: $stubContext
+        );
+
+        // 1. CSRF inválido rejeita ambos os endpoints Zero-API
+        $this->assertSame(403, $ctrl->buildPromptKit(new Request(request: ['csrf_token' => 'wrong']))->getStatusCode());
+        $this->assertSame(403, $ctrl->importBlueprint(new Request(request: ['csrf_token' => 'wrong', 'raw_blueprint' => '{}']))->getStatusCode());
+
+        // 2. Prompt Kit inclui dados reais do produto e a linguagem oficial dos 11 blocos
+        $pkResp = $ctrl->buildPromptKit(new Request(request: [
+            'csrf_token'   => 'tok_zero_api',
+            'product_url'  => 'https://rachidd.com/produto/calca-cirre-chapa-barriga',
+            'focus_prompt' => 'cintura alta, zero transparência',
+        ]));
+        $this->assertSame(200, $pkResp->getStatusCode());
+        $pkData = json_decode($pkResp->getContent(), true);
+        $this->assertTrue($pkData['success']);
+        $this->assertTrue($pkData['product_found']);
+        $this->assertStringContainsString('domain_blog.blueprint.v1', $pkData['prompt']);
+        $this->assertStringContainsString('Calça Cirrê Chapa Barriga', $pkData['prompt']);
+        $this->assertStringContainsString('image_carousel', $pkData['prompt']);
+
+        // 3. Importação Zero-API: aceita JSON cercado de texto + ```json, descarta bloco XSS, blinda preço/URL reais
+        $rawFromChat = "Aqui está o artigo pronto:\n```json\n" . json_encode([
+            'schema'   => 'domain_blog.blueprint.v1',
+            'title'    => 'Calça Cirrê Chapa Barriga: Guia Definitivo',
+            'excerpt'  => 'Descubra por que a Calça Cirrê é sucesso.',
+            'category' => 'Moda & Roupas',
+            'tags'     => ['cirrê', 'chapa barriga'],
+            'blocks'   => [
+                ['type' => 'heading', 'data' => ['level' => 2, 'text' => 'Diferenciais do Cirrê']],
+                ['type' => 'video', 'data' => ['url' => 'javascript:alert(1)']], // inválido -> descartado
+                ['type' => 'product_offer', 'data' => ['title' => 'Calça Cirrê', 'product_url' => 'https://fake.evil', 'price_brl' => 1.00]],
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n```\nEspero que goste!";
+
+        $impResp = $ctrl->importBlueprint(new Request(request: [
+            'csrf_token'    => 'tok_zero_api',
+            'raw_blueprint' => $rawFromChat,
+            'product_url'   => 'https://rachidd.com/produto/calca-cirre-chapa-barriga',
+        ]));
+        $this->assertSame(200, $impResp->getStatusCode());
+        $impData = json_decode($impResp->getContent(), true);
+        $this->assertTrue($impData['success']);
+        $this->assertSame(2, $impData['blocks_accepted']);
+        $this->assertSame(1, $impData['blocks_discarded']);
+        $offerBlk = $impData['draft']['blocks'][1];
+        $this->assertSame('https://rachidd.com/produto/calca-cirre-chapa-barriga', $offerBlk['data']['product_url']);
+        $this->assertSame(89.90, (float)$offerBlk['data']['price_brl']);
+
+        // 4. JSON malformado retorna 422 com mensagem clara
+        $badResp = $ctrl->importBlueprint(new Request(request: [
+            'csrf_token'    => 'tok_zero_api',
+            'raw_blueprint' => 'texto sem json nenhum',
+        ]));
+        $this->assertSame(422, $badResp->getStatusCode());
+    }
+
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void
     {
         $catRepo = new PdoBlogCategoryRepository($this->pdo, false);
