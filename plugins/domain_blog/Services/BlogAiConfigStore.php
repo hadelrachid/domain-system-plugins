@@ -123,31 +123,45 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
         }
 
         $tmpPath = $path . '.tmp.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmpPath, $encoded . "\n", LOCK_EX) === false) {
-            @unlink($tmpPath);
-            return false;
+        $written = false;
+        if (@file_put_contents($tmpPath, $encoded . "\n", LOCK_EX) !== false) {
+            @chmod($tmpPath, 0600);
+            if (@rename($tmpPath, $path)) {
+                $written = true;
+            } else {
+                @unlink($tmpPath);
+            }
         }
-        @chmod($tmpPath, 0600);
-        if (!@rename($tmpPath, $path)) {
-            @unlink($tmpPath);
-            return false;
+        // Fallback para hospedagens compartilhadas onde rename() pode falhar
+        if (!$written) {
+            @chmod($dir, 0775);
+            if (is_file($path)) {
+                @chmod($path, 0664);
+            }
+            $written = @file_put_contents($path, $encoded . "\n", LOCK_EX) !== false;
         }
-        @chmod($path, 0600);
-        return true;
+        if ($written) {
+            @chmod($path, 0600);
+            return true;
+        }
+        $lastErr = error_get_last();
+        error_log('[DomainBlog][AI] Falha ao gravar configuração em ' . $path . ': ' . (string)($lastErr['message'] ?? 'permissão negada'));
+        return false;
     }
 
     public function resolveProviderModel(string $provider): string
     {
         $cfg = $this->loadConfig();
         $m = trim((string)($cfg['providers'][$provider]['model'] ?? ''));
+        if ($m === '' && $provider === self::PROVIDER_GEMINI) {
+            $m = trim((string)($cfg['gemini_model'] ?? ''));
+        }
+        // Auto-migra modelo descontinuado gemini-2.5-flash para o sucessor oficial recomendado pelo Google
+        if ($provider === self::PROVIDER_GEMINI && ($m === '' || $m === 'gemini-2.5-flash')) {
+            return self::DEFAULT_MODELS[self::PROVIDER_GEMINI];
+        }
         if ($m !== '') {
             return $m;
-        }
-        if ($provider === self::PROVIDER_GEMINI) {
-            $legacy = trim((string)($cfg['gemini_model'] ?? ''));
-            if ($legacy !== '') {
-                return $legacy;
-            }
         }
         return self::DEFAULT_MODELS[$provider] ?? 'gemini-3.5-flash-lite';
     }

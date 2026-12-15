@@ -58,8 +58,8 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
                 'icon'        => '✨',
                 'title'       => 'Google Gemini',
                 'placeholder' => 'AIza... ou AQ....',
-                'models'      => 'Ex.: gemini-3.5-flash-lite, gemini-3.5-flash',
-                'suggestions' => ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'],
+                'models'      => 'Ex.: gemini-3.5-flash-lite, gemini-2.0-flash',
+                'suggestions' => ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.0-flash'],
                 'hint'        => 'Obtenha sua chave gratuita ou paga no Google AI Studio (aistudio.google.com).',
             ],
             'openai' => [
@@ -97,8 +97,8 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
                         <?php endif; ?>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                        <span style="font-size: 11.5px; font-weight: 700; color: <?= $hasKey ? '#6ee7b7' : '#94a3b8' ?>;">
-                            <?= $hasKey ? ('🔑 Token guardado: ' . $esc($masked)) : '⚪ Nenhum token salvo' ?>
+                        <span style="font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; <?= $hasKey ? 'background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7;' : 'color: #94a3b8;' ?>">
+                            <?= $hasKey ? ('🔑 Token salvo: ' . $esc($masked)) : '⚪ Nenhum token salvo' ?>
                         </span>
                         <button type="button" id="dblogTestBtn_<?= $esc($key) ?>" onclick="dblogTestAiProvider('<?= $esc($key) ?>')" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 5px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">🔌 Testar Conexão</button>
                     </div>

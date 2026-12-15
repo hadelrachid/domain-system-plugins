@@ -482,7 +482,7 @@ final class DomainBlogTest extends TestCase
         @unlink($tmpCfg);
 
         $this->assertTrue($resAi['success']);
-        $this->assertSame('gemini:gemini-2.5-flash', $resAi['engine']);
+        $this->assertSame('gemini:gemini-3.5-flash-lite', $resAi['engine']);
         // Confirma que a URL inventada e o preço inventado pela IA foram sobrescritos pelos dados REAIS do produto
         $offerBlock = array_values(array_filter($resAi['draft']['blocks'], static fn (array $b): bool => $b['type'] === 'product_offer'))[0] ?? null;
         $this->assertNotNull($offerBlock);
@@ -637,7 +637,7 @@ final class DomainBlogTest extends TestCase
         @unlink($tmpCfg);
 
         $this->assertTrue($resPartial['success']);
-        $this->assertSame('gemini:gemini-2.5-flash', $resPartial['engine']);
+        $this->assertSame('gemini:gemini-3.5-flash-lite', $resPartial['engine']);
         $this->assertCount(2, $resPartial['draft']['blocks']);
         $this->assertSame(['heading', 'paragraph'], array_column($resPartial['draft']['blocks'], 'type'));
     }
