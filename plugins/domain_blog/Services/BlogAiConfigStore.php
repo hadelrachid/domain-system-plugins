@@ -21,7 +21,7 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
     public const DEFAULT_MODELS = [
         self::PROVIDER_GEMINI    => 'gemini-3.5-flash-lite',
         self::PROVIDER_OPENAI    => 'gpt-4o-mini',
-        self::PROVIDER_ANTHROPIC => 'claude-3-5-sonnet-latest',
+        self::PROVIDER_ANTHROPIC => 'claude-sonnet-4-20250514',
         self::PROVIDER_DEEPSEEK  => 'deepseek-chat',
     ];
 
@@ -91,10 +91,28 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
         $path = $this->resolveConfigFilePath();
         $dir = dirname($path);
         if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
+            @mkdir($dir, 0750, true);
         }
 
-        $existing = $this->loadConfig();
+        // Proteção contra perda de tokens: se o arquivo já existe mas está corrompido/ilegível,
+        // aborta a gravação (salvando backup .corrupt) em vez de sobrescrever todas as chaves com [].
+        $existing = [];
+        if (is_file($path)) {
+            $rawExisting = @file_get_contents($path);
+            if (!is_string($rawExisting)) {
+                error_log('[DomainBlog][AI] Abortando save: arquivo de configuração ilegível (' . basename($path) . ').');
+                return false;
+            }
+            if (trim($rawExisting) !== '') {
+                $decodedExisting = json_decode($rawExisting, true);
+                if (!is_array($decodedExisting)) {
+                    @copy($path, $path . '.corrupt.' . date('YmdHis'));
+                    error_log('[DomainBlog][AI] Abortando save: JSON corrompido detectado; backup criado para evitar perda de tokens.');
+                    return false;
+                }
+                $existing = $decodedExisting;
+            }
+        }
         $providersCfg = is_array($existing['providers'] ?? null) ? $existing['providers'] : [];
 
         if (empty($providersCfg[self::PROVIDER_GEMINI]['api_key']) && !empty($existing['gemini_api_key'])) {
@@ -142,11 +160,11 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
                 @unlink($tmpPath);
             }
         }
-        // Fallback para hospedagens compartilhadas onde rename() pode falhar
+        // Fallback para hospedagens compartilhadas onde rename() pode falhar (mantendo sempre 0600)
         if (!$written) {
-            @chmod($dir, 0775);
+            @chmod($dir, 0750);
             if (is_file($path)) {
-                @chmod($path, 0664);
+                @chmod($path, 0600);
             }
             $written = @file_put_contents($path, $encoded . "\n", LOCK_EX) !== false;
         }
@@ -166,9 +184,12 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
         if ($m === '' && $provider === self::PROVIDER_GEMINI) {
             $m = trim((string)($cfg['gemini_model'] ?? ''));
         }
-        // Auto-migra modelo descontinuado gemini-2.5-flash para o sucessor oficial recomendado pelo Google
+        // Auto-migra modelos aposentados pelos provedores para o sucessor ativo
         if ($provider === self::PROVIDER_GEMINI && ($m === '' || $m === 'gemini-2.5-flash')) {
             return self::DEFAULT_MODELS[self::PROVIDER_GEMINI];
+        }
+        if ($provider === self::PROVIDER_ANTHROPIC && ($m === '' || $m === 'claude-3-5-sonnet-latest')) {
+            return self::DEFAULT_MODELS[self::PROVIDER_ANTHROPIC];
         }
         if ($m !== '') {
             return $m;

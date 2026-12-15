@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Services;
 
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface;
 use Throwable;
 
 /**
- * Serviço dedicado para testar a conexão real com os provedores de IA (SRP).
+ * Serviço dedicado para testar a conexão real com os provedores de IA (SRP / DIP).
  */
 final class BlogAiProviderTesterService implements BlogAiProviderTesterInterface
 {
     public function __construct(
-        private readonly BlogAiConfigStore $configStore,
-        private readonly BlogAiHttpGateway $httpGateway
+        private readonly BlogAiConfigurationInterface $configStore,
+        private readonly BlogAiHttpGatewayInterface $httpGateway
     ) {
     }
 

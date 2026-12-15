@@ -92,20 +92,18 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($pdo);
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class, static function (): \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore {
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class, static function (): \DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface {
             return new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore();
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class, static function (): \DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway {
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface::class, static function (): \DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface {
             return new \DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway();
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class));
-
         $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface {
             return new \DomainSystem\Plugins\domain_blog\Services\BlogAiProviderTesterService(
-                configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class),
-                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class)
+                configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class),
+                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface::class)
             );
         });
 
@@ -123,8 +121,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
                 extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class),
                 validator: $runtime->make(ContentBlockValidator::class),
-                configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class),
-                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class),
+                configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class),
+                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface::class),
                 promptBuilder: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface::class),
                 blueprintImporter: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface::class)
             );

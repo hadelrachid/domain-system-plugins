@@ -176,6 +176,11 @@ final class BlogBlueprintImporterService implements BlogBlueprintImporterInterfa
             }
         } elseif ($type === 'cta_banner' && !empty($product['product_url'])) {
             $data['cta_url'] = (string)$product['product_url'];
+        } elseif ($type === 'video') {
+            if (empty($data['caption']) && !empty($data['title']) && is_string($data['title'])) {
+                $data['caption'] = $data['title'];
+                unset($data['title']);
+            }
         } elseif ($type === 'image_carousel') {
             if (empty($data['items']) && !empty($data['slides']) && is_array($data['slides'])) {
                 $data['items'] = $data['slides'];

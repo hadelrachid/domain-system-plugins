@@ -1065,6 +1065,10 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             selectedIndex = blocks.length ? 0 : null;
             renderBlocks();
             syncSelectionUi();
+            const previewWrap = document.getElementById('dblogPreviewPanel');
+            if (previewWrap && previewWrap.style.display !== 'none' && typeof window.renderWebPreview === 'function') {
+                window.renderWebPreview();
+            }
         }
     }
 
@@ -1120,7 +1124,19 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 try { copied = document.execCommand('copy'); } catch (e) {}
                 document.body.removeChild(tmp);
             }
-            showAiFeedback(data.message || '📋 Prompt Kit copiado! Cole na sua IA preferida.', true);
+            if (copied) {
+                showAiFeedback(data.message || '📋 Prompt Kit copiado! Cole na sua IA preferida.', true);
+            } else {
+                const box = document.getElementById('dblogBlueprintBox');
+                const ta = document.getElementById('dblogBlueprintInput');
+                if (box && ta) {
+                    box.style.display = 'block';
+                    ta.value = data.prompt;
+                    ta.focus();
+                    ta.select();
+                }
+                showAiFeedback('⚠️ Seu navegador bloqueou a cópia automática. O Prompt Kit foi aberto na caixa abaixo já selecionado — pressione Ctrl+C.', false);
+            }
         } catch (err) {
             showAiFeedback('Erro de conexão ao gerar o Prompt Kit.', false);
         } finally {
@@ -1201,42 +1217,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 showAiFeedback(data.message || 'Não foi possível gerar o rascunho.', false);
                 return;
             }
-            const d = data.draft;
-            const form = document.getElementById('dblogEditorForm');
-            if (form) {
-                const setVal = function (name, val) {
-                    const el = form.querySelector('[name="' + name + '"]');
-                    if (el && val !== undefined && val !== null) el.value = val;
-                };
-                setVal('title', d.title || '');
-                setVal('slug', d.slug || '');
-                setVal('excerpt', d.excerpt || '');
-                setVal('cover_image_url', d.cover_image_url || '');
-                setVal('tags', Array.isArray(d.tags) ? d.tags.join(', ') : '');
-                const catSel = form.querySelector('select[name="category"]');
-                if (catSel && d.category) {
-                    let matched = false;
-                    Array.from(catSel.options).forEach(function (opt) {
-                        if (opt.value.toLowerCase() === String(d.category).toLowerCase()) {
-                            catSel.value = opt.value;
-                            matched = true;
-                        }
-                    });
-                    if (!matched) {
-                        const opt = document.createElement('option');
-                        opt.value = d.category;
-                        opt.textContent = d.category;
-                        opt.selected = true;
-                        catSel.appendChild(opt);
-                    }
-                }
-            }
-            if (Array.isArray(d.blocks)) {
-                blocks = d.blocks;
-                selectedIndex = blocks.length ? 0 : null;
-                renderBlocks();
-                syncSelectionUi();
-            }
+            applyDraftToEditor(data.draft);
             const isFallback = (data.engine === 'structured_fallback');
             showAiFeedback(
                 data.message || '✨ Rascunho carregado no editor! Edite livremente e salve quando aprovar.',

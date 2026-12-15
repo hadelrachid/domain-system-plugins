@@ -64,7 +64,7 @@ Cada item em "blocks" DEVE ser {"type": "...", "data": {...}} seguindo um destes
 3. "divider": {"variant": "gold" | "subtle" | "dots"}
 4. "image": {"url": "URL real", "alt": "Texto alt SEO", "caption": "Legenda"}
 5. "image_carousel": {"title": "Título/legenda da galeria", "items": [{"url": "URL real", "caption": "Legenda da foto"}]}
-6. "video": {"url": "URL oficial YouTube ou Vimeo", "title": "Título do vídeo"}
+6. "video": {"url": "URL oficial YouTube ou Vimeo", "caption": "Legenda/título do vídeo"}
 7. "table": {"caption": "Título da tabela", "headers": ["Coluna 1", "Coluna 2"], "rows": [["Valor 1", "Valor 2"]]}
 8. "product_offer": {"title": "Nome do produto", "product_url": "URL EXATA do produto", "image_url": "URL EXATA da foto principal", "badge": "Selo", "was_price_brl": 0.0, "price_brl": 0.0, "cta_label": "Ver Tamanhos e Comprar Agora →"}
 9. "pros_cons": {"pros": ["Ponto positivo 1", "..."], "cons": ["Ponto de atenção 1", "..."]}

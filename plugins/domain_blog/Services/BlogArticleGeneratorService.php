@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Services;
 
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface;
@@ -12,15 +14,15 @@ use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use Throwable;
 
 /**
- * Orquestrador de Geração de Artigos do DomainBlog (SRP).
+ * Orquestrador de Geração de Artigos do DomainBlog (SRP / DIP).
  *
  * Reutiliza `BlogPromptKitBuilderInterface` e `BlogBlueprintImporterInterface`
  * (os mesmos contratos do Modo Zero-API) para falar a linguagem oficial da régua de blocos.
  */
 final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
 {
-    private readonly BlogAiConfigStore $configStore;
-    private readonly BlogAiHttpGateway $httpGateway;
+    private readonly BlogAiConfigurationInterface $configStore;
+    private readonly BlogAiHttpGatewayInterface $httpGateway;
     private readonly BlogPromptKitBuilderInterface $promptBuilder;
     private readonly BlogBlueprintImporterInterface $blueprintImporter;
 
@@ -32,8 +34,8 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         private readonly ContentBlockValidator $validator = new ContentBlockValidator(),
         ?string $configFile = null,
         ?callable $aiCaller = null,
-        ?BlogAiConfigStore $configStore = null,
-        ?BlogAiHttpGateway $httpGateway = null,
+        ?BlogAiConfigurationInterface $configStore = null,
+        ?BlogAiHttpGatewayInterface $httpGateway = null,
         ?BlogPromptKitBuilderInterface $promptBuilder = null,
         ?BlogBlueprintImporterInterface $blueprintImporter = null
     ) {
@@ -65,7 +67,8 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         if ($provider !== BlogAiConfigStore::PROVIDER_LOCAL && $apiKey !== '') {
             try {
                 $prompt = $this->promptBuilder->buildPrompt($product, $focusPrompt, $availableCategories);
-                $rawJson = $this->httpGateway->call($provider, $apiKey, $model, $prompt, 50);
+                // 25s por tentativa (máx. 2 tentativas <= 50s, sempre abaixo do set_time_limit(60))
+                $rawJson = $this->httpGateway->call($provider, $apiKey, $model, $prompt, 25);
                 if (is_string($rawJson) && trim($rawJson) !== '') {
                     $imported = $this->blueprintImporter->importRawPayload($rawJson, $product, $availableCategories);
                     if (!empty($imported['success']) && !empty($imported['draft'])) {
@@ -231,7 +234,7 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
                 'items' => [
                     [
                         'q' => "Onde comprar {$prodTitle} com segurança?",
-                        'a' => 'Você pode adquirir diretamente na loja oficial RachidD.com através dos botões deste guia, com pagamento seguro e código de rastreamento enviado por e-mail.',
+                        'a' => 'Você pode adquirir diretamente na loja oficial através dos botões deste guia, com pagamento seguro e código de rastreamento enviado por e-mail.',
                     ],
                     [
                         'q' => 'O pedido acompanha código de rastreio?',

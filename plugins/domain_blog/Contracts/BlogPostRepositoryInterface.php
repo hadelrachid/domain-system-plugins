@@ -47,4 +47,9 @@ interface BlogPostRepositoryInterface
     public function listRelated(int $excludeId, string $category, int $limit = 3): array;
 
     public function delete(int $id): bool;
+
+    /**
+     * Propaga a renomeação de uma categoria para todos os artigos vinculados.
+     */
+    public function renameCategory(string $oldName, string $newName): int;
 }

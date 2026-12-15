@@ -164,7 +164,7 @@ final class BlogAdminController
                 color: $color,
                 id: $id > 0 ? $id : null
             ));
-            if ($previousCategory !== null && $previousCategory->name !== $name && method_exists($this->repo, 'renameCategory')) {
+            if ($previousCategory !== null && $previousCategory->name !== $name) {
                 $this->repo->renameCategory($previousCategory->name, $name);
             }
             $action = $id > 0 ? 'atualizada' : 'criada';
@@ -282,13 +282,12 @@ final class BlogAdminController
             $this->session->set('flash_error', 'Token de segurança inválido.');
             return Response::redirect($baseUrl . '/admin/blog/ai-settings');
         }
-        $aiConfig = $this->aiConfig ?? ($this->articleGenerator instanceof BlogAiConfigurationInterface ? $this->articleGenerator : null);
-        if ($aiConfig === null) {
+        if ($this->aiConfig === null) {
             $this->session->set('flash_error', 'Serviço de configuração de IA indisponível.');
             return Response::redirect($baseUrl . '/admin/blog/ai-settings');
         }
 
-        $ok = $aiConfig->saveMultiProviderConfig([
+        $ok = $this->aiConfig->saveMultiProviderConfig([
             'provider'            => (string)$request->input('provider', 'gemini'),
             'gemini_api_key'      => (string)$request->input('gemini_api_key', ''),
             'gemini_model'        => (string)$request->input('gemini_model', ''),
@@ -328,8 +327,7 @@ final class BlogAdminController
         if (!$this->validateCsrf($request)) {
             return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
         }
-        $aiTester = $this->aiTester ?? ($this->articleGenerator instanceof BlogAiProviderTesterInterface ? $this->articleGenerator : null);
-        if ($aiTester === null) {
+        if ($this->aiTester === null) {
             return new JsonResponse(['success' => false, 'message' => 'Serviço de teste de IA indisponível.'], 503);
         }
 
@@ -340,7 +338,7 @@ final class BlogAdminController
         if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
             @session_write_close();
         }
-        $res = $aiTester->testProviderConnection($provider, $overrideKey, $overrideModel);
+        $res = $this->aiTester->testProviderConnection($provider, $overrideKey, $overrideModel);
         return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
     }
 
@@ -349,9 +347,8 @@ final class BlogAdminController
      */
     private function resolveAiSummary(): array
     {
-        $aiConfig = $this->aiConfig ?? ($this->articleGenerator instanceof BlogAiConfigurationInterface ? $this->articleGenerator : null);
-        if ($aiConfig !== null) {
-            return $aiConfig->getAiConfigSummary();
+        if ($this->aiConfig !== null) {
+            return $this->aiConfig->getAiConfigSummary();
         }
         return [
             'active_provider' => 'local',

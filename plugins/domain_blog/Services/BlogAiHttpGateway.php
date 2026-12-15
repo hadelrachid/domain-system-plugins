@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Services;
 
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiHttpGatewayInterface;
+
 /**
- * Gateway HTTP dedicado para comunicação com APIs de IA (Gemini, OpenAI, Anthropic) (SRP).
+ * Gateway HTTP dedicado para comunicação com APIs de IA (Gemini, DeepSeek, OpenAI, Anthropic) (SRP).
  * Centraliza headers seguros, limite de tamanho de resposta, mascaramento de segredos
  * e retry controlado exclusivamente em erros transitórios (HTTP 429 / 5xx).
  */
-final class BlogAiHttpGateway
+final class BlogAiHttpGateway implements BlogAiHttpGatewayInterface
 {
     /** @var ?callable(string, string, string, string): ?string */
     private $customCaller;
@@ -22,7 +24,7 @@ final class BlogAiHttpGateway
         $this->customCaller = $customCaller;
     }
 
-    public function call(string $provider, string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
+    public function call(string $provider, string $apiKey, string $model, string $prompt, int $timeout = 25): ?string
     {
         if ($this->customCaller !== null) {
             return ($this->customCaller)($provider, $apiKey, $model, $prompt);
@@ -72,15 +74,20 @@ final class BlogAiHttpGateway
 
     private function callOpenAi(string $apiKey, string $model, string $prompt, int $timeout): ?string
     {
-        $decoded = $this->postJson('https://api.openai.com/v1/chat/completions', [
+        $payload = [
             'model'           => $model,
-            'temperature'     => 0.65,
+            'max_tokens'      => 4096,
             'response_format' => ['type' => 'json_object'],
             'messages'        => [
                 ['role' => 'system', 'content' => 'Você é o redator-chefe de SEO do DomainBlog. Responda apenas com JSON válido.'],
                 ['role' => 'user', 'content' => $prompt],
             ],
-        ], [
+        ];
+        // Modelos reasoning (o1/o3/gpt-5) rejeitam temperature customizada com HTTP 400
+        if (!preg_match('/^(?:o[134]|gpt-5)/i', trim($model))) {
+            $payload['temperature'] = 0.65;
+        }
+        $decoded = $this->postJson('https://api.openai.com/v1/chat/completions', $payload, [
             'Content-Type: application/json',
             'Authorization: Bearer ' . $apiKey,
         ], $timeout, $apiKey);
@@ -92,8 +99,9 @@ final class BlogAiHttpGateway
     private function callDeepSeek(string $apiKey, string $model, string $prompt, int $timeout): ?string
     {
         $payload = [
-            'model'    => $model,
-            'messages' => [
+            'model'      => $model,
+            'max_tokens' => 4096,
+            'messages'   => [
                 ['role' => 'system', 'content' => 'Você é o redator-chefe de SEO do DomainBlog. Responda apenas com JSON válido.'],
                 ['role' => 'user', 'content' => $prompt],
             ],
@@ -114,10 +122,11 @@ final class BlogAiHttpGateway
     private function callAnthropic(string $apiKey, string $model, string $prompt, int $timeout): ?string
     {
         $decoded = $this->postJson('https://api.anthropic.com/v1/messages', [
-            'model'      => $model,
-            'max_tokens' => 4096,
-            'system'     => 'Você é o redator-chefe de SEO do DomainBlog. Responda EXCLUSIVAMENTE com um único objeto JSON válido, sem texto antes ou depois.',
-            'messages'   => [
+            'model'       => $model,
+            'max_tokens'  => 4096,
+            'temperature' => 0.65,
+            'system'      => 'Você é o redator-chefe de SEO do DomainBlog. Responda EXCLUSIVAMENTE com um único objeto JSON válido, sem texto antes ou depois.',
+            'messages'    => [
                 ['role' => 'user', 'content' => $prompt],
             ],
         ], [
@@ -130,12 +139,13 @@ final class BlogAiHttpGateway
         if (!is_array($blocks)) {
             return null;
         }
+        $chunks = [];
         foreach ($blocks as $blk) {
-            if (is_array($blk) && ($blk['type'] ?? '') === 'text' && isset($blk['text']) && is_string($blk['text'])) {
-                return $blk['text'];
+            if (is_array($blk) && ($blk['type'] ?? '') === 'text' && isset($blk['text']) && is_string($blk['text']) && $blk['text'] !== '') {
+                $chunks[] = $blk['text'];
             }
         }
-        return null;
+        return $chunks !== [] ? implode("\n", $chunks) : null;
     }
 
     /**
@@ -150,6 +160,9 @@ final class BlogAiHttpGateway
         }
 
         $payloadJson = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($payloadJson === false) {
+            throw new \RuntimeException('Falha ao serializar payload JSON para a API de IA.');
+        }
         $maxAttempts = 2;
         $lastError = 'Erro desconhecido na API de IA.';
 

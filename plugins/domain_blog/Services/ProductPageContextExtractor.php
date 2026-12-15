@@ -193,8 +193,11 @@ final class ProductPageContextExtractor implements ProductContextProviderInterfa
                     $curlOpts[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
                 }
                 if ($resolvedTarget['ip'] !== '' && $resolvedTarget['host'] !== '') {
+                    $ipEntry = str_contains($resolvedTarget['ip'], ':')
+                        ? '[' . $resolvedTarget['ip'] . ']'
+                        : $resolvedTarget['ip'];
                     $curlOpts[CURLOPT_RESOLVE] = [
-                        $resolvedTarget['host'] . ':' . $resolvedTarget['port'] . ':' . $resolvedTarget['ip'],
+                        $resolvedTarget['host'] . ':' . $resolvedTarget['port'] . ':' . $ipEntry,
                     ];
                 }
                 curl_setopt_array($ch, $curlOpts);
@@ -309,7 +312,7 @@ final class ProductPageContextExtractor implements ProductContextProviderInterfa
             return null;
         }
         $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'https' ? 443 : 80);
-        if ($port < 1 || $port > 65535) {
+        if (!in_array($port, [80, 443], true)) {
             return null;
         }
 

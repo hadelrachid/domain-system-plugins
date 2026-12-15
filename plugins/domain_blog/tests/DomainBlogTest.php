@@ -684,6 +684,8 @@ final class DomainBlogTest extends TestCase
         $fakeConfig = new class implements \DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface {
             public bool $saved = false;
             public function resolveActiveProvider(): string { return 'openai'; }
+            public function resolveProviderModel(string $provider): string { return 'gpt-4o-mini'; }
+            public function resolveProviderApiKey(string $provider): string { return 'sk-stub'; }
             public function getAiConfigSummary(): array
             {
                 return [
@@ -829,6 +831,35 @@ final class DomainBlogTest extends TestCase
             'raw_blueprint' => 'texto sem json nenhum',
         ]));
         $this->assertSame(422, $badResp->getStatusCode());
+
+        // 5. Bloco video com "title" legado normalizado para "caption" + proteção de JSON corrompido + Anthropic auto-migração + porta SSRF 8080
+        $importer = new \DomainSystem\Plugins\domain_blog\Services\BlogBlueprintImporterService();
+        $vidRes = $importer->importRawPayload(json_encode([
+            'title'  => 'Artigo com Vídeo',
+            'blocks' => [
+                ['type' => 'video', 'data' => ['url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'title' => 'Review em Vídeo']],
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $this->assertTrue($vidRes['success']);
+        $this->assertSame('Review em Vídeo', $vidRes['draft']['blocks'][0]['data']['caption'] ?? '');
+
+        $corruptPath = sys_get_temp_dir() . '/dblog_corrupt_' . uniqid() . '.json';
+        file_put_contents($corruptPath, '{json_quebrado_nao_sobrescrever');
+        $corruptStore = new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore($corruptPath);
+        $this->assertFalse($corruptStore->saveMultiProviderConfig(['provider' => 'gemini']));
+        $this->assertSame('{json_quebrado_nao_sobrescrever', file_get_contents($corruptPath));
+        foreach (glob($corruptPath . '*') ?: [] as $f) {
+            @unlink($f);
+        }
+
+        $cleanStore = new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore(sys_get_temp_dir() . '/dblog_empty_' . uniqid() . '.json');
+        $this->assertSame('claude-sonnet-4-20250514', $cleanStore->resolveProviderModel('anthropic'));
+
+        $portExtractor = new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor(
+            pdo: null,
+            httpFetcher: static fn (): string => '<html><title>X</title></html>'
+        );
+        $this->assertNull($portExtractor->extract('https://example.com:8080/produto/x'));
     }
 
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void
