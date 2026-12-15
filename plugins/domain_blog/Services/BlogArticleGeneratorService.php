@@ -4,49 +4,23 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Services;
 
-use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
-use DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use Throwable;
 
 /**
- * Gerador de Artigos de Blog com IA Multi-Provedor (Google Gemini, OpenAI/ChatGPT, Anthropic/Claude)
- * + Fallback Estruturado Inteligente.
+ * Orquestrador de Geração de Artigos do DomainBlog (SRP).
  *
- * Ensina à IA a linguagem oficial da régua de blocos do DomainBlog:
- * heading, paragraph, divider, image, image_carousel, video, table,
- * product_offer, pros_cons, faq e cta_banner.
- *
- * As chaves/tokens ficam salvos de forma atômica e persistente em `config/plugins/domain_blog.json`
- * por provedor, para que o editor nunca precise redigitar o token a cada artigo.
+ * Responsabilidade única: receber a URL de um produto, consultar o contexto via
+ * `ProductContextProviderInterface`, solicitar o rascunho estruturado na linguagem
+ * da régua de blocos ao `BlogAiHttpGateway` (com configurações do `BlogAiConfigStore`),
+ * validar bloco a bloco pelo `ContentBlockValidator` e acionar fallback estruturado se necessário.
  */
-final class BlogArticleGeneratorService implements
-    BlogArticleGeneratorInterface,
-    BlogAiConfigurationInterface,
-    BlogAiProviderTesterInterface
+final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
 {
-    public const PROVIDER_GEMINI    = 'gemini';
-    public const PROVIDER_OPENAI    = 'openai';
-    public const PROVIDER_ANTHROPIC = 'anthropic';
-    public const PROVIDER_LOCAL     = 'local';
-
-    public const DEFAULT_MODELS = [
-        self::PROVIDER_GEMINI    => 'gemini-2.5-flash',
-        self::PROVIDER_OPENAI    => 'gpt-4o-mini',
-        self::PROVIDER_ANTHROPIC => 'claude-3-5-sonnet-latest',
-    ];
-
-    public const PROVIDER_LABELS = [
-        self::PROVIDER_GEMINI    => 'Google Gemini',
-        self::PROVIDER_OPENAI    => 'OpenAI (ChatGPT)',
-        self::PROVIDER_ANTHROPIC => 'Anthropic (Claude)',
-        self::PROVIDER_LOCAL     => 'Modo Estruturado Local (sem API Key)',
-    ];
-
-    /** @var ?callable(string, string, string, string): ?string (provider, apiKey, model, prompt) => rawJsonText */
-    private $aiCaller;
+    private readonly BlogAiConfigStore $configStore;
+    private readonly BlogAiHttpGateway $httpGateway;
 
     /**
      * @param ?callable(string, string, string, string): ?string $aiCaller Opcional para injeção em testes.
@@ -54,10 +28,13 @@ final class BlogArticleGeneratorService implements
     public function __construct(
         private readonly ProductContextProviderInterface $extractor,
         private readonly ContentBlockValidator $validator = new ContentBlockValidator(),
-        private readonly ?string $configFile = null,
-        ?callable $aiCaller = null
+        ?string $configFile = null,
+        ?callable $aiCaller = null,
+        ?BlogAiConfigStore $configStore = null,
+        ?BlogAiHttpGateway $httpGateway = null
     ) {
-        $this->aiCaller = $aiCaller;
+        $this->configStore = $configStore ?? new BlogAiConfigStore($configFile);
+        $this->httpGateway = $httpGateway ?? new BlogAiHttpGateway($aiCaller);
     }
 
     public function generateFromProductUrl(
@@ -74,21 +51,21 @@ final class BlogArticleGeneratorService implements
             ];
         }
 
-        $provider = $this->resolveActiveProvider();
-        $apiKey = $provider !== self::PROVIDER_LOCAL ? $this->resolveProviderApiKey($provider) : '';
-        $model = $provider !== self::PROVIDER_LOCAL ? $this->resolveProviderModel($provider) : 'local';
+        $provider = $this->configStore->resolveActiveProvider();
+        $apiKey = $provider !== BlogAiConfigStore::PROVIDER_LOCAL ? $this->configStore->resolveProviderApiKey($provider) : '';
+        $model = $provider !== BlogAiConfigStore::PROVIDER_LOCAL ? $this->configStore->resolveProviderModel($provider) : 'local';
         $providerError = '';
 
-        if ($provider !== self::PROVIDER_LOCAL && $apiKey !== '') {
+        if ($provider !== BlogAiConfigStore::PROVIDER_LOCAL && $apiKey !== '') {
             try {
                 $prompt = $this->buildBlockLanguagePrompt($product, $focusPrompt, $availableCategories);
-                $rawJson = $this->callProvider($provider, $apiKey, $model, $prompt);
+                $rawJson = $this->httpGateway->call($provider, $apiKey, $model, $prompt, 35);
                 if (is_string($rawJson) && trim($rawJson) !== '') {
                     $parsed = $this->decodeAiJson($rawJson);
                     if (is_array($parsed)) {
                         $draft = $this->normalizeAndValidateDraft($parsed, $product, $availableCategories);
                         if ($draft['blocks'] !== []) {
-                            $label = self::PROVIDER_LABELS[$provider] ?? ucfirst($provider);
+                            $label = BlogAiConfigStore::PROVIDER_LABELS[$provider] ?? ucfirst($provider);
                             return [
                                 'success' => true,
                                 'engine'  => $provider . ':' . $model,
@@ -105,10 +82,10 @@ final class BlogArticleGeneratorService implements
         }
 
         $fallbackDraft = $this->buildStructuredFallbackDraft($product, $focusPrompt, $availableCategories);
-        if ($provider === self::PROVIDER_LOCAL || $apiKey === '') {
+        if ($provider === BlogAiConfigStore::PROVIDER_LOCAL || $apiKey === '') {
             $msg = '✨ Rascunho estruturado montado com os dados reais do produto (configure Gemini, ChatGPT ou Claude em Blog → 🤖 Configurar IA para redação generativa avançada). Edite livremente antes de salvar!';
         } else {
-            $label = self::PROVIDER_LABELS[$provider] ?? $provider;
+            $label = BlogAiConfigStore::PROVIDER_LABELS[$provider] ?? $provider;
             $msg = "✨ Rascunho estruturado montado com fallback local ({$label} indisponível: " . mb_substr($providerError, 0, 90) . '). Edite livremente antes de salvar!';
         }
 
@@ -120,477 +97,7 @@ final class BlogArticleGeneratorService implements
         ];
     }
 
-    public function hasGeminiApiKey(): bool
-    {
-        return $this->resolveProviderApiKey(self::PROVIDER_GEMINI) !== '';
-    }
-
-    public function resolveGeminiModel(): string
-    {
-        return $this->resolveProviderModel(self::PROVIDER_GEMINI);
-    }
-
-    public function resolveActiveProvider(): string
-    {
-        $cfg = $this->loadConfig();
-        $raw = strtolower(trim((string)($cfg['provider'] ?? '')));
-        if (in_array($raw, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_LOCAL], true)) {
-            return $raw;
-        }
-        // Retrocompatibilidade: se houver chave Gemini salva ou no ambiente, ativa Gemini por padrão
-        if ($this->resolveProviderApiKey(self::PROVIDER_GEMINI) !== '') {
-            return self::PROVIDER_GEMINI;
-        }
-        if ($this->resolveProviderApiKey(self::PROVIDER_OPENAI) !== '') {
-            return self::PROVIDER_OPENAI;
-        }
-        if ($this->resolveProviderApiKey(self::PROVIDER_ANTHROPIC) !== '') {
-            return self::PROVIDER_ANTHROPIC;
-        }
-        return self::PROVIDER_LOCAL;
-    }
-
     /**
-     * Retorna resumo seguro das configurações de IA (com chaves mascaradas para exibição na UI).
-     *
-     * @return array{
-     *   active_provider: string,
-     *   active_label: string,
-     *   active_model: string,
-     *   active_ready: bool,
-     *   providers: array<string, array{label: string, model: string, has_key: bool, masked_key: string}>
-     * }
-     */
-    public function getAiConfigSummary(): array
-    {
-        $active = $this->resolveActiveProvider();
-        $providersSummary = [];
-        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
-            $key = $this->resolveProviderApiKey($p);
-            $providersSummary[$p] = [
-                'label'      => self::PROVIDER_LABELS[$p],
-                'model'      => $this->resolveProviderModel($p),
-                'has_key'    => $key !== '',
-                'masked_key' => $this->maskKey($key),
-            ];
-        }
-
-        $activeReady = $active !== self::PROVIDER_LOCAL && ($providersSummary[$active]['has_key'] ?? false);
-        $activeModel = $active !== self::PROVIDER_LOCAL ? ($providersSummary[$active]['model'] ?? '') : 'local';
-
-        return [
-            'active_provider' => $active,
-            'active_label'    => self::PROVIDER_LABELS[$active] ?? 'Modo Estruturado Local',
-            'active_model'    => $activeModel,
-            'active_ready'    => $activeReady,
-            'providers'       => $providersSummary,
-        ];
-    }
-
-    /**
-     * Testa a conexão real com a API do provedor escolhido (Gemini, OpenAI ou Anthropic).
-     * Aceita chave/modelo digitados no formulário antes de salvar ou usa o token já guardado.
-     *
-     * @return array{success: bool, provider: string, model: string, latency_ms: int, message: string}
-     */
-    public function testProviderConnection(
-        string $provider,
-        string $overrideApiKey = '',
-        string $overrideModel = ''
-    ): array {
-        $p = strtolower(trim($provider));
-        if (!in_array($p, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC], true)) {
-            return [
-                'success'    => false,
-                'provider'   => $p,
-                'model'      => '',
-                'latency_ms' => 0,
-                'message'    => 'Provedor de IA inválido para teste de conexão.',
-            ];
-        }
-
-        $label = self::PROVIDER_LABELS[$p] ?? ucfirst($p);
-        $apiKey = trim($overrideApiKey) !== '' ? trim($overrideApiKey) : $this->resolveProviderApiKey($p);
-        $model = trim($overrideModel) !== '' ? trim($overrideModel) : $this->resolveProviderModel($p);
-
-        if ($apiKey === '') {
-            return [
-                'success'    => false,
-                'provider'   => $p,
-                'model'      => $model,
-                'latency_ms' => 0,
-                'message'    => "Nenhuma API Key configurada para {$label}. Cole sua chave no campo ou salve antes de testar.",
-            ];
-        }
-
-        $start = microtime(true);
-        try {
-            $resp = $this->callProvider($p, $apiKey, $model, 'Responda exatamente este JSON: {"ok":true}', 12);
-            $latencyMs = (int)round((microtime(true) - $start) * 1000);
-
-            if (!is_string($resp) || trim($resp) === '') {
-                return [
-                    'success'    => false,
-                    'provider'   => $p,
-                    'model'      => $model,
-                    'latency_ms' => $latencyMs,
-                    'message'    => "{$label} ({$model}) respondeu vazio ({$latencyMs} ms). Verifique o modelo informado.",
-                ];
-            }
-
-            return [
-                'success'    => true,
-                'provider'   => $p,
-                'model'      => $model,
-                'latency_ms' => $latencyMs,
-                'message'    => "✅ Conexão OK com {$label} ({$model}) em {$latencyMs} ms!",
-            ];
-        } catch (Throwable $e) {
-            $latencyMs = (int)round((microtime(true) - $start) * 1000);
-            return [
-                'success'    => false,
-                'provider'   => $p,
-                'model'      => $model,
-                'latency_ms' => $latencyMs,
-                'message'    => "❌ Falha ao conectar em {$label} ({$model}): " . $e->getMessage(),
-            ];
-        }
-    }
-
-    /**
-     * Salva configuração multi-provedor de forma persistente.
-     * Chaves deixadas em branco preservam o token já salvo (só remove se clear_{provider} = true).
-     *
-     * @param array<string, mixed> $input
-     */
-    public function saveMultiProviderConfig(array $input): bool
-    {
-        $path = $this->resolveConfigFilePath();
-        $dir = dirname($path);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-
-        $existing = $this->loadConfig();
-        $providersCfg = is_array($existing['providers'] ?? null) ? $existing['providers'] : [];
-
-        // Migra chave legada gemini_api_key caso exista
-        if (empty($providersCfg[self::PROVIDER_GEMINI]['api_key']) && !empty($existing['gemini_api_key'])) {
-            $providersCfg[self::PROVIDER_GEMINI]['api_key'] = (string)$existing['gemini_api_key'];
-        }
-
-        $selectedProvider = strtolower(trim((string)($input['provider'] ?? $this->resolveActiveProvider())));
-        if (!in_array($selectedProvider, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_LOCAL], true)) {
-            $selectedProvider = self::PROVIDER_GEMINI;
-        }
-
-        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
-            $cur = is_array($providersCfg[$p] ?? null) ? $providersCfg[$p] : [];
-            $newKey = trim((string)($input[$p . '_api_key'] ?? ''));
-            $clearKey = !empty($input['clear_' . $p . '_key']);
-            $newModel = trim((string)($input[$p . '_model'] ?? ''));
-
-            if ($clearKey) {
-                $cur['api_key'] = '';
-            } elseif ($newKey !== '') {
-                $cur['api_key'] = $newKey;
-            }
-            $cur['model'] = $newModel !== '' ? $newModel : (string)($cur['model'] ?? self::DEFAULT_MODELS[$p]);
-            $providersCfg[$p] = $cur;
-        }
-
-        $existing['provider'] = $selectedProvider;
-        $existing['providers'] = $providersCfg;
-        // Mantém espelho legado para compatibilidade
-        $existing['gemini_api_key'] = (string)($providersCfg[self::PROVIDER_GEMINI]['api_key'] ?? '');
-        $existing['gemini_model'] = (string)($providersCfg[self::PROVIDER_GEMINI]['model'] ?? self::DEFAULT_MODELS[self::PROVIDER_GEMINI]);
-        $existing['updated_at'] = date('Y-m-d H:i:s');
-
-        $encoded = json_encode($existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if ($encoded === false) {
-            return false;
-        }
-        // Gravação atômica (arquivo temporário + rename) com permissão 0600
-        $tmpPath = $path . '.tmp.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmpPath, $encoded . "\n", LOCK_EX) === false) {
-            @unlink($tmpPath);
-            return false;
-        }
-        @chmod($tmpPath, 0600);
-        if (!@rename($tmpPath, $path)) {
-            @unlink($tmpPath);
-            return false;
-        }
-        @chmod($path, 0600);
-        return true;
-    }
-
-    /**
-     * Atalho retrocompatível para salvar chave Gemini diretamente.
-     */
-    public function saveAiConfig(string $apiKey, string $model = 'gemini-2.5-flash'): bool
-    {
-        return $this->saveMultiProviderConfig([
-            'provider'        => trim($apiKey) !== '' ? self::PROVIDER_GEMINI : self::PROVIDER_LOCAL,
-            'gemini_api_key'  => trim($apiKey),
-            'clear_gemini_key'=> trim($apiKey) === '',
-            'gemini_model'    => trim($model) !== '' ? trim($model) : self::DEFAULT_MODELS[self::PROVIDER_GEMINI],
-        ]);
-    }
-
-    public function resolveProviderModel(string $provider): string
-    {
-        $cfg = $this->loadConfig();
-        $m = trim((string)($cfg['providers'][$provider]['model'] ?? ''));
-        if ($m !== '') {
-            return $m;
-        }
-        if ($provider === self::PROVIDER_GEMINI) {
-            $legacy = trim((string)($cfg['gemini_model'] ?? ''));
-            if ($legacy !== '') {
-                return $legacy;
-            }
-        }
-        return self::DEFAULT_MODELS[$provider] ?? 'gemini-2.5-flash';
-    }
-
-    private function resolveProviderApiKey(string $provider): string
-    {
-        $cfg = $this->loadConfig();
-        $fromProviders = trim((string)($cfg['providers'][$provider]['api_key'] ?? ''));
-        if ($fromProviders !== '') {
-            return $fromProviders;
-        }
-        if ($provider === self::PROVIDER_GEMINI) {
-            $legacy = trim((string)($cfg['gemini_api_key'] ?? ''));
-            if ($legacy !== '') {
-                return $legacy;
-            }
-        }
-        $envMap = [
-            self::PROVIDER_GEMINI    => 'GEMINI_API_KEY',
-            self::PROVIDER_OPENAI    => 'OPENAI_API_KEY',
-            self::PROVIDER_ANTHROPIC => 'ANTHROPIC_API_KEY',
-        ];
-        $envKey = $envMap[$provider] ?? '';
-        if ($envKey !== '') {
-            $val = getenv($envKey);
-            if (is_string($val) && trim($val) !== '') {
-                return trim($val);
-            }
-        }
-        return '';
-    }
-
-    private function maskKey(string $key): string
-    {
-        $len = strlen($key);
-        if ($len === 0) {
-            return '';
-        }
-        if ($len <= 8) {
-            return str_repeat('•', $len);
-        }
-        return substr($key, 0, 4) . '••••••' . substr($key, -4);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function loadConfig(): array
-    {
-        $path = $this->resolveConfigFilePath();
-        if (!is_file($path)) {
-            return [];
-        }
-        $raw = @file_get_contents($path);
-        if (!is_string($raw) || trim($raw) === '') {
-            return [];
-        }
-        $dec = json_decode($raw, true);
-        if (!is_array($dec)) {
-            error_log('[DomainBlog][AI] Arquivo de configuração JSON corrompido ou ilegível: ' . basename($path));
-            return [];
-        }
-        return $dec;
-    }
-
-    private function resolveConfigFilePath(): string
-    {
-        if ($this->configFile !== null && $this->configFile !== '') {
-            return $this->configFile;
-        }
-        $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
-        return $root . '/config/plugins/domain_blog.json';
-    }
-
-    private function callProvider(string $provider, string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
-    {
-        if ($this->aiCaller !== null) {
-            return ($this->aiCaller)($provider, $apiKey, $model, $prompt);
-        }
-
-        return match ($provider) {
-            self::PROVIDER_OPENAI    => $this->callOpenAi($apiKey, $model, $prompt, $timeout),
-            self::PROVIDER_ANTHROPIC => $this->callAnthropic($apiKey, $model, $prompt, $timeout),
-            default                  => $this->callGemini($apiKey, $model, $prompt, $timeout),
-        };
-    }
-
-    private function callGemini(string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
-    {
-        // Envia a chave via header oficial x-goog-api-key (nunca na query string da URL)
-        $endpoint = sprintf(
-            'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent',
-            rawurlencode($model)
-        );
-        $decoded = $this->postJson($endpoint, [
-            'contents'         => [['parts' => [['text' => $prompt]]]],
-            'generationConfig' => [
-                'temperature'      => 0.65,
-                'responseMimeType' => 'application/json',
-            ],
-        ], [
-            'Content-Type: application/json',
-            'x-goog-api-key: ' . $apiKey,
-        ], $timeout, $apiKey);
-
-        $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
-        if (!is_array($parts)) {
-            return null;
-        }
-        // Ignora partes de raciocínio (thought: true) de modelos Gemini 2.5
-        $chunks = [];
-        foreach ($parts as $part) {
-            if (!is_array($part) || !empty($part['thought'])) {
-                continue;
-            }
-            if (isset($part['text']) && is_string($part['text']) && $part['text'] !== '') {
-                $chunks[] = $part['text'];
-            }
-        }
-        return $chunks !== [] ? implode("\n", $chunks) : null;
-    }
-
-    private function callOpenAi(string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
-    {
-        $decoded = $this->postJson('https://api.openai.com/v1/chat/completions', [
-            'model'           => $model,
-            'temperature'     => 0.65,
-            'response_format' => ['type' => 'json_object'],
-            'messages'        => [
-                ['role' => 'system', 'content' => 'Você é o redator-chefe de SEO do DomainBlog. Responda apenas com JSON válido.'],
-                ['role' => 'user', 'content' => $prompt],
-            ],
-        ], [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $apiKey,
-        ], $timeout, $apiKey);
-
-        $text = $decoded['choices'][0]['message']['content'] ?? null;
-        return is_string($text) ? $text : null;
-    }
-
-    private function callAnthropic(string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
-    {
-        $decoded = $this->postJson('https://api.anthropic.com/v1/messages', [
-            'model'      => $model,
-            'max_tokens' => 4096,
-            'system'     => 'Você é o redator-chefe de SEO do DomainBlog. Responda EXCLUSIVAMENTE com um único objeto JSON válido, sem texto antes ou depois.',
-            'messages'   => [
-                ['role' => 'user', 'content' => $prompt],
-            ],
-        ], [
-            'Content-Type: application/json',
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: 2023-06-01',
-        ], $timeout, $apiKey);
-
-        $blocks = $decoded['content'] ?? [];
-        if (!is_array($blocks)) {
-            return null;
-        }
-        foreach ($blocks as $blk) {
-            if (is_array($blk) && ($blk['type'] ?? '') === 'text' && isset($blk['text']) && is_string($blk['text'])) {
-                return $blk['text'];
-            }
-        }
-        return null;
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     * @param list<string> $headers
-     * @return array<string, mixed>
-     */
-    private function postJson(string $endpoint, array $payload, array $headers, int $timeout = 35, string $secretToRedact = ''): array
-    {
-        if (!function_exists('curl_init')) {
-            throw new \RuntimeException('Extensão cURL indisponível no PHP.');
-        }
-
-        $payloadJson = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $maxAttempts = 2; // No máximo 1 retentativa exclusivamente para HTTP 429 ou 5xx transitórios
-        $lastError = 'Erro desconhecido na API de IA.';
-
-        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-            $ch = curl_init($endpoint);
-            if ($ch === false) {
-                throw new \RuntimeException('Falha ao inicializar cURL.');
-            }
-
-            curl_setopt_array($ch, [
-                CURLOPT_POST           => true,
-                CURLOPT_POSTFIELDS     => $payloadJson,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT        => max(5, min(60, $timeout)),
-                CURLOPT_CONNECTTIMEOUT => min(8, max(3, $timeout)),
-                CURLOPT_HTTPHEADER     => $headers,
-            ]);
-
-            $raw = curl_exec($ch);
-            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $curlErr = curl_error($ch);
-            curl_close($ch);
-
-            if (!is_string($raw) || $curlErr !== '') {
-                $safeErr = $secretToRedact !== '' ? str_replace($secretToRedact, '[REDACTED]', $curlErr) : $curlErr;
-                $lastError = 'Erro de rede na API de IA: ' . $safeErr;
-                if ($attempt < $maxAttempts) {
-                    usleep(300000);
-                    continue;
-                }
-                throw new \RuntimeException($lastError);
-            }
-
-            $decoded = json_decode($raw, true);
-            if ($httpCode >= 200 && $httpCode < 300) {
-                return is_array($decoded) ? $decoded : [];
-            }
-
-            $errMsg = is_array($decoded)
-                ? (string)($decoded['error']['message'] ?? ($decoded['message'] ?? "HTTP {$httpCode}"))
-                : "HTTP {$httpCode}";
-            if ($secretToRedact !== '') {
-                $errMsg = str_replace($secretToRedact, '[REDACTED]', $errMsg);
-            }
-            $lastError = $errMsg;
-
-            // Retentativa controlada somente em 429 (rate limit) ou 5xx (indisponibilidade temporária)
-            $isTransient = ($httpCode === 429 || $httpCode >= 500);
-            if ($isTransient && $attempt < $maxAttempts) {
-                usleep(300000);
-                continue;
-            }
-            throw new \RuntimeException($lastError);
-        }
-
-        throw new \RuntimeException($lastError);
-    }
-
-    /**
-     * Prompt oficial que ensina a "Linguagem do DomainBlog" (todos os blocos da régua).
-     *
      * @param array<string, mixed> $product
      * @param array<int, string> $availableCategories
      */
@@ -669,7 +176,6 @@ PROMPT;
         if (is_array($decoded)) {
             return $decoded;
         }
-        // Fallback para modelos (ex.: Claude) que possam incluir texto antes/depois do JSON
         $firstBrace = strpos($clean, '{');
         $lastBrace = strrpos($clean, '}');
         if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
@@ -739,7 +245,6 @@ PROMPT;
                 $data['cta_url'] = $product['product_url'];
                 $rawBlocks[$idx]['data'] = $data;
             } elseif ($type === 'image_carousel') {
-                // Normaliza alias "slides" -> "items" e "caption" -> "title" para compatibilidade total
                 if (empty($data['items']) && !empty($data['slides']) && is_array($data['slides'])) {
                     $data['items'] = $data['slides'];
                     unset($data['slides']);
@@ -752,7 +257,6 @@ PROMPT;
             }
         }
 
-        // Valida bloco a bloco: 1 bloco malformado da IA é descartado sem jogar fora o artigo inteiro
         $blocksOut = [];
         foreach ($rawBlocks as $blk) {
             if (!is_array($blk)) {

@@ -42,30 +42,36 @@ final class ProductOfferCardBlockRenderer implements ContentBlockRendererInterfa
 
         $productRef = trim((string)($block->data['product_ref'] ?? $safeUrl));
         if ($this->catalogProvider !== null && $productRef !== '') {
-            $live = $this->catalogProvider->resolveOffer($productRef);
-            if (is_array($live)) {
-                $isAvailable = !array_key_exists('available', $live) || (bool)$live['available'];
-                if (!empty($live['title']) && is_string($live['title'])) {
-                    $title = trim($live['title']);
-                }
-                if (!empty($live['product_url']) && is_string($live['product_url'])) {
-                    $liveUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath($live['product_url']);
-                    if ($liveUrl !== '') {
-                        $safeUrl = $liveUrl;
+            try {
+                $live = $this->catalogProvider->resolveOffer($productRef);
+                if (is_array($live)) {
+                    $isAvailable = !array_key_exists('available', $live) || (bool)$live['available'];
+                    if (!empty($live['title']) && is_string($live['title'])) {
+                        $title = trim($live['title']);
+                    }
+                    if (!empty($live['product_url']) && is_string($live['product_url'])) {
+                        $liveUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath($live['product_url']);
+                        if ($liveUrl !== '') {
+                            $safeUrl = $liveUrl;
+                        }
+                    }
+                    if (!empty($live['image_url']) && is_string($live['image_url'])) {
+                        $liveImg = BlogUrlSanitizer::sanitizeHttpOrLocalPath($live['image_url']);
+                        if ($liveImg !== '') {
+                            $imageUrl = $liveImg;
+                        }
+                    }
+                    if (isset($live['price_brl']) && is_numeric($live['price_brl'])) {
+                        $priceBrl = max(0.0, (float)$live['price_brl']);
+                    }
+                    if (isset($live['was_price_brl']) && is_numeric($live['was_price_brl'])) {
+                        $wasPriceBrl = max(0.0, (float)$live['was_price_brl']);
                     }
                 }
-                if (!empty($live['image_url']) && is_string($live['image_url'])) {
-                    $liveImg = BlogUrlSanitizer::sanitizeHttpOrLocalPath($live['image_url']);
-                    if ($liveImg !== '') {
-                        $imageUrl = $liveImg;
-                    }
-                }
-                if (isset($live['price_brl']) && is_numeric($live['price_brl'])) {
-                    $priceBrl = max(0.0, (float)$live['price_brl']);
-                }
-                if (isset($live['was_price_brl']) && is_numeric($live['was_price_brl'])) {
-                    $wasPriceBrl = max(0.0, (float)$live['was_price_brl']);
-                }
+            } catch (\Throwable $e) {
+                // Resiliência editorial: falha técnica no catálogo nunca derruba o artigo
+                // e preserva os dados já salvos no bloco sem marcar falsamente como indisponível.
+                error_log('[DomainBlog][ProductOfferCard] Falha ao consultar catálogo ao vivo: ' . $e->getMessage());
             }
         }
 

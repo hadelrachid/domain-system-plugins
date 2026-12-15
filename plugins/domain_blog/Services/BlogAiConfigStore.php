@@ -1,0 +1,224 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_blog\Services;
+
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
+
+/**
+ * Repositório dedicado de configuração de IA do DomainBlog (SRP).
+ * Gerencia leitura, mascaramento e escrita atômica de `config/plugins/domain_blog.json`.
+ */
+final class BlogAiConfigStore implements BlogAiConfigurationInterface
+{
+    public const PROVIDER_GEMINI    = 'gemini';
+    public const PROVIDER_OPENAI    = 'openai';
+    public const PROVIDER_ANTHROPIC = 'anthropic';
+    public const PROVIDER_LOCAL     = 'local';
+
+    public const DEFAULT_MODELS = [
+        self::PROVIDER_GEMINI    => 'gemini-2.5-flash',
+        self::PROVIDER_OPENAI    => 'gpt-4o-mini',
+        self::PROVIDER_ANTHROPIC => 'claude-3-5-sonnet-latest',
+    ];
+
+    public const PROVIDER_LABELS = [
+        self::PROVIDER_GEMINI    => 'Google Gemini',
+        self::PROVIDER_OPENAI    => 'OpenAI (ChatGPT)',
+        self::PROVIDER_ANTHROPIC => 'Anthropic (Claude)',
+        self::PROVIDER_LOCAL     => 'Modo Estruturado Local (sem API Key)',
+    ];
+
+    public function __construct(
+        private readonly ?string $configFile = null
+    ) {
+    }
+
+    public function resolveActiveProvider(): string
+    {
+        $cfg = $this->loadConfig();
+        $raw = strtolower(trim((string)($cfg['provider'] ?? '')));
+        if (in_array($raw, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_LOCAL], true)) {
+            return $raw;
+        }
+        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
+            if ($this->resolveProviderApiKey($p) !== '') {
+                return $p;
+            }
+        }
+        return self::PROVIDER_LOCAL;
+    }
+
+    public function getAiConfigSummary(): array
+    {
+        $active = $this->resolveActiveProvider();
+        $providersSummary = [];
+        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
+            $key = $this->resolveProviderApiKey($p);
+            $providersSummary[$p] = [
+                'label'      => self::PROVIDER_LABELS[$p],
+                'model'      => $this->resolveProviderModel($p),
+                'has_key'    => $key !== '',
+                'masked_key' => $this->maskKey($key),
+            ];
+        }
+
+        $activeReady = $active !== self::PROVIDER_LOCAL && ($providersSummary[$active]['has_key'] ?? false);
+        $activeModel = $active !== self::PROVIDER_LOCAL ? ($providersSummary[$active]['model'] ?? '') : 'local';
+
+        return [
+            'active_provider' => $active,
+            'active_label'    => self::PROVIDER_LABELS[$active] ?? 'Modo Estruturado Local',
+            'active_model'    => $activeModel,
+            'active_ready'    => $activeReady,
+            'providers'       => $providersSummary,
+        ];
+    }
+
+    public function saveMultiProviderConfig(array $input): bool
+    {
+        $path = $this->resolveConfigFilePath();
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        $existing = $this->loadConfig();
+        $providersCfg = is_array($existing['providers'] ?? null) ? $existing['providers'] : [];
+
+        if (empty($providersCfg[self::PROVIDER_GEMINI]['api_key']) && !empty($existing['gemini_api_key'])) {
+            $providersCfg[self::PROVIDER_GEMINI]['api_key'] = (string)$existing['gemini_api_key'];
+        }
+
+        $selectedProvider = strtolower(trim((string)($input['provider'] ?? $this->resolveActiveProvider())));
+        if (!in_array($selectedProvider, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_LOCAL], true)) {
+            $selectedProvider = self::PROVIDER_GEMINI;
+        }
+
+        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
+            $cur = is_array($providersCfg[$p] ?? null) ? $providersCfg[$p] : [];
+            $newKey = trim((string)($input[$p . '_api_key'] ?? ''));
+            $clearKey = !empty($input['clear_' . $p . '_key']);
+            $newModel = trim((string)($input[$p . '_model'] ?? ''));
+
+            if ($clearKey) {
+                $cur['api_key'] = '';
+            } elseif ($newKey !== '') {
+                $cur['api_key'] = $newKey;
+            }
+            $cur['model'] = $newModel !== '' ? $newModel : (string)($cur['model'] ?? self::DEFAULT_MODELS[$p]);
+            $providersCfg[$p] = $cur;
+        }
+
+        $existing['provider'] = $selectedProvider;
+        $existing['providers'] = $providersCfg;
+        $existing['gemini_api_key'] = (string)($providersCfg[self::PROVIDER_GEMINI]['api_key'] ?? '');
+        $existing['gemini_model'] = (string)($providersCfg[self::PROVIDER_GEMINI]['model'] ?? self::DEFAULT_MODELS[self::PROVIDER_GEMINI]);
+        $existing['updated_at'] = date('Y-m-d H:i:s');
+
+        $encoded = json_encode($existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($encoded === false) {
+            return false;
+        }
+
+        $tmpPath = $path . '.tmp.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmpPath, $encoded . "\n", LOCK_EX) === false) {
+            @unlink($tmpPath);
+            return false;
+        }
+        @chmod($tmpPath, 0600);
+        if (!@rename($tmpPath, $path)) {
+            @unlink($tmpPath);
+            return false;
+        }
+        @chmod($path, 0600);
+        return true;
+    }
+
+    public function resolveProviderModel(string $provider): string
+    {
+        $cfg = $this->loadConfig();
+        $m = trim((string)($cfg['providers'][$provider]['model'] ?? ''));
+        if ($m !== '') {
+            return $m;
+        }
+        if ($provider === self::PROVIDER_GEMINI) {
+            $legacy = trim((string)($cfg['gemini_model'] ?? ''));
+            if ($legacy !== '') {
+                return $legacy;
+            }
+        }
+        return self::DEFAULT_MODELS[$provider] ?? 'gemini-2.5-flash';
+    }
+
+    public function resolveProviderApiKey(string $provider): string
+    {
+        $cfg = $this->loadConfig();
+        $fromProviders = trim((string)($cfg['providers'][$provider]['api_key'] ?? ''));
+        if ($fromProviders !== '') {
+            return $fromProviders;
+        }
+        if ($provider === self::PROVIDER_GEMINI) {
+            $legacy = trim((string)($cfg['gemini_api_key'] ?? ''));
+            if ($legacy !== '') {
+                return $legacy;
+            }
+        }
+        $envMap = [
+            self::PROVIDER_GEMINI    => 'GEMINI_API_KEY',
+            self::PROVIDER_OPENAI    => 'OPENAI_API_KEY',
+            self::PROVIDER_ANTHROPIC => 'ANTHROPIC_API_KEY',
+        ];
+        $envKey = $envMap[$provider] ?? '';
+        if ($envKey !== '') {
+            $val = getenv($envKey);
+            if (is_string($val) && trim($val) !== '') {
+                return trim($val);
+            }
+        }
+        return '';
+    }
+
+    private function maskKey(string $key): string
+    {
+        $len = strlen($key);
+        if ($len === 0) {
+            return '';
+        }
+        if ($len <= 8) {
+            return str_repeat('•', $len);
+        }
+        return substr($key, 0, 4) . '••••••' . substr($key, -4);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadConfig(): array
+    {
+        $path = $this->resolveConfigFilePath();
+        if (!is_file($path)) {
+            return [];
+        }
+        $raw = @file_get_contents($path);
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $dec = json_decode($raw, true);
+        if (!is_array($dec)) {
+            error_log('[DomainBlog][AI] Arquivo de configuração JSON corrompido ou ilegível: ' . basename($path));
+            return [];
+        }
+        return $dec;
+    }
+
+    private function resolveConfigFilePath(): string
+    {
+        if ($this->configFile !== null && $this->configFile !== '') {
+            return $this->configFile;
+        }
+        $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
+        return $root . '/config/plugins/domain_blog.json';
+    }
+}

@@ -447,12 +447,18 @@ final class DomainBlogTest extends TestCase
         $this->assertContains('faq', $blockTypes);
         $this->assertContains('cta_banner', $blockTypes);
 
-        // 2. Modo Gemini IA (chave salva + caller injetado) -> garante validação de blocos e preserva URL/preço reais
-        $this->assertTrue($fallbackGen->saveAiConfig('AIza_TEST_KEY', 'gemini-2.5-flash'));
+        // 2. Modo Gemini IA (chave salva via BlogAiConfigStore + caller injetado) -> garante validação e preserva URL/preço reais
+        $cfgStore = new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore($tmpCfg);
+        $this->assertTrue($cfgStore->saveMultiProviderConfig([
+            'provider'       => 'gemini',
+            'gemini_api_key' => 'AIza_TEST_KEY',
+            'gemini_model'   => 'gemini-2.5-flash',
+        ]));
         $geminiGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
             extractor: $extractor,
-            configFile: $tmpCfg,
-            aiCaller: static function (string $provider, string $key, string $model, string $prompt): string {
+            configStore: $cfgStore,
+            httpGateway: new \DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway(
+                static function (string $provider, string $key, string $model, string $prompt): string {
                 return json_encode([
                     'title'    => 'Calça Jacquard Montaria Vale a Pena?',
                     'slug'     => 'calca-jacquard-montaria-vale-a-pena',
@@ -466,7 +472,7 @@ final class DomainBlogTest extends TestCase
                         ['type' => 'faq', 'data' => ['items' => [['q' => 'Fica transparente?', 'a' => 'Não, gramatura encorpada.']]]],
                     ],
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            }
+            })
         );
         $resAi = $geminiGen->generateFromProductUrl(
             'https://rachidd.com/produto/calca-jacquard-montaria-8409',
@@ -487,15 +493,11 @@ final class DomainBlogTest extends TestCase
 
     public function testMultiProviderAiSettingsPreservesSavedTokensAndSwitchesProviders(): void
     {
-        $extractor = new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($this->pdo);
         $tmpCfg = sys_get_temp_dir() . '/dblog_ai_multi_' . uniqid() . '.json';
-        $gen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
-            extractor: $extractor,
-            configFile: $tmpCfg
-        );
+        $cfgStore = new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore($tmpCfg);
 
         // Salva Gemini e OpenAI de uma só vez
-        $this->assertTrue($gen->saveMultiProviderConfig([
+        $this->assertTrue($cfgStore->saveMultiProviderConfig([
             'provider'       => 'openai',
             'gemini_api_key' => 'AIzaSy1234567890ABCD',
             'gemini_model'   => 'gemini-2.5-flash',
@@ -504,7 +506,7 @@ final class DomainBlogTest extends TestCase
         ]));
 
         // Troca apenas para Claude (deixando gemini_api_key e openai_api_key em branco) -> deve PRESERVAR os tokens antigos!
-        $this->assertTrue($gen->saveMultiProviderConfig([
+        $this->assertTrue($cfgStore->saveMultiProviderConfig([
             'provider'          => 'anthropic',
             'gemini_api_key'    => '',
             'openai_api_key'    => '',
@@ -512,7 +514,7 @@ final class DomainBlogTest extends TestCase
             'anthropic_model'   => 'claude-3-5-sonnet-latest',
         ]));
 
-        $summary = $gen->getAiConfigSummary();
+        $summary = $cfgStore->getAiConfigSummary();
         @unlink($tmpCfg);
 
         $this->assertSame('anthropic', $summary['active_provider']);
@@ -524,26 +526,28 @@ final class DomainBlogTest extends TestCase
         $this->assertTrue($summary['providers']['anthropic']['has_key']);
         $this->assertSame('sk-a••••••ET99', $summary['providers']['anthropic']['masked_key']);
 
-        // Testa testProviderConnection: sem chave -> erro claro; com chave override -> sucesso
-        $testGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
-            extractor: $extractor,
-            configFile: $tmpCfg,
-            aiCaller: static function (string $prov, string $key, string $model, string $prompt): string {
-                if ($key === 'BAD_KEY') {
-                    throw new \RuntimeException('API key not valid');
+        // Testa BlogAiProviderTesterService dedicado (SRP): sem chave -> erro claro; com chave override -> sucesso
+        $emptyStore = new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore($tmpCfg);
+        $tester = new \DomainSystem\Plugins\domain_blog\Services\BlogAiProviderTesterService(
+            configStore: $emptyStore,
+            httpGateway: new \DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway(
+                static function (string $prov, string $key, string $model, string $prompt): string {
+                    if ($key === 'BAD_KEY') {
+                        throw new \RuntimeException('API key not valid');
+                    }
+                    return '{"ok":true}';
                 }
-                return '{"ok":true}';
-            }
+            )
         );
-        $missing = $testGen->testProviderConnection('gemini');
+        $missing = $tester->testProviderConnection('gemini');
         $this->assertFalse($missing['success']);
         $this->assertStringContainsString('Nenhuma API Key', $missing['message']);
 
-        $ok = $testGen->testProviderConnection('openai', 'sk-valid-123', 'gpt-4o-mini');
+        $ok = $tester->testProviderConnection('openai', 'sk-valid-123', 'gpt-4o-mini');
         $this->assertTrue($ok['success']);
         $this->assertStringContainsString('Conexão OK', $ok['message']);
 
-        $bad = $testGen->testProviderConnection('anthropic', 'BAD_KEY', 'claude-3-5-sonnet-latest');
+        $bad = $tester->testProviderConnection('anthropic', 'BAD_KEY', 'claude-3-5-sonnet-latest');
         $this->assertFalse($bad['success']);
         $this->assertStringContainsString('API key not valid', $bad['message']);
     }
@@ -611,10 +615,15 @@ final class DomainBlogTest extends TestCase
         $this->assertStringContainsString('https://cdn.example.com/fone-2.jpg', $renderedHtml);
 
         // 2B. Recuperação parcial: IA retorna 1 bloco inválido (video malicioso) + 2 válidos -> mantém os 2 válidos sem cair para fallback!
-        $fallbackGen->saveAiConfig('AIza_PARTIAL_KEY', 'gemini-2.5-flash');
+        $partialCfg = new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore($tmpCfg);
+        $partialCfg->saveMultiProviderConfig([
+            'provider'       => 'gemini',
+            'gemini_api_key' => 'AIza_PARTIAL_KEY',
+            'gemini_model'   => 'gemini-2.5-flash',
+        ]);
         $partialGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
             extractor: $localExtractor,
-            configFile: $tmpCfg,
+            configStore: $partialCfg,
             aiCaller: static fn (): string => 'Aqui está o JSON solicitado: ' . json_encode([
                 'title'  => 'Fone TWS Pro Review',
                 'blocks' => [
@@ -702,6 +711,30 @@ final class DomainBlogTest extends TestCase
         $testResp = $ctrl->testAiConnection(new Request(request: ['csrf_token' => 'tok_dip', 'provider' => 'openai']));
         $this->assertSame(200, $testResp->getStatusCode());
         $this->assertStringContainsString('OK stub', $testResp->getContent());
+    }
+
+    public function testOfferCardResilienceOnCatalogOutageAndTablePreservesEmptyCells(): void
+    {
+        // 1. Catálogo fora do ar (exceção) -> Card de oferta preserva dados do bloco sem derrubar o artigo
+        $failingCatalog = new class implements BlogProductCatalogProviderInterface {
+            public function resolveOffer(string $productRef): ?array
+            {
+                throw new \RuntimeException('MySQL connection lost');
+            }
+        };
+        $offerRenderer = new \DomainSystem\Plugins\domain_blog\Blocks\ProductOfferCardBlockRenderer($failingCatalog);
+        $html = $offerRenderer->render(new ContentBlockDto('product_offer', [
+            'title'       => 'Produto Resiliente',
+            'product_url' => 'https://rachidd.com/produto/teste',
+            'price_brl'   => 99.90,
+        ]), ['post_slug' => 'artigo-teste', 'post_type' => 'article']);
+        $this->assertStringContainsString('Produto Resiliente', $html);
+        $this->assertStringNotContainsString('Indisponível no momento', $html);
+
+        // 2. Tabela com célula vazia intermediária -> preserva alinhamento das 3 colunas
+        $cells = \DomainSystem\Plugins\domain_blog\Blocks\TableBlockRenderer::parseRowCells(['P', '', '64 cm']);
+        $this->assertSame(['P', '', '64 cm'], $cells);
+        $this->assertSame([], \DomainSystem\Plugins\domain_blog\Blocks\TableBlockRenderer::parseRowCells(['', '  ', '']));
     }
 
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void

@@ -92,16 +92,31 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($pdo);
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService {
-            return new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
-                extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class),
-                validator: $runtime->make(ContentBlockValidator::class)
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class, static function (): \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore();
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class, static function (): \DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway();
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class));
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogAiProviderTesterService(
+                configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class),
+                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class)
             );
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class));
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class));
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class));
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface {
+            return new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+                extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class),
+                validator: $runtime->make(ContentBlockValidator::class),
+                configStore: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiConfigStore::class),
+                httpGateway: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogAiHttpGateway::class)
+            );
+        });
 
         $runtime->singleton(BlockStyleRendererInterface::class, static function (): BlockStyleRendererInterface {
             return new BlogBlockStyleRenderer();

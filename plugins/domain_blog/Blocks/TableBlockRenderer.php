@@ -99,10 +99,16 @@ final class TableBlockRenderer implements ContentBlockRendererInterface
     {
         if (is_array($raw)) {
             $out = [];
+            $hasNonEmpty = false;
             foreach ($raw as $item) {
-                $out[] = trim((string)$item);
+                $cell = trim((string)$item);
+                if ($cell !== '') {
+                    $hasNonEmpty = true;
+                }
+                $out[] = $cell;
             }
-            return array_values(array_filter($out, static fn (string $v): bool => $v !== ''));
+            // Preserva células vazias intermediárias para não deslocar colunas; descarta apenas linhas totalmente vazias
+            return $hasNonEmpty ? $out : [];
         }
 
         $line = trim((string)$raw);
