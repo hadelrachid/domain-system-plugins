@@ -8,30 +8,65 @@ use DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface;
 
 /**
  * Construtor do Prompt Kit oficial da linguagem de blocos do DomainBlog (`domain_blog.blueprint.v1`).
- * Funciona tanto com contexto real de um produto da loja quanto para artigos editoriais livres.
+ * Funciona tanto com contexto real de um produto da loja quanto para artigos editoriais livres,
+ * respeitando categoria, imagem de capa e imagens extras para o carrossel informadas no editor.
  */
 final class BlogPromptKitBuilder implements BlogPromptKitBuilderInterface
 {
     public function buildPrompt(
         ?array $productContext = null,
         string $focusPrompt = '',
-        array $availableCategories = []
+        array $availableCategories = [],
+        array $editorOverrides = []
     ): string {
         $catsList = $availableCategories !== [] ? implode(', ', $availableCategories) : 'Geral';
         $focusLine = trim($focusPrompt) !== ''
             ? "Foco/palavras-chave adicionais solicitadas pelo editor humano: {$focusPrompt}"
             : 'Foco: artigo de review completo e fundo de funil (SEO Google + Google Ads), persuasivo, honesto e sem promessas exageradas.';
 
+        $selectedCategory = trim((string)($editorOverrides['selected_category'] ?? ''));
+        $coverImageUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)($editorOverrides['cover_image_url'] ?? ''));
+        $extraImages = [];
+        foreach ((array)($editorOverrides['extra_images'] ?? []) as $rawImg) {
+            $cleanImg = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)$rawImg);
+            if ($cleanImg !== '' && !in_array($cleanImg, $extraImages, true)) {
+                $extraImages[] = $cleanImg;
+            }
+            if (count($extraImages) >= 20) {
+                break;
+            }
+        }
+
         if (is_array($productContext) && !empty($productContext['title'])) {
+            $mergedImages = [];
+            foreach ((array)($productContext['images'] ?? []) as $pImg) {
+                $cleanPImg = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)$pImg);
+                if ($cleanPImg !== '' && !in_array($cleanPImg, $mergedImages, true)) {
+                    $mergedImages[] = $cleanPImg;
+                }
+            }
+            foreach ($extraImages as $eImg) {
+                if (!in_array($eImg, $mergedImages, true)) {
+                    $mergedImages[] = $eImg;
+                }
+            }
+
+            $effectiveMainImage = $coverImageUrl !== ''
+                ? $coverImageUrl
+                : BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)($productContext['main_image'] ?? ''));
+            $effectiveCategory = $selectedCategory !== ''
+                ? $selectedCategory
+                : (string)($productContext['category'] ?? 'Geral');
+
             $productJson = json_encode([
                 'title'             => $productContext['title'] ?? '',
                 'product_url'       => $productContext['product_url'] ?? '',
                 'price_brl'         => $productContext['price_brl'] ?? 0.0,
                 'was_price_brl'     => $productContext['was_price_brl'] ?? 0.0,
-                'category'          => $productContext['category'] ?? 'Geral',
+                'category'          => $effectiveCategory,
                 'description'       => $productContext['description'] ?? '',
-                'main_image'        => $productContext['main_image'] ?? '',
-                'images'            => $productContext['images'] ?? [],
+                'main_image'        => $effectiveMainImage,
+                'images'            => $mergedImages,
                 'variants_sample'   => array_slice((array)($productContext['variants'] ?? []), 0, 8),
                 'delivery_estimate' => $productContext['delivery_estimate'] ?? '',
                 'rating'            => $productContext['rating'] ?? 4.8,
@@ -39,21 +74,48 @@ final class BlogPromptKitBuilder implements BlogPromptKitBuilderInterface
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
             $contextBlock = "=== DADOS REAIS DO PRODUTO ===\n{$productJson}";
-            $extraRule = "- NUNCA invente URLs de imagem ou de produto: use SOMENTE as URLs presentes nos dados reais do produto.\n"
+            $extraRule = "- NUNCA invente URLs de imagem ou de produto: use SOMENTE as URLs presentes nos dados reais do produto e nas mídias informadas pelo editor.\n"
                 . "- NUNCA invente preços diferentes de price_brl e was_price_brl fornecidos.\n"
-                . "- Estruture o artigo com 10 a 14 blocos bem distribuídos: introdução (paragraph), heading H2, benefícios, image_carousel (se houver 2+ fotos) ou image, product_offer no meio do texto, divider (\"gold\"), table técnica/comparativa, pros_cons, divider (\"dots\"), faq (4 a 5 perguntas de fundo de funil) e cta_banner final.";
+                . "- Estruture o artigo com 10 a 14 blocos bem distribuídos: introdução (paragraph), heading H2, benefícios, image_carousel (use TODAS as fotos disponíveis em \"images\" se houver 2+ fotos) ou image, product_offer no meio do texto, divider (\"gold\"), table técnica/comparativa, pros_cons, divider (\"dots\"), faq (4 a 5 perguntas de fundo de funil) e cta_banner final.";
         } else {
             $contextBlock = "=== MODO ARTIGO EDITORIAL LIVRE ===\nCrie um artigo completo e aprofundado sobre o tema/palavras-chave informados abaixo.";
-            $extraRule = "- NÃO invente URLs falsas de imagem ou vídeo (só use bloco image/image_carousel/video se o editor forneceu URLs reais).\n"
-                . "- Estruture o artigo com 8 a 12 blocos bem distribuídos: introdução (paragraph), headings H2/H3, parágrafos ricos, divider (\"gold\" ou \"dots\"), table comparativa, pros_cons e faq (4 a 5 perguntas).";
+            $extraRule = "- NÃO invente URLs falsas de imagem ou vídeo (só use bloco image/image_carousel/video se o editor forneceu URLs reais abaixo).\n"
+                . "- Estruture o artigo com 8 a 12 blocos bem distribuídos: introdução (paragraph), headings H2/H3, parágrafos ricos, "
+                . (count($extraImages) >= 2 ? 'image_carousel com TODAS as imagens extras fornecidas pelo editor, ' : '')
+                . "divider (\"gold\" ou \"dots\"), table comparativa, pros_cons e faq (4 a 5 perguntas).";
         }
+
+        $editorLines = [];
+        if ($selectedCategory !== '') {
+            $editorLines[] = "- Categoria selecionada pelo editor (OBRIGATÓRIO usar exatamente este valor em \"category\"): \"{$selectedCategory}\"";
+        }
+        if ($coverImageUrl !== '') {
+            $editorLines[] = "- Imagem de Capa (URL) selecionada pelo editor (OBRIGATÓRIO usar exatamente esta URL em \"cover_image_url\"): \"{$coverImageUrl}\"";
+        } elseif (is_array($productContext) && !empty($productContext['main_image'])) {
+            $fallbackCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)$productContext['main_image']);
+            if ($fallbackCover !== '') {
+                $editorLines[] = "- Imagem de Capa (URL) sugerida do produto (use em \"cover_image_url\"): \"{$fallbackCover}\"";
+            }
+        }
+        if ($extraImages !== []) {
+            $extraJson = json_encode($extraImages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $editorLines[] = "- Imagens extras adicionadas pelo editor para o bloco \"image_carousel\" (INCLUA TODAS na galeria): {$extraJson}";
+        }
+
+        $editorBlock = $editorLines !== []
+            ? "\n=== DEFINIÇÕES DO EDITOR (CAPA, CATEGORIA E GALERIA) ===\n" . implode("\n", $editorLines) . "\n"
+            : '';
+
+        $categoryRule = $selectedCategory !== ''
+            ? "- Use EXATAMENTE \"{$selectedCategory}\" no campo \"category\"."
+            : '- Escolha "category" exatamente entre as categorias disponíveis quando alguma combinar.';
 
         return <<<PROMPT
 Você é o redator-chefe de SEO e conversão do DomainBlog (pt-BR).
 Sua tarefa é montar um artigo completo usando EXCLUSIVAMENTE a linguagem oficial da régua de blocos do DomainBlog (`domain_blog.blueprint.v1`), retornando APENAS um objeto JSON válido (sem explicações antes ou depois).
 
 {$contextBlock}
-
+{$editorBlock}
 Categorias disponíveis no blog: {$catsList}
 {$focusLine}
 
@@ -73,7 +135,7 @@ Cada item em "blocks" DEVE ser {"type": "...", "data": {...}} seguindo um destes
 
 === REGRAS OBRIGATÓRIAS ===
 {$extraRule}
-- Escolha "category" exatamente entre as categorias disponíveis quando alguma combinar.
+{$categoryRule}
 
 === FORMATO EXATO DA RESPOSTA JSON ===
 {

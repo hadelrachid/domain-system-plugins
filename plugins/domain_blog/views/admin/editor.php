@@ -132,9 +132,21 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 💡 <strong style="color: #cbd5e1;">Modo Zero-API (Sem API Key):</strong> copie o Prompt Kit pronto, cole no ChatGPT/Gemini/Claude/DeepSeek gratuito e importe o JSON aqui.
             </span>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" id="dblogExtraImagesToggleBtn" onclick="dblogToggleExtraImagesBox()" style="background: rgba(168,85,247,0.16); border: 1px solid rgba(168,85,247,0.45); color: #d8b4fe; padding: 6px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">🖼️ Fotos p/ Carrossel (<span id="dblogExtraImagesCount">0</span>)</button>
                 <button type="button" id="dblogPromptKitBtn" onclick="dblogCopyPromptKit()" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 6px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">📋 Copiar Prompt Kit (Zero API)</button>
                 <button type="button" onclick="dblogToggleBlueprintBox()" style="background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; padding: 6px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">📥 Colar JSON da IA</button>
             </div>
+        </div>
+
+        <div id="dblogExtraImagesBox" style="display: none; margin-top: 10px; padding: 12px; border-radius: 8px; background: rgba(0,0,0,0.28); border: 1px solid rgba(168,85,247,0.38);">
+            <div style="font-size: 11.5px; color: #d8b4fe; font-weight: 700; margin-bottom: 6px;">
+                🖼️ Imagens extras para o Carrossel no Prompt Kit (além da Capa e Categoria já preenchidas abaixo):
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <input type="text" id="dblogExtraImageInput" placeholder="Cole a URL da imagem (https://... ou /uploads/...) e clique em + Adicionar" onkeydown="if(event.key==='Enter'){event.preventDefault();dblogAddExtraImage();}" style="flex: 1; min-width: 240px; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #e2e8f0; padding: 7px 10px; border-radius: 6px; font-size: 12px;">
+                <button type="button" onclick="dblogAddExtraImage()" style="background: linear-gradient(135deg, #9333ea, #7e22ce); border: none; color: #fff; padding: 7px 13px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">+ Adicionar</button>
+            </div>
+            <div id="dblogExtraImagesList" style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px;"></div>
         </div>
 
         <div id="dblogBlueprintBox" style="display: none; margin-top: 10px; padding: 12px; border-radius: 8px; background: rgba(0,0,0,0.28); border: 1px solid rgba(16,185,129,0.35);">
@@ -1091,9 +1103,70 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         }
     };
 
+    const extraCarouselImages = [];
+
+    function renderExtraCarouselImages() {
+        const list = document.getElementById('dblogExtraImagesList');
+        const counter = document.getElementById('dblogExtraImagesCount');
+        if (counter) counter.textContent = String(extraCarouselImages.length);
+        if (!list) return;
+        if (extraCarouselImages.length === 0) {
+            list.innerHTML = '<div style="font-size:11px;color:#94a3b8;">Nenhuma imagem extra adicionada ainda. A Imagem de Capa e a Categoria do formulário abaixo já são enviadas automaticamente no Prompt Kit.</div>';
+            return;
+        }
+        list.innerHTML = extraCarouselImages.map((u, idx) =>
+            '<div style="display:flex;align-items:center;gap:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:5px 8px;">'
+            + '<img src="' + escHtml(u) + '" alt="" style="width:32px;height:32px;object-fit:cover;border-radius:4px;background:#0c1117;flex-shrink:0;" onerror="this.style.display=\'none\'">'
+            + '<span style="flex:1;font-size:11.5px;color:#e2e8f0;word-break:break-all;">' + escHtml(u) + '</span>'
+            + '<button type="button" onclick="dblogRemoveExtraImage(' + idx + ')" title="Remover" style="background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">✕</button>'
+            + '</div>'
+        ).join('');
+    }
+
+    window.dblogToggleExtraImagesBox = function () {
+        const box = document.getElementById('dblogExtraImagesBox');
+        if (!box) return;
+        const willOpen = (box.style.display === 'none' || box.style.display === '');
+        box.style.display = willOpen ? 'block' : 'none';
+        if (willOpen) {
+            renderExtraCarouselImages();
+            const inp = document.getElementById('dblogExtraImageInput');
+            if (inp) inp.focus();
+        }
+    };
+
+    window.dblogAddExtraImage = function () {
+        const inp = document.getElementById('dblogExtraImageInput');
+        if (!inp) return;
+        const raw = inp.value.trim();
+        if (!raw) return;
+        const parts = raw.split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+        let added = 0;
+        parts.forEach(function (u) {
+            if ((u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/')) && !extraCarouselImages.includes(u) && extraCarouselImages.length < 20) {
+                extraCarouselImages.push(u);
+                added++;
+            }
+        });
+        inp.value = '';
+        renderExtraCarouselImages();
+        if (added > 0 && window.DS && window.DS.ui && window.DS.ui.toast && typeof window.DS.ui.toast.show === 'function') {
+            window.DS.ui.toast.show('🖼️ ' + added + ' foto(s) adicionada(s) ao Carrossel do Prompt Kit!', 'success');
+        }
+    };
+
+    window.dblogRemoveExtraImage = function (idx) {
+        if (idx >= 0 && idx < extraCarouselImages.length) {
+            extraCarouselImages.splice(idx, 1);
+            renderExtraCarouselImages();
+        }
+    };
+
     window.dblogCopyPromptKit = async function () {
         const urlEl = document.getElementById('dblogAiProductUrl');
         const focusEl = document.getElementById('dblogAiFocusPrompt');
+        const catEl = document.querySelector('#dblogEditorForm select[name="category"]');
+        const coverEl = document.querySelector('#dblogEditorForm input[name="cover_image_url"]');
         const btn = document.getElementById('dblogPromptKitBtn');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Montando Prompt...'; }
 
@@ -1101,6 +1174,9 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         fd.append('csrf_token', <?= json_encode($csrfToken, $dblogJsFlags) ?>);
         fd.append('product_url', urlEl ? urlEl.value.trim() : '');
         fd.append('focus_prompt', focusEl ? focusEl.value.trim() : '');
+        fd.append('selected_category', catEl ? catEl.value.trim() : '');
+        fd.append('cover_image_url', coverEl ? coverEl.value.trim() : '');
+        fd.append('extra_images', JSON.stringify(extraCarouselImages));
 
         try {
             const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/prompt-kit', $dblogJsFlags) ?>, {

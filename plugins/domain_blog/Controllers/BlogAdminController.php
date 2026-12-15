@@ -410,6 +410,29 @@ final class BlogAdminController
         $builder = $this->promptKitBuilder ?? new \DomainSystem\Plugins\domain_blog\Services\BlogPromptKitBuilder();
         $productUrl = trim((string)$request->input('product_url', ''));
         $focusPrompt = trim((string)$request->input('focus_prompt', ''));
+        $selectedCategory = trim((string)$request->input('selected_category', ''));
+        $coverImageUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)$request->input('cover_image_url', ''));
+
+        $rawExtra = $request->input('extra_images', '');
+        $extraImages = [];
+        if (is_array($rawExtra)) {
+            $candidates = $rawExtra;
+        } else {
+            $rawStr = trim((string)$rawExtra);
+            $decodedExtra = $rawStr !== '' ? json_decode($rawStr, true) : null;
+            $candidates = is_array($decodedExtra)
+                ? $decodedExtra
+                : (preg_split('/[\r\n]+/', $rawStr) ?: []);
+        }
+        foreach ($candidates as $imgUrl) {
+            $cleanUrl = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)$imgUrl);
+            if ($cleanUrl !== '' && !in_array($cleanUrl, $extraImages, true)) {
+                $extraImages[] = $cleanUrl;
+            }
+            if (count($extraImages) >= 20) {
+                break;
+            }
+        }
 
         $productContext = null;
         $productFound = false;
@@ -425,18 +448,43 @@ final class BlogAdminController
             }
         }
 
-        $prompt = $builder->buildPrompt($productContext, $focusPrompt, $catNames);
+        $overrides = [];
+        if ($selectedCategory !== '') {
+            $overrides['selected_category'] = $selectedCategory;
+        }
+        if ($coverImageUrl !== '') {
+            $overrides['cover_image_url'] = $coverImageUrl;
+        }
+        if ($extraImages !== []) {
+            $overrides['extra_images'] = $extraImages;
+        }
+
+        $prompt = $builder->buildPrompt($productContext, $focusPrompt, $catNames, $overrides);
+
+        $details = [];
+        if ($selectedCategory !== '') {
+            $details[] = 'Categoria: ' . $selectedCategory;
+        }
+        if ($coverImageUrl !== '') {
+            $details[] = 'Capa incluída';
+        }
+        if ($extraImages !== []) {
+            $details[] = count($extraImages) . ' foto(s) extras p/ Carrossel';
+        }
+        $detailsSuffix = $details !== [] ? ' (' . implode(' · ', $details) . ')' : '';
+
         $msg = $productFound
-            ? '📋 Prompt Kit copiado com os dados reais do produto + manual dos 11 blocos! Cole no ChatGPT, Gemini, Claude ou DeepSeek.'
+            ? "📋 Prompt Kit copiado com os dados reais do produto + manual dos 11 blocos{$detailsSuffix}! Cole no ChatGPT, Gemini, Claude ou DeepSeek."
             : ($productUrl !== ''
-                ? '📋 Prompt Kit copiado em modo livre (não encontramos este link no catálogo local). Cole na sua IA preferida!'
-                : '📋 Prompt Kit editorial copiado com o manual dos 11 blocos! Cole na sua IA preferida e traga o JSON de volta.');
+                ? "📋 Prompt Kit copiado em modo livre{$detailsSuffix} (link não encontrado no catálogo local). Cole na sua IA preferida!"
+                : "📋 Prompt Kit editorial copiado com o manual dos 11 blocos{$detailsSuffix}! Cole na sua IA preferida e traga o JSON de volta.");
 
         return new JsonResponse([
-            'success'       => true,
-            'product_found' => $productFound,
-            'prompt'        => $prompt,
-            'message'       => $msg,
+            'success'            => true,
+            'product_found'      => $productFound,
+            'extra_images_count' => count($extraImages),
+            'prompt'             => $prompt,
+            'message'            => $msg,
         ], 200);
     }
 

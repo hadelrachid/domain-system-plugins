@@ -1412,4 +1412,35 @@ MD;
             ['type' => 'divider', 'data' => ['variant' => 'invalid_style']],
         ]);
     }
+
+    public function testPromptKitIncludesSelectedCategoryCoverImageAndExtraCarouselImages(): void
+    {
+        $builder = new \DomainSystem\Plugins\domain_blog\Services\BlogPromptKitBuilder();
+        $prompt = $builder->buildPrompt(
+            [
+                'title'       => 'Calça Couro Fake Disco Feminina',
+                'product_url' => 'https://rachidd.com/produto/calca-couro-fake',
+                'price_brl'   => 119.90,
+                'main_image'  => 'https://rachidd.com/uploads/original.jpg',
+                'images'      => ['https://rachidd.com/uploads/original.jpg'],
+            ],
+            'calça couro fake cintura alta',
+            ['Geral', 'Moda & Roupas'],
+            [
+                'selected_category' => 'Moda & Roupas',
+                'cover_image_url'   => 'https://rachidd.com/uploads/capa-custom.jpg',
+                'extra_images'      => [
+                    'https://rachidd.com/uploads/foto-2.jpg',
+                    'https://rachidd.com/uploads/foto-3.jpg',
+                    'javascript:alert(1)',
+                ],
+            ]
+        );
+
+        $this->assertStringContainsString('Moda & Roupas', $prompt);
+        $this->assertStringContainsString('https://rachidd.com/uploads/capa-custom.jpg', $prompt);
+        $this->assertStringContainsString('https://rachidd.com/uploads/foto-2.jpg', $prompt);
+        $this->assertStringContainsString('https://rachidd.com/uploads/foto-3.jpg', $prompt);
+        $this->assertStringNotContainsString('javascript:alert(1)', $prompt);
+    }
 }
