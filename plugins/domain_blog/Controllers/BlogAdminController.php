@@ -293,6 +293,9 @@ final class BlogAdminController
             'anthropic_api_key'   => (string)$request->input('anthropic_api_key', ''),
             'anthropic_model'     => (string)$request->input('anthropic_model', ''),
             'clear_anthropic_key' => $request->input('clear_anthropic_key', '') !== '',
+            'deepseek_api_key'    => (string)$request->input('deepseek_api_key', ''),
+            'deepseek_model'      => (string)$request->input('deepseek_model', ''),
+            'clear_deepseek_key'  => $request->input('clear_deepseek_key', '') !== '',
         ]);
 
         if ($ok) {

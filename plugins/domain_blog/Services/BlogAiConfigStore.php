@@ -15,19 +15,29 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
     public const PROVIDER_GEMINI    = 'gemini';
     public const PROVIDER_OPENAI    = 'openai';
     public const PROVIDER_ANTHROPIC = 'anthropic';
+    public const PROVIDER_DEEPSEEK  = 'deepseek';
     public const PROVIDER_LOCAL     = 'local';
 
     public const DEFAULT_MODELS = [
         self::PROVIDER_GEMINI    => 'gemini-3.5-flash-lite',
         self::PROVIDER_OPENAI    => 'gpt-4o-mini',
         self::PROVIDER_ANTHROPIC => 'claude-3-5-sonnet-latest',
+        self::PROVIDER_DEEPSEEK  => 'deepseek-chat',
     ];
 
     public const PROVIDER_LABELS = [
         self::PROVIDER_GEMINI    => 'Google Gemini',
         self::PROVIDER_OPENAI    => 'OpenAI (ChatGPT)',
         self::PROVIDER_ANTHROPIC => 'Anthropic (Claude)',
+        self::PROVIDER_DEEPSEEK  => 'DeepSeek',
         self::PROVIDER_LOCAL     => 'Modo Estruturado Local (sem API Key)',
+    ];
+
+    private const REMOTE_PROVIDERS = [
+        self::PROVIDER_GEMINI,
+        self::PROVIDER_OPENAI,
+        self::PROVIDER_ANTHROPIC,
+        self::PROVIDER_DEEPSEEK,
     ];
 
     public function __construct(
@@ -39,10 +49,10 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
     {
         $cfg = $this->loadConfig();
         $raw = strtolower(trim((string)($cfg['provider'] ?? '')));
-        if (in_array($raw, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_LOCAL], true)) {
+        if (in_array($raw, [...self::REMOTE_PROVIDERS, self::PROVIDER_LOCAL], true)) {
             return $raw;
         }
-        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
+        foreach (self::REMOTE_PROVIDERS as $p) {
             if ($this->resolveProviderApiKey($p) !== '') {
                 return $p;
             }
@@ -54,7 +64,7 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
     {
         $active = $this->resolveActiveProvider();
         $providersSummary = [];
-        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
+        foreach (self::REMOTE_PROVIDERS as $p) {
             $key = $this->resolveProviderApiKey($p);
             $providersSummary[$p] = [
                 'label'      => self::PROVIDER_LABELS[$p],
@@ -92,11 +102,11 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
         }
 
         $selectedProvider = strtolower(trim((string)($input['provider'] ?? $this->resolveActiveProvider())));
-        if (!in_array($selectedProvider, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_LOCAL], true)) {
+        if (!in_array($selectedProvider, [...self::REMOTE_PROVIDERS, self::PROVIDER_LOCAL], true)) {
             $selectedProvider = self::PROVIDER_GEMINI;
         }
 
-        foreach ([self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC] as $p) {
+        foreach (self::REMOTE_PROVIDERS as $p) {
             $cur = is_array($providersCfg[$p] ?? null) ? $providersCfg[$p] : [];
             $newKey = trim((string)($input[$p . '_api_key'] ?? ''));
             $clearKey = !empty($input['clear_' . $p . '_key']);
@@ -183,6 +193,7 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
             self::PROVIDER_GEMINI    => 'GEMINI_API_KEY',
             self::PROVIDER_OPENAI    => 'OPENAI_API_KEY',
             self::PROVIDER_ANTHROPIC => 'ANTHROPIC_API_KEY',
+            self::PROVIDER_DEEPSEEK  => 'DEEPSEEK_API_KEY',
         ];
         $envKey = $envMap[$provider] ?? '';
         if ($envKey !== '') {

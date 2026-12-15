@@ -24,7 +24,12 @@ final class BlogAiProviderTesterService implements BlogAiProviderTesterInterface
         string $overrideModel = ''
     ): array {
         $p = strtolower(trim($provider));
-        if (!in_array($p, [BlogAiConfigStore::PROVIDER_GEMINI, BlogAiConfigStore::PROVIDER_OPENAI, BlogAiConfigStore::PROVIDER_ANTHROPIC], true)) {
+        if (!in_array($p, [
+            BlogAiConfigStore::PROVIDER_GEMINI,
+            BlogAiConfigStore::PROVIDER_OPENAI,
+            BlogAiConfigStore::PROVIDER_ANTHROPIC,
+            BlogAiConfigStore::PROVIDER_DEEPSEEK,
+        ], true)) {
             return [
                 'success'    => false,
                 'provider'   => $p,

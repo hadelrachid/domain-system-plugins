@@ -550,6 +550,10 @@ final class DomainBlogTest extends TestCase
         $bad = $tester->testProviderConnection('anthropic', 'BAD_KEY', 'claude-3-5-sonnet-latest');
         $this->assertFalse($bad['success']);
         $this->assertStringContainsString('API key not valid', $bad['message']);
+
+        $dsOk = $tester->testProviderConnection('deepseek', 'sk-deepseek-valid', 'deepseek-chat');
+        $this->assertTrue($dsOk['success']);
+        $this->assertStringContainsString('DeepSeek', $dsOk['message']);
     }
 
     public function testSsrfBlocksIpv6PrivateGeneratedCarouselRendersAndPartialBlockRecoveryWorks(): void

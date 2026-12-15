@@ -31,6 +31,7 @@ final class BlogAiHttpGateway
         return match ($provider) {
             BlogAiConfigStore::PROVIDER_OPENAI    => $this->callOpenAi($apiKey, $model, $prompt, $timeout),
             BlogAiConfigStore::PROVIDER_ANTHROPIC => $this->callAnthropic($apiKey, $model, $prompt, $timeout),
+            BlogAiConfigStore::PROVIDER_DEEPSEEK  => $this->callDeepSeek($apiKey, $model, $prompt, $timeout),
             default                               => $this->callGemini($apiKey, $model, $prompt, $timeout),
         };
     }
@@ -79,6 +80,28 @@ final class BlogAiHttpGateway
                 ['role' => 'user', 'content' => $prompt],
             ],
         ], [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $apiKey,
+        ], $timeout, $apiKey);
+
+        $text = $decoded['choices'][0]['message']['content'] ?? null;
+        return is_string($text) ? $text : null;
+    }
+
+    private function callDeepSeek(string $apiKey, string $model, string $prompt, int $timeout): ?string
+    {
+        $payload = [
+            'model'    => $model,
+            'messages' => [
+                ['role' => 'system', 'content' => 'Você é o redator-chefe de SEO do DomainBlog. Responda apenas com JSON válido.'],
+                ['role' => 'user', 'content' => $prompt],
+            ],
+        ];
+        if (!str_contains(strtolower($model), 'reasoner')) {
+            $payload['temperature'] = 0.65;
+            $payload['response_format'] = ['type' => 'json_object'];
+        }
+        $decoded = $this->postJson('https://api.deepseek.com/chat/completions', $payload, [
             'Content-Type: application/json',
             'Authorization: Bearer ' . $apiKey,
         ], $timeout, $apiKey);

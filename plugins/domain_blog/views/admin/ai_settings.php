@@ -41,9 +41,10 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
         <section style="background: #141a22; border: 1px solid rgba(212,175,55,0.35); border-radius: 10px; padding: 18px;">
             <label style="display: block; font-size: 13px; color: #fde68a; font-weight: 800; margin-bottom: 8px;">⚡ Provedor de IA Ativo no Editor do Blog</label>
             <select name="provider" style="width: 100%; max-width: 440px; background: #0c1117; border: 1px solid rgba(212,175,55,0.45); color: #fff; padding: 10px 12px; border-radius: 6px; font-size: 13.5px; font-weight: 600;">
-                <option value="gemini" <?= $activeProvider === 'gemini' ? 'selected' : '' ?>>✨ Google Gemini (Recomendado — rápido e econômico)</option>
+                <option value="gemini" <?= $activeProvider === 'gemini' ? 'selected' : '' ?>>✨ Google Gemini</option>
+                <option value="deepseek" <?= $activeProvider === 'deepseek' ? 'selected' : '' ?>>🐋 DeepSeek (ultra econômico e ótimo em PT-BR)</option>
                 <option value="openai" <?= $activeProvider === 'openai' ? 'selected' : '' ?>>💬 OpenAI (ChatGPT / GPT-4o)</option>
-                <option value="anthropic" <?= $activeProvider === 'anthropic' ? 'selected' : '' ?>>🧠 Anthropic (Claude 3.5)</option>
+                <option value="anthropic" <?= $activeProvider === 'anthropic' ? 'selected' : '' ?>>🧠 Anthropic (Claude)</option>
                 <option value="local" <?= $activeProvider === 'local' ? 'selected' : '' ?>>📦 Modo Estruturado Local (sem API Key)</option>
             </select>
             <p style="margin: 8px 0 0; font-size: 12px; color: #94a3b8;">
@@ -61,6 +62,14 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
                 'models'      => 'Ex.: gemini-3.5-flash-lite, gemini-2.0-flash',
                 'suggestions' => ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.0-flash'],
                 'hint'        => 'Obtenha sua chave gratuita ou paga no Google AI Studio (aistudio.google.com).',
+            ],
+            'deepseek' => [
+                'icon'        => '🐋',
+                'title'       => 'DeepSeek',
+                'placeholder' => 'sk-...',
+                'models'      => 'Ex.: deepseek-chat, deepseek-reasoner',
+                'suggestions' => ['deepseek-chat', 'deepseek-reasoner'],
+                'hint'        => 'Obtenha sua API Key em platform.deepseek.com/api_keys.',
             ],
             'openai' => [
                 'icon'        => '💬',
