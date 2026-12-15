@@ -91,6 +91,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('seo.merchant_feed.collect');
         $os->listenHook('theme.home.data');
         $os->listenHook('theme.layout.data');
+        $os->listenHook('domain_mcp.register');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -1508,6 +1509,33 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 }
             }
             return $data;
+        });
+
+        $runtime->onHook('domain_mcp.register', static function (mixed $registry) use ($runtime): void {
+            if (!interface_exists(\DomainSystem\Plugins\domain_mcp\Contracts\McpRegistryInterface::class)) {
+                return;
+            }
+            if (!$registry instanceof \DomainSystem\Plugins\domain_mcp\Contracts\McpRegistryInterface) {
+                return;
+            }
+            try {
+                /** @var DropshipCatalogRepositoryInterface $catalogRepo */
+                $catalogRepo = $runtime->make(DropshipCatalogRepositoryInterface::class);
+                $registry->registerResource(
+                    new \DomainSystem\Plugins\domain_drop\Mcp\CatalogProductResource($catalogRepo),
+                    'domain_drop'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_drop\Mcp\CatalogListProductsTool($catalogRepo),
+                    'domain_drop'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_drop\Mcp\CatalogGetProductTool($catalogRepo),
+                    'domain_drop'
+                );
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][domain_mcp.register] ' . $e->getMessage());
+            }
         });
     }
 }

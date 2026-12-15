@@ -48,6 +48,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('seo.sitemap.collect');
         $os->listenHook('theme.layout.data');
         $os->listenHook('theme.home.data');
+        $os->listenHook('domain_mcp.register');
         $os->provideHook('domain_blog.blocks.register');
     }
 
@@ -352,6 +353,57 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 error_log('[DomainBlog][theme.home.data] ' . $e->getMessage());
             }
             return $data;
+        });
+
+        $runtime->onHook('domain_mcp.register', static function (mixed $registry) use ($runtime): void {
+            if (!interface_exists(\DomainSystem\Plugins\domain_mcp\Contracts\McpRegistryInterface::class)) {
+                return;
+            }
+            if (!$registry instanceof \DomainSystem\Plugins\domain_mcp\Contracts\McpRegistryInterface) {
+                return;
+            }
+            try {
+                $registry->registerResource(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogBlockSchemaResource(
+                        $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerResource(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogCategoriesResource(
+                        $runtime->make(BlogCategoryRepositoryInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogListPostsTool(
+                        $runtime->make(BlogPostRepositoryInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogCreateDraftTool(
+                        $runtime->make(BlogPostRepositoryInterface::class),
+                        $runtime->make(BlogCategoryRepositoryInterface::class),
+                        $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface::class),
+                        $runtime->make(ContentBlockValidator::class),
+                        $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogTogglePauseTool(
+                        $runtime->make(BlogPostRepositoryInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerPrompt(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\WriteProductReviewBofuPrompt(),
+                    'domain_blog'
+                );
+            } catch (Throwable $e) {
+                error_log('[DomainBlog][domain_mcp.register] ' . $e->getMessage());
+            }
         });
     }
 }

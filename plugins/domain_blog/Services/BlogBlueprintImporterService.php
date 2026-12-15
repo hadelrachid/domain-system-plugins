@@ -17,6 +17,21 @@ use Throwable;
  */
 final class BlogBlueprintImporterService implements BlogBlueprintImporterInterface
 {
+    /** @var list<string> */
+    public const ALLOWED_BLUEPRINT_TYPES = [
+        'heading',
+        'paragraph',
+        'divider',
+        'image',
+        'image_carousel',
+        'video',
+        'table',
+        'product_offer',
+        'pros_cons',
+        'faq',
+        'cta_banner',
+    ];
+
     public function __construct(
         private readonly ContentBlockValidator $validator = new ContentBlockValidator()
     ) {
@@ -75,6 +90,11 @@ final class BlogBlueprintImporterService implements BlogBlueprintImporterInterfa
 
         foreach ($rawBlocks as $blk) {
             if (!is_array($blk)) {
+                $discarded++;
+                continue;
+            }
+            $blkType = strtolower(trim((string)($blk['type'] ?? '')));
+            if (!in_array($blkType, self::ALLOWED_BLUEPRINT_TYPES, true)) {
                 $discarded++;
                 continue;
             }
