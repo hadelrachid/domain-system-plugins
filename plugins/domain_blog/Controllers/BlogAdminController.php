@@ -10,6 +10,8 @@ use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Responses\ViewResponse;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
@@ -41,7 +43,9 @@ final class BlogAdminController
         ?BlogDateFormatter $dateFormatter = null,
         ?BlogViewRenderer $viewRenderer = null,
         ?ContentBlockValidator $blockValidator = null,
-        private readonly ?BlogArticleGeneratorInterface $articleGenerator = null
+        private readonly ?BlogArticleGeneratorInterface $articleGenerator = null,
+        private readonly ?BlogAiConfigurationInterface $aiConfig = null,
+        private readonly ?BlogAiProviderTesterInterface $aiTester = null
     ) {
         $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
         $this->dateFormatter = $dateFormatter ?? new BlogDateFormatter();
@@ -272,12 +276,13 @@ final class BlogAdminController
             $this->session->set('flash_error', 'Token de segurança inválido.');
             return Response::redirect($baseUrl . '/admin/blog/ai-settings');
         }
-        if ($this->articleGenerator === null || !method_exists($this->articleGenerator, 'saveMultiProviderConfig')) {
+        $aiConfig = $this->aiConfig ?? ($this->articleGenerator instanceof BlogAiConfigurationInterface ? $this->articleGenerator : null);
+        if ($aiConfig === null) {
             $this->session->set('flash_error', 'Serviço de configuração de IA indisponível.');
             return Response::redirect($baseUrl . '/admin/blog/ai-settings');
         }
 
-        $ok = (bool)$this->articleGenerator->saveMultiProviderConfig([
+        $ok = $aiConfig->saveMultiProviderConfig([
             'provider'            => (string)$request->input('provider', 'gemini'),
             'gemini_api_key'      => (string)$request->input('gemini_api_key', ''),
             'gemini_model'        => (string)$request->input('gemini_model', ''),
@@ -314,7 +319,8 @@ final class BlogAdminController
         if (!$this->validateCsrf($request)) {
             return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
         }
-        if ($this->articleGenerator === null || !method_exists($this->articleGenerator, 'testProviderConnection')) {
+        $aiTester = $this->aiTester ?? ($this->articleGenerator instanceof BlogAiProviderTesterInterface ? $this->articleGenerator : null);
+        if ($aiTester === null) {
             return new JsonResponse(['success' => false, 'message' => 'Serviço de teste de IA indisponível.'], 503);
         }
 
@@ -325,7 +331,7 @@ final class BlogAdminController
         if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
             @session_write_close();
         }
-        $res = $this->articleGenerator->testProviderConnection($provider, $overrideKey, $overrideModel);
+        $res = $aiTester->testProviderConnection($provider, $overrideKey, $overrideModel);
         return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
     }
 
@@ -334,11 +340,9 @@ final class BlogAdminController
      */
     private function resolveAiSummary(): array
     {
-        if ($this->articleGenerator !== null && method_exists($this->articleGenerator, 'getAiConfigSummary')) {
-            $res = $this->articleGenerator->getAiConfigSummary();
-            if (is_array($res)) {
-                return $res;
-            }
+        $aiConfig = $this->aiConfig ?? ($this->articleGenerator instanceof BlogAiConfigurationInterface ? $this->articleGenerator : null);
+        if ($aiConfig !== null) {
+            return $aiConfig->getAiConfigSummary();
         }
         return [
             'active_provider' => 'local',
@@ -385,32 +389,6 @@ final class BlogAdminController
 
         $res = $this->articleGenerator->generateFromProductUrl($productUrl, $focusPrompt, $catNames);
         return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
-    }
-
-    /**
-     * Endpoint AJAX (POST /admin/blog/ai-config): salva chave Gemini API e modelo em config/plugins/domain_blog.json.
-     */
-    public function saveAiConfig(Request $request): ResponseInterface
-    {
-        if (!$this->validateCsrf($request)) {
-            return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
-        }
-        if ($this->articleGenerator === null || !method_exists($this->articleGenerator, 'saveAiConfig')) {
-            return new JsonResponse(['success' => false, 'message' => 'Configuração de IA indisponível.'], 503);
-        }
-
-        $apiKey = trim((string)$request->input('gemini_api_key', ''));
-        $model = trim((string)$request->input('gemini_model', 'gemini-2.5-flash'));
-        $ok = (bool)$this->articleGenerator->saveAiConfig($apiKey, $model);
-
-        return new JsonResponse([
-            'success' => $ok,
-            'has_key' => $apiKey !== '',
-            'model'   => $model !== '' ? $model : 'gemini-2.5-flash',
-            'message' => $ok
-                ? ($apiKey !== '' ? '✅ Chave Gemini API salva com sucesso! Já está pronta para gerar artigos.' : 'Chave removida — o gerador usará o modo estruturado local.')
-                : 'Não foi possível salvar o arquivo de configuração.',
-        ], $ok ? 200 : 500);
     }
 
     public function save(Request $request): ResponseInterface

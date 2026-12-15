@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Services;
 
+use DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface;
 use PDO;
 use Throwable;
 
@@ -13,7 +14,7 @@ use Throwable;
  * Prioridade 1 (instantânea, sem HTTP): consulta local na tabela `dropship_products` quando presente.
  * Prioridade 2 (fallback seguro): extrai OpenGraph / JSON-LD Product da URL (bloqueando IPs privados/SSRF).
  */
-final class ProductPageContextExtractor
+final class ProductPageContextExtractor implements ProductContextProviderInterface
 {
     /** @var ?callable(string): ?string */
     private $httpFetcher;

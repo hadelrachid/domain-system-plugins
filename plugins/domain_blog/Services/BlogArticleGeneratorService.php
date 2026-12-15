@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_blog\Services;
 
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use Throwable;
 
@@ -16,10 +19,13 @@ use Throwable;
  * heading, paragraph, divider, image, image_carousel, video, table,
  * product_offer, pros_cons, faq e cta_banner.
  *
- * As chaves/tokens ficam salvos de forma persistente em `config/plugins/domain_blog.json`
+ * As chaves/tokens ficam salvos de forma atômica e persistente em `config/plugins/domain_blog.json`
  * por provedor, para que o editor nunca precise redigitar o token a cada artigo.
  */
-final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
+final class BlogArticleGeneratorService implements
+    BlogArticleGeneratorInterface,
+    BlogAiConfigurationInterface,
+    BlogAiProviderTesterInterface
 {
     public const PROVIDER_GEMINI    = 'gemini';
     public const PROVIDER_OPENAI    = 'openai';
@@ -43,17 +49,15 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
     private $aiCaller;
 
     /**
-     * @param ?callable $aiCaller Opcional para injeção em testes.
-     *                            Aceita assinatura (provider, apiKey, model, prompt) ou legada (apiKey, model, prompt).
+     * @param ?callable(string, string, string, string): ?string $aiCaller Opcional para injeção em testes.
      */
     public function __construct(
-        private readonly ProductPageContextExtractor $extractor,
+        private readonly ProductContextProviderInterface $extractor,
         private readonly ContentBlockValidator $validator = new ContentBlockValidator(),
         private readonly ?string $configFile = null,
-        ?callable $aiCaller = null,
-        ?callable $geminiCaller = null
+        ?callable $aiCaller = null
     ) {
-        $this->aiCaller = $aiCaller ?? $geminiCaller;
+        $this->aiCaller = $aiCaller;
     }
 
     public function generateFromProductUrl(
@@ -306,11 +310,19 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         if ($encoded === false) {
             return false;
         }
-        $written = @file_put_contents($path, $encoded . "\n", LOCK_EX) !== false;
-        if ($written) {
-            @chmod($path, 0600);
+        // Gravação atômica (arquivo temporário + rename) com permissão 0600
+        $tmpPath = $path . '.tmp.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmpPath, $encoded . "\n", LOCK_EX) === false) {
+            @unlink($tmpPath);
+            return false;
         }
-        return $written;
+        @chmod($tmpPath, 0600);
+        if (!@rename($tmpPath, $path)) {
+            @unlink($tmpPath);
+            return false;
+        }
+        @chmod($path, 0600);
+        return true;
     }
 
     /**
@@ -391,8 +403,16 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         if (!is_file($path)) {
             return [];
         }
-        $dec = json_decode((string)@file_get_contents($path), true);
-        return is_array($dec) ? $dec : [];
+        $raw = @file_get_contents($path);
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $dec = json_decode($raw, true);
+        if (!is_array($dec)) {
+            error_log('[DomainBlog][AI] Arquivo de configuração JSON corrompido ou ilegível: ' . basename($path));
+            return [];
+        }
+        return $dec;
     }
 
     private function resolveConfigFilePath(): string
@@ -407,11 +427,7 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
     private function callProvider(string $provider, string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
     {
         if ($this->aiCaller !== null) {
-            $ref = new \ReflectionFunction(\Closure::fromCallable($this->aiCaller));
-            if ($ref->getNumberOfParameters() >= 4) {
-                return ($this->aiCaller)($provider, $apiKey, $model, $prompt);
-            }
-            return ($this->aiCaller)($apiKey, $model, $prompt);
+            return ($this->aiCaller)($provider, $apiKey, $model, $prompt);
         }
 
         return match ($provider) {
@@ -513,42 +529,63 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
             throw new \RuntimeException('Extensão cURL indisponível no PHP.');
         }
 
-        $ch = curl_init($endpoint);
-        if ($ch === false) {
-            throw new \RuntimeException('Falha ao inicializar cURL.');
-        }
+        $payloadJson = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $maxAttempts = 2; // No máximo 1 retentativa exclusivamente para HTTP 429 ou 5xx transitórios
+        $lastError = 'Erro desconhecido na API de IA.';
 
-        curl_setopt_array($ch, [
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => max(5, min(60, $timeout)),
-            CURLOPT_CONNECTTIMEOUT => min(8, max(3, $timeout)),
-            CURLOPT_HTTPHEADER     => $headers,
-        ]);
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            $ch = curl_init($endpoint);
+            if ($ch === false) {
+                throw new \RuntimeException('Falha ao inicializar cURL.');
+            }
 
-        $raw = curl_exec($ch);
-        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlErr = curl_error($ch);
-        curl_close($ch);
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $payloadJson,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => max(5, min(60, $timeout)),
+                CURLOPT_CONNECTTIMEOUT => min(8, max(3, $timeout)),
+                CURLOPT_HTTPHEADER     => $headers,
+            ]);
 
-        if (!is_string($raw) || $curlErr !== '') {
-            $safeErr = $secretToRedact !== '' ? str_replace($secretToRedact, '[REDACTED]', $curlErr) : $curlErr;
-            throw new \RuntimeException('Erro de rede na API de IA: ' . $safeErr);
-        }
+            $raw = curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = curl_error($ch);
+            curl_close($ch);
 
-        $decoded = json_decode($raw, true);
-        if ($httpCode < 200 || $httpCode >= 300) {
+            if (!is_string($raw) || $curlErr !== '') {
+                $safeErr = $secretToRedact !== '' ? str_replace($secretToRedact, '[REDACTED]', $curlErr) : $curlErr;
+                $lastError = 'Erro de rede na API de IA: ' . $safeErr;
+                if ($attempt < $maxAttempts) {
+                    usleep(300000);
+                    continue;
+                }
+                throw new \RuntimeException($lastError);
+            }
+
+            $decoded = json_decode($raw, true);
+            if ($httpCode >= 200 && $httpCode < 300) {
+                return is_array($decoded) ? $decoded : [];
+            }
+
             $errMsg = is_array($decoded)
                 ? (string)($decoded['error']['message'] ?? ($decoded['message'] ?? "HTTP {$httpCode}"))
                 : "HTTP {$httpCode}";
             if ($secretToRedact !== '') {
                 $errMsg = str_replace($secretToRedact, '[REDACTED]', $errMsg);
             }
-            throw new \RuntimeException($errMsg);
+            $lastError = $errMsg;
+
+            // Retentativa controlada somente em 429 (rate limit) ou 5xx (indisponibilidade temporária)
+            $isTransient = ($httpCode === 429 || $httpCode >= 500);
+            if ($isTransient && $attempt < $maxAttempts) {
+                usleep(300000);
+                continue;
+            }
+            throw new \RuntimeException($lastError);
         }
 
-        return is_array($decoded) ? $decoded : [];
+        throw new \RuntimeException($lastError);
     }
 
     /**

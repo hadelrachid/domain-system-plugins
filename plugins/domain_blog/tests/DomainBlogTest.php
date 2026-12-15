@@ -452,7 +452,7 @@ final class DomainBlogTest extends TestCase
         $geminiGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
             extractor: $extractor,
             configFile: $tmpCfg,
-            geminiCaller: static function (string $key, string $model, string $prompt): string {
+            aiCaller: static function (string $provider, string $key, string $model, string $prompt): string {
                 return json_encode([
                     'title'    => 'Calça Jacquard Montaria Vale a Pena?',
                     'slug'     => 'calca-jacquard-montaria-vale-a-pena',
@@ -631,6 +631,77 @@ final class DomainBlogTest extends TestCase
         $this->assertSame('gemini:gemini-2.5-flash', $resPartial['engine']);
         $this->assertCount(2, $resPartial['draft']['blocks']);
         $this->assertSame(['heading', 'paragraph'], array_column($resPartial['draft']['blocks'], 'type'));
+    }
+
+    public function testSolidDipContractsAllowSwappingContextProviderAndAiConfigTester(): void
+    {
+        // 1. Substituir ProductContextProviderInterface sem tocar em BlogArticleGeneratorService
+        $stubExtractor = new class implements \DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface {
+            public function extract(string $rawUrl): ?array
+            {
+                return [
+                    'title'             => 'Produto Stub DIP',
+                    'slug'              => 'produto-stub-dip',
+                    'product_url'       => $rawUrl,
+                    'price_brl'         => 59.90,
+                    'was_price_brl'     => 89.90,
+                    'category'          => 'Casa & Ferramentas',
+                    'description'       => 'Descrição fornecida via interface desacoplada.',
+                    'main_image'        => 'https://cdn.example.com/stub.jpg',
+                    'images'            => ['https://cdn.example.com/stub.jpg'],
+                    'variants'          => [],
+                    'delivery_estimate' => 'Entrega em 5 dias',
+                    'rating'            => 5.0,
+                    'orders_count'      => 10,
+                    'badge'             => 'Envio Brasil',
+                    'source'            => 'stub_provider',
+                ];
+            }
+        };
+        $tmpCfg = sys_get_temp_dir() . '/dblog_dip_' . uniqid() . '.json';
+        $gen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService($stubExtractor, configFile: $tmpCfg);
+        $res = $gen->generateFromProductUrl('https://rachidd.com/produto/produto-stub-dip', '', ['Casa & Ferramentas']);
+        @unlink($tmpCfg);
+        $this->assertTrue($res['success']);
+        $this->assertStringContainsString('Produto Stub DIP', $res['draft']['title']);
+
+        // 2. Substituir BlogAiConfigurationInterface e BlogAiProviderTesterInterface no BlogAdminController (zero method_exists)
+        $session = $this->createMock(SessionManagerInterface::class);
+        $session->method('getCsrfToken')->willReturn('tok_dip');
+        $fakeConfig = new class implements \DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface {
+            public bool $saved = false;
+            public function resolveActiveProvider(): string { return 'openai'; }
+            public function getAiConfigSummary(): array
+            {
+                return [
+                    'active_provider' => 'openai',
+                    'active_label'    => 'OpenAI (ChatGPT)',
+                    'active_model'    => 'gpt-4o-mini',
+                    'active_ready'    => true,
+                    'providers'       => [],
+                ];
+            }
+            public function saveMultiProviderConfig(array $input): bool { $this->saved = true; return true; }
+        };
+        $fakeTester = new class implements \DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface {
+            public function testProviderConnection(string $provider, string $overrideApiKey = '', string $overrideModel = ''): array
+            {
+                return ['success' => true, 'provider' => $provider, 'model' => 'gpt-4o-mini', 'latency_ms' => 42, 'message' => 'OK stub'];
+            }
+        };
+
+        $ctrl = new BlogAdminController(
+            repo: $this->repo,
+            session: $session,
+            aiConfig: $fakeConfig,
+            aiTester: $fakeTester
+        );
+        $ctrl->saveAiSettings(new Request(request: ['csrf_token' => 'tok_dip', 'provider' => 'openai']));
+        $this->assertTrue($fakeConfig->saved);
+
+        $testResp = $ctrl->testAiConnection(new Request(request: ['csrf_token' => 'tok_dip', 'provider' => 'openai']));
+        $this->assertSame(200, $testResp->getStatusCode());
+        $this->assertStringContainsString('OK stub', $testResp->getContent());
     }
 
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void

@@ -77,7 +77,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new ContentBlockValidator();
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor {
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface {
             $pdo = null;
             try {
                 $db = $runtime->getLink('core.db');
@@ -92,12 +92,16 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($pdo);
         });
 
-        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface {
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService {
             return new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
-                extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor::class),
+                extractor: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class),
                 validator: $runtime->make(ContentBlockValidator::class)
             );
         });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class));
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class));
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class, static fn () => $runtime->make(\DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService::class));
 
         $runtime->singleton(BlockStyleRendererInterface::class, static function (): BlockStyleRendererInterface {
             return new BlogBlockStyleRenderer();
@@ -141,9 +145,9 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 dateFormatter: $runtime->make(BlogDateFormatter::class),
                 viewRenderer: $runtime->make(BlogViewRenderer::class),
                 blockValidator: $runtime->make(ContentBlockValidator::class),
-                articleGenerator: $runtime->has(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class)
-                    ? $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class)
-                    : null
+                articleGenerator: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface::class),
+                aiConfig: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class),
+                aiTester: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface::class)
             );
         });
 
@@ -181,7 +185,6 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/admin/blog/{id}/edit', [BlogAdminController::class, 'edit'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/save', [BlogAdminController::class, 'save'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-generate', [BlogAdminController::class, 'aiGenerate'], 'domain_blog', ['admin']);
-            $router->addRoute('POST', '/admin/blog/ai-config', [BlogAdminController::class, 'saveAiConfig'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/ai-settings', [BlogAdminController::class, 'aiSettings'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-settings/save', [BlogAdminController::class, 'saveAiSettings'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-settings/test', [BlogAdminController::class, 'testAiConnection'], 'domain_blog', ['admin']);
