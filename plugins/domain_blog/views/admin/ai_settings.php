@@ -84,7 +84,7 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
                 'title'       => 'Anthropic (Claude)',
                 'placeholder' => 'sk-ant-...',
                 'models'      => 'Ex.: claude-sonnet-4-20250514, claude-3-5-haiku-latest',
-                'suggestions' => ['claude-sonnet-4-20250514', 'claude-3-5-haiku-latest', 'claude-3-5-sonnet-latest'],
+                'suggestions' => ['claude-sonnet-4-20250514', 'claude-3-5-haiku-latest'],
                 'hint'        => 'Obtenha sua API Key em console.anthropic.com.',
             ],
         ];
@@ -155,7 +155,7 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
 
     <section style="margin-top: 22px; background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.12); border-radius: 10px; padding: 14px 16px; font-size: 12.5px; color: #94a3b8; line-height: 1.6;">
         <strong style="color: #fde68a;">📐 Linguagem da Régua de Blocos ensinada à IA:</strong>
-        todos os provedores recebem o contrato formal dos blocos do DomainBlog (<code>heading</code>, <code>paragraph</code>, <code>divider</code>, <code>image</code>, <code>image_carousel</code>, <code>table</code>, <code>product_offer</code>, <code>pros_cons</code>, <code>faq</code> e <code>cta_banner</code>), com validação obrigatória pelo <code>ContentBlockValidator</code> e blindagem de URLs/preços reais do produto. O artigo sempre carrega como rascunho no editor para você revisar e editar livremente.
+        todos os provedores recebem o contrato formal dos 11 blocos do DomainBlog (<code>heading</code>, <code>paragraph</code>, <code>divider</code>, <code>image</code>, <code>image_carousel</code>, <code>video</code>, <code>table</code>, <code>product_offer</code>, <code>pros_cons</code>, <code>faq</code> e <code>cta_banner</code>), com validação obrigatória pelo <code>ContentBlockValidator</code> e blindagem de URLs/preços reais do produto. O artigo sempre carrega como rascunho no editor para você revisar e editar livremente.
     </section>
 </div>
 
@@ -228,6 +228,10 @@ window.dblogTestAiProvider = async function (provider) {
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             body: fd
         });
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json')) {
+            throw new Error('Sessão expirada ou resposta inesperada do servidor (HTTP ' + resp.status + '). Recarregue a página.');
+        }
         const data = await resp.json();
         const msg = data.message || (data.success ? '✅ Conexão OK!' : '❌ Falha na conexão.');
         dblogNotifyToast(msg, data.success ? 'success' : 'error');
@@ -238,7 +242,7 @@ window.dblogTestAiProvider = async function (provider) {
             box.textContent = msg;
         }
     } catch (err) {
-        const errMsg = '❌ Erro de rede ao testar conexão.';
+        const errMsg = (err && err.message) ? ('❌ ' + err.message) : '❌ Erro de rede ao testar conexão.';
         dblogNotifyToast(errMsg, 'error');
         if (box) {
             box.style.background = 'rgba(239,68,68,0.14)';

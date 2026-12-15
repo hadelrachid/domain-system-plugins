@@ -1065,11 +1065,19 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             selectedIndex = blocks.length ? 0 : null;
             renderBlocks();
             syncSelectionUi();
-            const previewWrap = document.getElementById('dblogPreviewPanel');
-            if (previewWrap && previewWrap.style.display !== 'none' && typeof window.renderWebPreview === 'function') {
-                window.renderWebPreview();
+            const previewWrap = document.getElementById('dblogWebPreview');
+            if (previewWrap && previewWrap.style.display !== 'none' && typeof renderWebPreview === 'function') {
+                renderWebPreview();
             }
         }
+    }
+
+    async function parseJsonSafe(resp) {
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json')) {
+            throw new Error('Sessão expirada ou resposta inesperada do servidor (HTTP ' + resp.status + '). Recarregue a página.');
+        }
+        return await resp.json();
     }
 
     window.dblogToggleBlueprintBox = function () {
@@ -1100,7 +1108,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 body: fd
             });
-            const data = await resp.json();
+            const data = await parseJsonSafe(resp);
             if (!data.success || !data.prompt) {
                 showAiFeedback(data.message || 'Não foi possível montar o Prompt Kit.', false);
                 return;
@@ -1138,7 +1146,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 showAiFeedback('⚠️ Seu navegador bloqueou a cópia automática. O Prompt Kit foi aberto na caixa abaixo já selecionado — pressione Ctrl+C.', false);
             }
         } catch (err) {
-            showAiFeedback('Erro de conexão ao gerar o Prompt Kit.', false);
+            showAiFeedback((err && err.message) ? err.message : 'Erro de conexão ao gerar o Prompt Kit.', false);
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = '📋 Copiar Prompt Kit (Zero API)'; }
         }
@@ -1169,7 +1177,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 body: fd
             });
-            const data = await resp.json();
+            const data = await parseJsonSafe(resp);
             if (!data.success || !data.draft) {
                 showAiFeedback(data.message || 'Blueprint JSON inválido.', false);
                 return;
@@ -1180,7 +1188,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             if (ta) ta.value = '';
             showAiFeedback(data.message || '🧩 Blueprint montado no editor!', true);
         } catch (err) {
-            showAiFeedback('Erro de conexão ao validar o Blueprint JSON.', false);
+            showAiFeedback((err && err.message) ? err.message : 'Erro de conexão ao validar o Blueprint JSON.', false);
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = '🧩 Montar Blocos no Editor'; }
         }
@@ -1212,7 +1220,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 body: fd
             });
-            const data = await resp.json();
+            const data = await parseJsonSafe(resp);
             if (!data.success || !data.draft) {
                 showAiFeedback(data.message || 'Não foi possível gerar o rascunho.', false);
                 return;
@@ -1224,7 +1232,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 !isFallback
             );
         } catch (err) {
-            showAiFeedback('Erro de conexão ao gerar rascunho. Tente novamente.', false);
+            showAiFeedback((err && err.message) ? err.message : 'Erro de conexão ao gerar rascunho. Tente novamente.', false);
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = '✨ Gerar Rascunho'; }
         }
