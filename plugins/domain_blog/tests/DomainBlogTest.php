@@ -523,6 +523,29 @@ final class DomainBlogTest extends TestCase
         $this->assertSame('sk-p••••••WXYZ', $summary['providers']['openai']['masked_key']);
         $this->assertTrue($summary['providers']['anthropic']['has_key']);
         $this->assertSame('sk-a••••••ET99', $summary['providers']['anthropic']['masked_key']);
+
+        // Testa testProviderConnection: sem chave -> erro claro; com chave override -> sucesso
+        $testGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+            extractor: $extractor,
+            configFile: $tmpCfg,
+            aiCaller: static function (string $prov, string $key, string $model, string $prompt): string {
+                if ($key === 'BAD_KEY') {
+                    throw new \RuntimeException('API key not valid');
+                }
+                return '{"ok":true}';
+            }
+        );
+        $missing = $testGen->testProviderConnection('gemini');
+        $this->assertFalse($missing['success']);
+        $this->assertStringContainsString('Nenhuma API Key', $missing['message']);
+
+        $ok = $testGen->testProviderConnection('openai', 'sk-valid-123', 'gpt-4o-mini');
+        $this->assertTrue($ok['success']);
+        $this->assertStringContainsString('Conexão OK', $ok['message']);
+
+        $bad = $testGen->testProviderConnection('anthropic', 'BAD_KEY', 'claude-3-5-sonnet-latest');
+        $this->assertFalse($bad['success']);
+        $this->assertStringContainsString('API key not valid', $bad['message']);
     }
 
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void

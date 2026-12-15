@@ -983,7 +983,15 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         if (box) box.style.display = (box.style.display === 'none' || box.style.display === '') ? 'block' : 'none';
     };
 
-    function showAiFeedback(msg, ok) {
+    function showAiFeedback(msg, ok, silentToast) {
+        if (!silentToast) {
+            const t = ok ? 'success' : 'error';
+            if (window.DS && window.DS.ui && typeof window.DS.ui.toast === 'function') {
+                window.DS.ui.toast(msg, t);
+            } else if (typeof window.showToastFeedback === 'function') {
+                window.showToastFeedback(msg, t);
+            }
+        }
         const fb = document.getElementById('dblogAiFeedback');
         if (!fb) return;
         fb.style.display = 'block';

@@ -184,6 +184,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/blog/ai-config', [BlogAdminController::class, 'saveAiConfig'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/ai-settings', [BlogAdminController::class, 'aiSettings'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/ai-settings/save', [BlogAdminController::class, 'saveAiSettings'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/ai-settings/test', [BlogAdminController::class, 'testAiConnection'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/toggle-pause', [BlogAdminController::class, 'togglePause'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/delete', [BlogAdminController::class, 'delete'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/categories', [BlogAdminController::class, 'categories'], 'domain_blog', ['admin']);

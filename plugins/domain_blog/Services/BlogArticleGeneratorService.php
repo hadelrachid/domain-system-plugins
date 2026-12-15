@@ -184,6 +184,76 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
     }
 
     /**
+     * Testa a conexão real com a API do provedor escolhido (Gemini, OpenAI ou Anthropic).
+     * Aceita chave/modelo digitados no formulário antes de salvar ou usa o token já guardado.
+     *
+     * @return array{success: bool, provider: string, model: string, latency_ms: int, message: string}
+     */
+    public function testProviderConnection(
+        string $provider,
+        string $overrideApiKey = '',
+        string $overrideModel = ''
+    ): array {
+        $p = strtolower(trim($provider));
+        if (!in_array($p, [self::PROVIDER_GEMINI, self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC], true)) {
+            return [
+                'success'    => false,
+                'provider'   => $p,
+                'model'      => '',
+                'latency_ms' => 0,
+                'message'    => 'Provedor de IA inválido para teste de conexão.',
+            ];
+        }
+
+        $label = self::PROVIDER_LABELS[$p] ?? ucfirst($p);
+        $apiKey = trim($overrideApiKey) !== '' ? trim($overrideApiKey) : $this->resolveProviderApiKey($p);
+        $model = trim($overrideModel) !== '' ? trim($overrideModel) : $this->resolveProviderModel($p);
+
+        if ($apiKey === '') {
+            return [
+                'success'    => false,
+                'provider'   => $p,
+                'model'      => $model,
+                'latency_ms' => 0,
+                'message'    => "Nenhuma API Key configurada para {$label}. Cole sua chave no campo ou salve antes de testar.",
+            ];
+        }
+
+        $start = microtime(true);
+        try {
+            $resp = $this->callProvider($p, $apiKey, $model, 'Responda exatamente este JSON: {"ok":true}');
+            $latencyMs = (int)round((microtime(true) - $start) * 1000);
+
+            if (!is_string($resp) || trim($resp) === '') {
+                return [
+                    'success'    => false,
+                    'provider'   => $p,
+                    'model'      => $model,
+                    'latency_ms' => $latencyMs,
+                    'message'    => "{$label} ({$model}) respondeu vazio ({$latencyMs} ms). Verifique o modelo informado.",
+                ];
+            }
+
+            return [
+                'success'    => true,
+                'provider'   => $p,
+                'model'      => $model,
+                'latency_ms' => $latencyMs,
+                'message'    => "✅ Conexão OK com {$label} ({$model}) em {$latencyMs} ms!",
+            ];
+        } catch (Throwable $e) {
+            $latencyMs = (int)round((microtime(true) - $start) * 1000);
+            return [
+                'success'    => false,
+                'provider'   => $p,
+                'model'      => $model,
+                'latency_ms' => $latencyMs,
+                'message'    => "❌ Falha ao conectar em {$label} ({$model}): " . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Salva configuração multi-provedor de forma persistente.
      * Chaves deixadas em branco preservam o token já salvo (só remove se clear_{provider} = true).
      *

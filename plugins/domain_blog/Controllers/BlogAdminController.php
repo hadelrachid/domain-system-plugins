@@ -302,6 +302,26 @@ final class BlogAdminController
     }
 
     /**
+     * Endpoint AJAX (POST /admin/blog/ai-settings/test): testa conexão real com Gemini, ChatGPT ou Claude.
+     */
+    public function testAiConnection(Request $request): ResponseInterface
+    {
+        if (!$this->validateCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança inválido.'], 403);
+        }
+        if ($this->articleGenerator === null || !method_exists($this->articleGenerator, 'testProviderConnection')) {
+            return new JsonResponse(['success' => false, 'message' => 'Serviço de teste de IA indisponível.'], 503);
+        }
+
+        $provider = strtolower(trim((string)$request->input('provider', '')));
+        $overrideKey = trim((string)$request->input('api_key', ''));
+        $overrideModel = trim((string)$request->input('model', ''));
+
+        $res = $this->articleGenerator->testProviderConnection($provider, $overrideKey, $overrideModel);
+        return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function resolveAiSummary(): array
