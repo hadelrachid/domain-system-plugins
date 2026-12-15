@@ -88,16 +88,21 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     <?php endif; ?>
 
     <!-- Assistente IA: Gera Rascunho Estruturado pelo Link do Produto (100% editável pelo humano) -->
-    <?php $aiKeyReady = !empty($aiHasKey); $aiModelName = (string)($aiModel ?? 'gemini-2.5-flash'); ?>
+    <?php
+    $aiCfgSummary = (isset($aiSummary) && is_array($aiSummary)) ? $aiSummary : [];
+    $aiKeyReady = !empty($aiCfgSummary['active_ready']);
+    $aiActiveLabel = (string)($aiCfgSummary['active_label'] ?? 'Modo Estruturado Local');
+    $aiModelName = (string)($aiCfgSummary['active_model'] ?? ($aiModel ?? 'local'));
+    ?>
     <section style="background: linear-gradient(135deg, rgba(124,58,237,0.12), rgba(212,175,55,0.08)); border: 1px solid rgba(212,175,55,0.35); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="color: #fde68a; font-size: 13.5px;">✨ Assistente IA — Gerar Rascunho pelo Link do Produto</strong>
                 <span id="dblogAiStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; <?= $aiKeyReady ? 'background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45);' : 'background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);' ?>">
-                    <?= $aiKeyReady ? ('Gemini IA Ativo (' . $esc($aiModelName) . ')') : 'Modo Estruturado Local (sem chave Gemini)' ?>
+                    <?= $aiKeyReady ? ($esc($aiActiveLabel) . ' (' . $esc($aiModelName) . ')') : $esc($aiActiveLabel) ?>
                 </span>
             </div>
-            <button type="button" onclick="dblogToggleAiConfig()" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer;">⚙️ Configurar Gemini API</button>
+            <a href="<?= $esc($baseUrl) ?>/admin/blog/ai-settings" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; text-decoration: none;">🤖 Configurar IA</a>
         </div>
 
         <div style="display: grid; grid-template-columns: 2fr 1.2fr auto; gap: 8px; align-items: end;">
@@ -113,20 +118,6 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         </div>
 
         <div id="dblogAiFeedback" style="display: none; margin-top: 10px; padding: 9px 12px; border-radius: 6px; font-size: 12.5px;"></div>
-
-        <div id="dblogAiConfigBox" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,0.15);">
-            <div style="display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; align-items: end;">
-                <div>
-                    <label style="display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px;">Chave Gemini API (Google AI Studio — deixe vazio para usar modo local)</label>
-                    <input type="password" id="dblogAiKeyInput" placeholder="AIza..." autocomplete="off" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 7px 10px; border-radius: 6px; box-sizing: border-box; font-size: 12.5px;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px;">Modelo Gemini</label>
-                    <input type="text" id="dblogAiModelInput" value="<?= $esc($aiModelName) ?>" placeholder="gemini-2.5-flash" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 7px 10px; border-radius: 6px; box-sizing: border-box; font-size: 12.5px;">
-                </div>
-                <button type="button" onclick="dblogSaveAiConfig()" style="background: rgba(16,185,129,0.22); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">💾 Salvar Chave</button>
-            </div>
-        </div>
     </section>
 
     <form id="dblogEditorForm" action="<?= $esc($baseUrl) ?>/admin/blog/save" method="POST" style="display: grid; gap: 18px;">

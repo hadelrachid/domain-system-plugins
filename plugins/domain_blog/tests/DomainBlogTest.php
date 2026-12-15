@@ -485,6 +485,46 @@ final class DomainBlogTest extends TestCase
         $this->assertSame(129.90, (float)$offerBlock['data']['was_price_brl']);
     }
 
+    public function testMultiProviderAiSettingsPreservesSavedTokensAndSwitchesProviders(): void
+    {
+        $extractor = new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($this->pdo);
+        $tmpCfg = sys_get_temp_dir() . '/dblog_ai_multi_' . uniqid() . '.json';
+        $gen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+            extractor: $extractor,
+            configFile: $tmpCfg
+        );
+
+        // Salva Gemini e OpenAI de uma só vez
+        $this->assertTrue($gen->saveMultiProviderConfig([
+            'provider'       => 'openai',
+            'gemini_api_key' => 'AIzaSy1234567890ABCD',
+            'gemini_model'   => 'gemini-2.5-flash',
+            'openai_api_key' => 'sk-proj-99998888WXYZ',
+            'openai_model'   => 'gpt-4o-mini',
+        ]));
+
+        // Troca apenas para Claude (deixando gemini_api_key e openai_api_key em branco) -> deve PRESERVAR os tokens antigos!
+        $this->assertTrue($gen->saveMultiProviderConfig([
+            'provider'          => 'anthropic',
+            'gemini_api_key'    => '',
+            'openai_api_key'    => '',
+            'anthropic_api_key' => 'sk-ant-api03-SECRET99',
+            'anthropic_model'   => 'claude-3-5-sonnet-latest',
+        ]));
+
+        $summary = $gen->getAiConfigSummary();
+        @unlink($tmpCfg);
+
+        $this->assertSame('anthropic', $summary['active_provider']);
+        $this->assertTrue($summary['active_ready']);
+        $this->assertTrue($summary['providers']['gemini']['has_key']);
+        $this->assertSame('AIza••••••ABCD', $summary['providers']['gemini']['masked_key']);
+        $this->assertTrue($summary['providers']['openai']['has_key']);
+        $this->assertSame('sk-p••••••WXYZ', $summary['providers']['openai']['masked_key']);
+        $this->assertTrue($summary['providers']['anthropic']['has_key']);
+        $this->assertSame('sk-a••••••ET99', $summary['providers']['anthropic']['masked_key']);
+    }
+
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void
     {
         $catRepo = new PdoBlogCategoryRepository($this->pdo, false);

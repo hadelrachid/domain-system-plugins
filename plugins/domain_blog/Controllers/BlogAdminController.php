@@ -204,6 +204,8 @@ final class BlogAdminController
         $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
         [$flashSuccess, $flashError] = $this->consumeFlash();
 
+        $aiSummary = $this->resolveAiSummary();
+
         return new ViewResponse($this->viewRenderer->render(dirname(__DIR__) . '/views/admin/editor.php', [
             'baseUrl'      => $baseUrl,
             'post'         => new BlogPostDto(title: '', slug: '', type: $defaultType),
@@ -211,8 +213,9 @@ final class BlogAdminController
             'csrfToken'    => $this->session->getCsrfToken(),
             'flashSuccess' => $flashSuccess,
             'flashError'   => $flashError,
-            'aiHasKey'     => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'hasGeminiApiKey') ? (bool)$this->articleGenerator->hasGeminiApiKey() : false,
-            'aiModel'      => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'resolveGeminiModel') ? (string)$this->articleGenerator->resolveGeminiModel() : 'gemini-2.5-flash',
+            'aiSummary'    => $aiSummary,
+            'aiHasKey'     => !empty($aiSummary['active_ready']),
+            'aiModel'      => (string)($aiSummary['active_model'] ?? 'gemini-2.5-flash'),
         ]), true);
     }
 
@@ -227,6 +230,7 @@ final class BlogAdminController
         }
         $categories = $this->categoryRepo !== null ? $this->categoryRepo->listAll() : [];
         [$flashSuccess, $flashError] = $this->consumeFlash();
+        $aiSummary = $this->resolveAiSummary();
 
         return new ViewResponse($this->viewRenderer->render(dirname(__DIR__) . '/views/admin/editor.php', [
             'baseUrl'      => $baseUrl,
@@ -235,9 +239,86 @@ final class BlogAdminController
             'csrfToken'    => $this->session->getCsrfToken(),
             'flashSuccess' => $flashSuccess,
             'flashError'   => $flashError,
-            'aiHasKey'     => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'hasGeminiApiKey') ? (bool)$this->articleGenerator->hasGeminiApiKey() : false,
-            'aiModel'      => $this->articleGenerator !== null && method_exists($this->articleGenerator, 'resolveGeminiModel') ? (string)$this->articleGenerator->resolveGeminiModel() : 'gemini-2.5-flash',
+            'aiSummary'    => $aiSummary,
+            'aiHasKey'     => !empty($aiSummary['active_ready']),
+            'aiModel'      => (string)($aiSummary['active_model'] ?? 'gemini-2.5-flash'),
         ]), true);
+    }
+
+    /**
+     * Página dedicada de configuração de IA no submenu do Blog: GET /admin/blog/ai-settings
+     */
+    public function aiSettings(Request $request): ResponseInterface
+    {
+        $baseUrl = $this->resolveBaseUrl();
+        [$flashSuccess, $flashError] = $this->consumeFlash();
+
+        return new ViewResponse($this->viewRenderer->render(dirname(__DIR__) . '/views/admin/ai_settings.php', [
+            'baseUrl'      => $baseUrl,
+            'csrfToken'    => $this->session->getCsrfToken(),
+            'aiSummary'    => $this->resolveAiSummary(),
+            'flashSuccess' => $flashSuccess,
+            'flashError'   => $flashError,
+        ]), true);
+    }
+
+    /**
+     * Salva provedor ativo e tokens/API Keys (Gemini, ChatGPT, Claude): POST /admin/blog/ai-settings/save
+     */
+    public function saveAiSettings(Request $request): ResponseInterface
+    {
+        $baseUrl = $this->resolveBaseUrl();
+        if (!$this->validateCsrf($request)) {
+            $this->session->set('flash_error', 'Token de segurança inválido.');
+            return Response::redirect($baseUrl . '/admin/blog/ai-settings');
+        }
+        if ($this->articleGenerator === null || !method_exists($this->articleGenerator, 'saveMultiProviderConfig')) {
+            $this->session->set('flash_error', 'Serviço de configuração de IA indisponível.');
+            return Response::redirect($baseUrl . '/admin/blog/ai-settings');
+        }
+
+        $ok = (bool)$this->articleGenerator->saveMultiProviderConfig([
+            'provider'            => (string)$request->input('provider', 'gemini'),
+            'gemini_api_key'      => (string)$request->input('gemini_api_key', ''),
+            'gemini_model'        => (string)$request->input('gemini_model', ''),
+            'clear_gemini_key'    => $request->input('clear_gemini_key', '') !== '',
+            'openai_api_key'      => (string)$request->input('openai_api_key', ''),
+            'openai_model'        => (string)$request->input('openai_model', ''),
+            'clear_openai_key'    => $request->input('clear_openai_key', '') !== '',
+            'anthropic_api_key'   => (string)$request->input('anthropic_api_key', ''),
+            'anthropic_model'     => (string)$request->input('anthropic_model', ''),
+            'clear_anthropic_key' => $request->input('clear_anthropic_key', '') !== '',
+        ]);
+
+        if ($ok) {
+            $summary = $this->resolveAiSummary();
+            $label = (string)($summary['active_label'] ?? 'IA');
+            $this->session->set('flash_success', "✅ Configurações de IA salvas! Provedor ativo: {$label}.");
+        } else {
+            $this->session->set('flash_error', 'Não foi possível gravar o arquivo de configuração de IA.');
+        }
+
+        return Response::redirect($baseUrl . '/admin/blog/ai-settings');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function resolveAiSummary(): array
+    {
+        if ($this->articleGenerator !== null && method_exists($this->articleGenerator, 'getAiConfigSummary')) {
+            $res = $this->articleGenerator->getAiConfigSummary();
+            if (is_array($res)) {
+                return $res;
+            }
+        }
+        return [
+            'active_provider' => 'local',
+            'active_label'    => 'Modo Estruturado Local (sem API Key)',
+            'active_model'    => 'local',
+            'active_ready'    => false,
+            'providers'       => [],
+        ];
     }
 
     /**
