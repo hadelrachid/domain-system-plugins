@@ -221,7 +221,7 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
 
         $start = microtime(true);
         try {
-            $resp = $this->callProvider($p, $apiKey, $model, 'Responda exatamente este JSON: {"ok":true}');
+            $resp = $this->callProvider($p, $apiKey, $model, 'Responda exatamente este JSON: {"ok":true}', 12);
             $latencyMs = (int)round((microtime(true) - $start) * 1000);
 
             if (!is_string($resp) || trim($resp) === '') {
@@ -306,7 +306,11 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         if ($encoded === false) {
             return false;
         }
-        return @file_put_contents($path, $encoded . "\n", LOCK_EX) !== false;
+        $written = @file_put_contents($path, $encoded . "\n", LOCK_EX) !== false;
+        if ($written) {
+            @chmod($path, 0600);
+        }
+        return $written;
     }
 
     /**
@@ -400,7 +404,7 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         return $root . '/config/plugins/domain_blog.json';
     }
 
-    private function callProvider(string $provider, string $apiKey, string $model, string $prompt): ?string
+    private function callProvider(string $provider, string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
     {
         if ($this->aiCaller !== null) {
             $ref = new \ReflectionFunction(\Closure::fromCallable($this->aiCaller));
@@ -411,18 +415,18 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         }
 
         return match ($provider) {
-            self::PROVIDER_OPENAI    => $this->callOpenAi($apiKey, $model, $prompt),
-            self::PROVIDER_ANTHROPIC => $this->callAnthropic($apiKey, $model, $prompt),
-            default                  => $this->callGemini($apiKey, $model, $prompt),
+            self::PROVIDER_OPENAI    => $this->callOpenAi($apiKey, $model, $prompt, $timeout),
+            self::PROVIDER_ANTHROPIC => $this->callAnthropic($apiKey, $model, $prompt, $timeout),
+            default                  => $this->callGemini($apiKey, $model, $prompt, $timeout),
         };
     }
 
-    private function callGemini(string $apiKey, string $model, string $prompt): ?string
+    private function callGemini(string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
     {
+        // Envia a chave via header oficial x-goog-api-key (nunca na query string da URL)
         $endpoint = sprintf(
-            'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
-            rawurlencode($model),
-            rawurlencode($apiKey)
+            'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent',
+            rawurlencode($model)
         );
         $decoded = $this->postJson($endpoint, [
             'contents'         => [['parts' => [['text' => $prompt]]]],
@@ -430,13 +434,29 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
                 'temperature'      => 0.65,
                 'responseMimeType' => 'application/json',
             ],
-        ], ['Content-Type: application/json']);
+        ], [
+            'Content-Type: application/json',
+            'x-goog-api-key: ' . $apiKey,
+        ], $timeout, $apiKey);
 
-        $text = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? null;
-        return is_string($text) ? $text : null;
+        $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
+        if (!is_array($parts)) {
+            return null;
+        }
+        // Ignora partes de raciocínio (thought: true) de modelos Gemini 2.5
+        $chunks = [];
+        foreach ($parts as $part) {
+            if (!is_array($part) || !empty($part['thought'])) {
+                continue;
+            }
+            if (isset($part['text']) && is_string($part['text']) && $part['text'] !== '') {
+                $chunks[] = $part['text'];
+            }
+        }
+        return $chunks !== [] ? implode("\n", $chunks) : null;
     }
 
-    private function callOpenAi(string $apiKey, string $model, string $prompt): ?string
+    private function callOpenAi(string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
     {
         $decoded = $this->postJson('https://api.openai.com/v1/chat/completions', [
             'model'           => $model,
@@ -449,17 +469,18 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         ], [
             'Content-Type: application/json',
             'Authorization: Bearer ' . $apiKey,
-        ]);
+        ], $timeout, $apiKey);
 
         $text = $decoded['choices'][0]['message']['content'] ?? null;
         return is_string($text) ? $text : null;
     }
 
-    private function callAnthropic(string $apiKey, string $model, string $prompt): ?string
+    private function callAnthropic(string $apiKey, string $model, string $prompt, int $timeout = 35): ?string
     {
         $decoded = $this->postJson('https://api.anthropic.com/v1/messages', [
             'model'      => $model,
             'max_tokens' => 4096,
+            'system'     => 'Você é o redator-chefe de SEO do DomainBlog. Responda EXCLUSIVAMENTE com um único objeto JSON válido, sem texto antes ou depois.',
             'messages'   => [
                 ['role' => 'user', 'content' => $prompt],
             ],
@@ -467,10 +488,18 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
             'Content-Type: application/json',
             'x-api-key: ' . $apiKey,
             'anthropic-version: 2023-06-01',
-        ]);
+        ], $timeout, $apiKey);
 
-        $text = $decoded['content'][0]['text'] ?? null;
-        return is_string($text) ? $text : null;
+        $blocks = $decoded['content'] ?? [];
+        if (!is_array($blocks)) {
+            return null;
+        }
+        foreach ($blocks as $blk) {
+            if (is_array($blk) && ($blk['type'] ?? '') === 'text' && isset($blk['text']) && is_string($blk['text'])) {
+                return $blk['text'];
+            }
+        }
+        return null;
     }
 
     /**
@@ -478,7 +507,7 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
      * @param list<string> $headers
      * @return array<string, mixed>
      */
-    private function postJson(string $endpoint, array $payload, array $headers): array
+    private function postJson(string $endpoint, array $payload, array $headers, int $timeout = 35, string $secretToRedact = ''): array
     {
         if (!function_exists('curl_init')) {
             throw new \RuntimeException('Extensão cURL indisponível no PHP.');
@@ -493,8 +522,8 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 35,
-            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT        => max(5, min(60, $timeout)),
+            CURLOPT_CONNECTTIMEOUT => min(8, max(3, $timeout)),
             CURLOPT_HTTPHEADER     => $headers,
         ]);
 
@@ -504,7 +533,8 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
         curl_close($ch);
 
         if (!is_string($raw) || $curlErr !== '') {
-            throw new \RuntimeException('Erro de rede na API de IA: ' . $curlErr);
+            $safeErr = $secretToRedact !== '' ? str_replace($secretToRedact, '[REDACTED]', $curlErr) : $curlErr;
+            throw new \RuntimeException('Erro de rede na API de IA: ' . $safeErr);
         }
 
         $decoded = json_decode($raw, true);
@@ -512,6 +542,9 @@ final class BlogArticleGeneratorService implements BlogArticleGeneratorInterface
             $errMsg = is_array($decoded)
                 ? (string)($decoded['error']['message'] ?? ($decoded['message'] ?? "HTTP {$httpCode}"))
                 : "HTTP {$httpCode}";
+            if ($secretToRedact !== '') {
+                $errMsg = str_replace($secretToRedact, '[REDACTED]', $errMsg);
+            }
             throw new \RuntimeException($errMsg);
         }
 
@@ -562,7 +595,7 @@ Cada item em "blocks" DEVE ser {"type": "...", "data": {...}} seguindo um destes
 2. "paragraph": {"text": "Parágrafo envolvente. Aceita **negrito** e listas com '- item'"}
 3. "divider": {"variant": "gold" | "subtle" | "dots"}
 4. "image": {"url": "URL real do produto", "alt": "Texto alt SEO", "caption": "Legenda"}
-5. "image_carousel": {"slides": [{"url": "URL real", "alt": "Alt SEO", "caption": "Legenda"}], "caption": "Legenda geral"} (use quando houver 2+ imagens reais do produto)
+5. "image_carousel": {"title": "Título/legenda da galeria", "items": [{"url": "URL real do produto", "caption": "Legenda da foto"}]} (use quando houver 2+ imagens reais do produto)
 6. "table": {"caption": "Título da tabela", "headers": ["Coluna 1", "Coluna 2"], "rows": [["Valor 1", "Valor 2"]]}
 7. "product_offer": {"title": "Nome do produto", "product_url": "URL EXATA do produto", "image_url": "URL EXATA da foto principal", "badge": "Selo", "was_price_brl": 0.0, "price_brl": 0.0, "cta_label": "Ver Tamanhos e Comprar Agora →"}
 8. "pros_cons": {"pros": ["Ponto positivo 1", "..."], "cons": ["Ponto de atenção 1", "..."]}
@@ -596,7 +629,20 @@ PROMPT;
         $clean = (string)preg_replace('/^```(?:json)?\s*/i', '', $clean);
         $clean = (string)preg_replace('/\s*```$/', '', $clean);
         $decoded = json_decode($clean, true);
-        return is_array($decoded) ? $decoded : null;
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        // Fallback para modelos (ex.: Claude) que possam incluir texto antes/depois do JSON
+        $firstBrace = strpos($clean, '{');
+        $lastBrace = strrpos($clean, '}');
+        if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
+            $slice = substr($clean, $firstBrace, $lastBrace - $firstBrace + 1);
+            $decoded = json_decode($slice, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return null;
     }
 
     /**
@@ -655,11 +701,37 @@ PROMPT;
             } elseif ($type === 'cta_banner') {
                 $data['cta_url'] = $product['product_url'];
                 $rawBlocks[$idx]['data'] = $data;
+            } elseif ($type === 'image_carousel') {
+                // Normaliza alias "slides" -> "items" e "caption" -> "title" para compatibilidade total
+                if (empty($data['items']) && !empty($data['slides']) && is_array($data['slides'])) {
+                    $data['items'] = $data['slides'];
+                    unset($data['slides']);
+                }
+                if (empty($data['title']) && !empty($data['caption']) && is_string($data['caption'])) {
+                    $data['title'] = $data['caption'];
+                    unset($data['caption']);
+                }
+                $rawBlocks[$idx]['data'] = $data;
             }
         }
 
-        $validated = $this->validator->validateAndHydrate($rawBlocks);
-        $blocksOut = array_map(static fn ($dto): array => $dto->toArray(), $validated);
+        // Valida bloco a bloco: 1 bloco malformado da IA é descartado sem jogar fora o artigo inteiro
+        $blocksOut = [];
+        foreach ($rawBlocks as $blk) {
+            if (!is_array($blk)) {
+                continue;
+            }
+            try {
+                $one = $this->validator->validateAndHydrate([$blk]);
+                if (isset($one[0])) {
+                    $arr = $one[0]->toArray();
+                    $arr['position'] = count($blocksOut);
+                    $blocksOut[] = $arr;
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
 
         return [
             'title'           => $title,
@@ -717,19 +789,18 @@ PROMPT;
         ];
 
         if (count($images) >= 2) {
-            $slides = [];
+            $items = [];
             foreach (array_slice($images, 0, 8) as $idx => $imgUrl) {
-                $slides[] = [
+                $items[] = [
                     'url'     => $imgUrl,
-                    'alt'     => "{$prodTitle} — foto " . ($idx + 1),
                     'caption' => "Detalhe " . ($idx + 1) . " — {$prodTitle}",
                 ];
             }
             $blocks[] = [
                 'type' => 'image_carousel',
                 'data' => [
-                    'slides'  => $slides,
-                    'caption' => "Galeria real de fotos — {$prodTitle}",
+                    'title' => "Galeria real de fotos — {$prodTitle}",
+                    'items' => $items,
                 ],
             ];
         } elseif ($mainImage !== '') {

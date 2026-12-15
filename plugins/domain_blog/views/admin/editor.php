@@ -90,16 +90,26 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     <!-- Assistente IA: Gera Rascunho Estruturado pelo Link do Produto (100% editável pelo humano) -->
     <?php
     $aiCfgSummary = (isset($aiSummary) && is_array($aiSummary)) ? $aiSummary : [];
+    $aiActiveProvider = (string)($aiCfgSummary['active_provider'] ?? 'local');
     $aiKeyReady = !empty($aiCfgSummary['active_ready']);
     $aiActiveLabel = (string)($aiCfgSummary['active_label'] ?? 'Modo Estruturado Local');
     $aiModelName = (string)($aiCfgSummary['active_model'] ?? ($aiModel ?? 'local'));
+    $aiMissingKey = ($aiActiveProvider !== 'local' && !$aiKeyReady);
+    $aiBadgeStyle = $aiKeyReady
+        ? 'background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45);'
+        : ($aiMissingKey
+            ? 'background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45);'
+            : 'background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);');
+    $aiBadgeText = $aiKeyReady
+        ? ($aiActiveLabel . ' (' . $aiModelName . ')')
+        : ($aiMissingKey ? ($aiActiveLabel . ' — Sem API Key (usando modo local)') : $aiActiveLabel);
     ?>
     <section style="background: linear-gradient(135deg, rgba(124,58,237,0.12), rgba(212,175,55,0.08)); border: 1px solid rgba(212,175,55,0.35); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="color: #fde68a; font-size: 13.5px;">✨ Assistente IA — Gerar Rascunho pelo Link do Produto</strong>
-                <span id="dblogAiStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; <?= $aiKeyReady ? 'background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45);' : 'background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);' ?>">
-                    <?= $aiKeyReady ? ($esc($aiActiveLabel) . ' (' . $esc($aiModelName) . ')') : $esc($aiActiveLabel) ?>
+                <span id="dblogAiStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; <?= $aiBadgeStyle ?>">
+                    <?= $esc($aiBadgeText) ?>
                 </span>
             </div>
             <a href="<?= $esc($baseUrl) ?>/admin/blog/ai-settings" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; text-decoration: none;">🤖 Configurar IA</a>
@@ -978,16 +988,15 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         syncSelectionUi();
     };
 
-    window.dblogToggleAiConfig = function () {
-        const box = document.getElementById('dblogAiConfigBox');
-        if (box) box.style.display = (box.style.display === 'none' || box.style.display === '') ? 'block' : 'none';
-    };
-
     function showAiFeedback(msg, ok, silentToast) {
         if (!silentToast) {
             const t = ok ? 'success' : 'error';
-            if (window.DS && window.DS.ui && typeof window.DS.ui.toast === 'function') {
-                window.DS.ui.toast(msg, t);
+            if (window.DS && window.DS.ui && window.DS.ui.toast) {
+                if (typeof window.DS.ui.toast.show === 'function') {
+                    window.DS.ui.toast.show(msg, t);
+                } else if (typeof window.DS.ui.toast === 'function') {
+                    window.DS.ui.toast(msg, t);
+                }
             } else if (typeof window.showToastFeedback === 'function') {
                 window.showToastFeedback(msg, t);
             }
@@ -1001,35 +1010,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         fb.textContent = msg;
     }
 
-    window.dblogSaveAiConfig = async function () {
-        const keyInput = document.getElementById('dblogAiKeyInput');
-        const modelInput = document.getElementById('dblogAiModelInput');
-        const fd = new FormData();
-        fd.append('csrf_token', <?= json_encode($csrfToken, JSON_UNESCAPED_SLASHES) ?>);
-        fd.append('gemini_api_key', keyInput ? keyInput.value.trim() : '');
-        fd.append('gemini_model', modelInput ? modelInput.value.trim() : 'gemini-2.5-flash');
-        try {
-            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-config', JSON_UNESCAPED_SLASHES) ?>, {
-                method: 'POST',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                body: fd
-            });
-            const data = await resp.json();
-            showAiFeedback(data.message || 'Configuração atualizada.', !!data.success);
-            if (data.success) {
-                const badge = document.getElementById('dblogAiStatusBadge');
-                if (badge) {
-                    badge.textContent = data.has_key ? ('Gemini IA Ativo (' + (data.model || 'gemini-2.5-flash') + ')') : 'Modo Estruturado Local (sem chave Gemini)';
-                }
-                if (keyInput) keyInput.value = '';
-                const box = document.getElementById('dblogAiConfigBox');
-                if (box) box.style.display = 'none';
-            }
-        } catch (err) {
-            showAiFeedback('Erro de conexão ao salvar configuração da IA.', false);
-        }
-    };
-
+    <?php $dblogJsFlags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT; ?>
     window.dblogGenerateFromProductLink = async function () {
         const urlEl = document.getElementById('dblogAiProductUrl');
         const focusEl = document.getElementById('dblogAiFocusPrompt');
@@ -1043,15 +1024,15 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             return;
         }
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando artigo...'; }
-        showAiFeedback('Lendo informações do produto e montando os blocos na régua do DomainBlog...', true);
+        showAiFeedback('Lendo informações do produto e montando os blocos na régua do DomainBlog...', true, true);
 
         const fd = new FormData();
-        fd.append('csrf_token', <?= json_encode($csrfToken, JSON_UNESCAPED_SLASHES) ?>);
+        fd.append('csrf_token', <?= json_encode($csrfToken, $dblogJsFlags) ?>);
         fd.append('product_url', prodUrl);
         fd.append('focus_prompt', focusEl ? focusEl.value.trim() : '');
 
         try {
-            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-generate', JSON_UNESCAPED_SLASHES) ?>, {
+            const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-generate', $dblogJsFlags) ?>, {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 body: fd

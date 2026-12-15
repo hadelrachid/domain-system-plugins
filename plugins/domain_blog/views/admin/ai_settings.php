@@ -141,21 +141,31 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
 
 <script>
 function dblogNotifyToast(msg, type) {
-    if (window.DS && window.DS.ui && typeof window.DS.ui.toast === 'function') {
-        window.DS.ui.toast(msg, type || 'info');
-    } else if (typeof window.showToastFeedback === 'function') {
-        window.showToastFeedback(msg, type || 'info');
+    const t = type || 'info';
+    if (window.DS && window.DS.ui && window.DS.ui.toast) {
+        if (typeof window.DS.ui.toast.show === 'function') {
+            window.DS.ui.toast.show(msg, t);
+            return;
+        }
+        if (typeof window.DS.ui.toast === 'function') {
+            window.DS.ui.toast(msg, t);
+            return;
+        }
+    }
+    if (typeof window.showToastFeedback === 'function') {
+        window.showToastFeedback(msg, t);
     }
 }
 
+<?php $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT; ?>
 <?php if (!empty($flashSuccess)): ?>
 document.addEventListener('DOMContentLoaded', function () {
-    dblogNotifyToast(<?= json_encode((string)$flashSuccess, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>, 'success');
+    dblogNotifyToast(<?= json_encode((string)$flashSuccess, $jsonFlags) ?>, 'success');
 });
 <?php endif; ?>
 <?php if (!empty($flashError)): ?>
 document.addEventListener('DOMContentLoaded', function () {
-    dblogNotifyToast(<?= json_encode((string)$flashError, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>, 'error');
+    dblogNotifyToast(<?= json_encode((string)$flashError, $jsonFlags) ?>, 'error');
 });
 <?php endif; ?>
 
@@ -175,13 +185,13 @@ window.dblogTestAiProvider = async function (provider) {
     }
 
     const fd = new FormData();
-    fd.append('csrf_token', <?= json_encode($csrfToken, JSON_UNESCAPED_SLASHES) ?>);
+    fd.append('csrf_token', <?= json_encode($csrfToken, $jsonFlags) ?>);
     fd.append('provider', provider);
     fd.append('api_key', keyEl ? keyEl.value.trim() : '');
     fd.append('model', modelEl ? modelEl.value.trim() : '');
 
     try {
-        const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-settings/test', JSON_UNESCAPED_SLASHES) ?>, {
+        const resp = await fetch(<?= json_encode($baseUrl . '/admin/blog/ai-settings/test', $jsonFlags) ?>, {
             method: 'POST',
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             body: fd

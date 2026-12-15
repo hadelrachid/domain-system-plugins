@@ -165,7 +165,8 @@ final class ProductPageContextExtractor
      */
     private function fetchFromPublicHtml(string $url, string $slug): ?array
     {
-        if (!$this->isSafePublicHttpUrl($url)) {
+        $resolvedTarget = $this->resolveSafePublicHttpTarget($url);
+        if ($resolvedTarget === null) {
             return null;
         }
 
@@ -175,14 +176,24 @@ final class ProductPageContextExtractor
         } elseif (function_exists('curl_init')) {
             $ch = curl_init($url);
             if ($ch !== false) {
-                curl_setopt_array($ch, [
+                $curlOpts = [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_TIMEOUT        => 8,
                     CURLOPT_CONNECTTIMEOUT => 4,
-                    CURLOPT_USERAGENT      => 'DomainBlog-ArticleAssistant/2.0',
+                    CURLOPT_USERAGENT      => 'DomainBlog-ArticleAssistant/2.1',
                     CURLOPT_MAXREDIRS      => 0,
-                ]);
+                    CURLOPT_MAXFILESIZE    => 2097152,
+                ];
+                if (defined('CURLPROTO_HTTP') && defined('CURLPROTO_HTTPS')) {
+                    $curlOpts[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+                }
+                if ($resolvedTarget['ip'] !== '' && $resolvedTarget['host'] !== '') {
+                    $curlOpts[CURLOPT_RESOLVE] = [
+                        $resolvedTarget['host'] . ':' . $resolvedTarget['port'] . ':' . $resolvedTarget['ip'],
+                    ];
+                }
+                curl_setopt_array($ch, $curlOpts);
                 $res = curl_exec($ch);
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 curl_close($ch);
@@ -272,19 +283,81 @@ final class ProductPageContextExtractor
         return '';
     }
 
-    private function isSafePublicHttpUrl(string $url): bool
+    /**
+     * Valida URL pública contra SSRF (IPv4, IPv6 literal com colchetes, IPv4-mapped IPv6,
+     * DNS A + AAAA em modo fail-closed) e retorna host/porta/IP para fixar via CURLOPT_RESOLVE.
+     *
+     * @return ?array{host: string, port: int, ip: string}
+     */
+    private function resolveSafePublicHttpTarget(string $url): ?array
     {
-        $host = strtolower(trim((string)(parse_url($url, PHP_URL_HOST) ?? '')));
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return null;
+        }
+        $scheme = strtolower(trim((string)($parts['scheme'] ?? '')));
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return null;
+        }
+        $rawHost = strtolower(trim((string)($parts['host'] ?? '')));
+        $host = trim($rawHost, '[]');
         if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return null;
+        }
+        $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'https' ? 443 : 80);
+        if ($port < 1 || $port > 65535) {
+            return null;
+        }
+
+        // IP literal (IPv4 ou IPv6)
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            if (!$this->isPublicIp($host)) {
+                return null;
+            }
+            return ['host' => $host, 'port' => $port, 'ip' => $host];
+        }
+
+        // Domínio: quando há fetcher injetado em testes unitários, evita depender de DNS externo
+        if ($this->httpFetcher !== null) {
+            return ['host' => $host, 'port' => $port, 'ip' => ''];
+        }
+
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        if (!is_array($records) || $records === []) {
+            return null; // fail-closed
+        }
+
+        $firstPublicIp = '';
+        foreach ($records as $rec) {
+            if (!is_array($rec)) {
+                continue;
+            }
+            $ip = trim((string)($rec['ip'] ?? ($rec['ipv6'] ?? '')));
+            if ($ip === '') {
+                continue;
+            }
+            if (!$this->isPublicIp($ip)) {
+                return null;
+            }
+            if ($firstPublicIp === '') {
+                $firstPublicIp = $ip;
+            }
+        }
+
+        return $firstPublicIp !== '' ? ['host' => $host, 'port' => $port, 'ip' => $firstPublicIp] : null;
+    }
+
+    private function isPublicIp(string $ip): bool
+    {
+        $clean = strtolower(trim($ip, '[] '));
+        if ($clean === '' || filter_var($clean, FILTER_VALIDATE_IP) === false) {
             return false;
         }
-        if (filter_var($host, FILTER_VALIDATE_IP)) {
-            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        // Bloqueia IPv4-mapped IPv6 (ex.: ::ffff:127.0.0.1 ou ::ffff:169.254.169.254)
+        if (str_starts_with($clean, '::ffff:')) {
+            $mappedV4 = substr($clean, 7);
+            return filter_var($mappedV4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
         }
-        $resolved = @gethostbyname($host);
-        if ($resolved !== $host && filter_var($resolved, FILTER_VALIDATE_IP)) {
-            return filter_var($resolved, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
-        }
-        return true;
+        return filter_var($clean, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 }

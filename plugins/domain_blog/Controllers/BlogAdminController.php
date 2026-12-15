@@ -293,7 +293,12 @@ final class BlogAdminController
         if ($ok) {
             $summary = $this->resolveAiSummary();
             $label = (string)($summary['active_label'] ?? 'IA');
-            $this->session->set('flash_success', "✅ Configurações de IA salvas! Provedor ativo: {$label}.");
+            $activeProv = (string)($summary['active_provider'] ?? 'local');
+            if ($activeProv !== 'local' && empty($summary['active_ready'])) {
+                $this->session->set('flash_success', "✅ Configurações salvas (Provedor: {$label}). Atenção: cole a API Key desse provedor para ativar a geração por IA.");
+            } else {
+                $this->session->set('flash_success', "✅ Configurações de IA salvas! Provedor ativo: {$label}.");
+            }
         } else {
             $this->session->set('flash_error', 'Não foi possível gravar o arquivo de configuração de IA.');
         }
@@ -317,6 +322,9 @@ final class BlogAdminController
         $overrideKey = trim((string)$request->input('api_key', ''));
         $overrideModel = trim((string)$request->input('model', ''));
 
+        if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
         $res = $this->articleGenerator->testProviderConnection($provider, $overrideKey, $overrideModel);
         return new JsonResponse($res, !empty($res['success']) ? 200 : 422);
     }
@@ -365,6 +373,14 @@ final class BlogAdminController
             foreach ($this->categoryRepo->listAll() as $c) {
                 $catNames[] = $c->name;
             }
+        }
+
+        // Libera lock da sessão PHP e amplia tempo de execução para chamada externa de IA
+        if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
+        if (PHP_SAPI !== 'cli' && function_exists('set_time_limit')) {
+            @set_time_limit(60);
         }
 
         $res = $this->articleGenerator->generateFromProductUrl($productUrl, $focusPrompt, $catNames);

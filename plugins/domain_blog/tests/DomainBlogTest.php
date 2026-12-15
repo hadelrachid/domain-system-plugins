@@ -548,6 +548,91 @@ final class DomainBlogTest extends TestCase
         $this->assertStringContainsString('API key not valid', $bad['message']);
     }
 
+    public function testSsrfBlocksIpv6PrivateGeneratedCarouselRendersAndPartialBlockRecoveryWorks(): void
+    {
+        // 1. SSRF: bloqueia IPv6 literal ([::1], [fc00::1], [::ffff:169.254.169.254]) e IPv4 privado sem chamar fetcher
+        $fetcherCalled = false;
+        $ssrfExtractor = new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor(
+            pdo: null,
+            httpFetcher: static function (string $url) use (&$fetcherCalled): string {
+                $fetcherCalled = true;
+                return '<html><title>Leak</title></html>';
+            }
+        );
+        foreach ([
+            'http://[::1]/produto/x',
+            'http://[fc00::1]/produto/x',
+            'http://[::ffff:169.254.169.254]/latest/meta-data/',
+            'http://127.0.0.1/produto/x',
+            'http://169.254.169.254/latest/meta-data/',
+        ] as $blockedUrl) {
+            $this->assertNull($ssrfExtractor->extract($blockedUrl), "SSRF não bloqueou: {$blockedUrl}");
+        }
+        $this->assertFalse($fetcherCalled, 'Fetcher HTTP nunca deve ser chamado para IPs privados/reservados');
+
+        // 2. Renderização real do image_carousel gerado pelo fallback + recuperação parcial de blocos da IA
+        $this->pdo->exec(
+            'CREATE TABLE IF NOT EXISTS dropship_products (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title VARCHAR(255) NOT NULL,
+                slug VARCHAR(180) NOT NULL,
+                sale_price_brl REAL NOT NULL,
+                category VARCHAR(120) NOT NULL,
+                description TEXT NULL,
+                main_image_url TEXT NULL,
+                images_json TEXT NULL,
+                rating REAL DEFAULT 4.9,
+                orders_count INTEGER DEFAULT 50,
+                attributes_json TEXT NULL
+            )'
+        );
+        $this->pdo->prepare(
+            'INSERT INTO dropship_products (title, slug, sale_price_brl, category, main_image_url, images_json)
+             VALUES (:t, :s, :p, :c, :m, :imgs)'
+        )->execute([
+            ':t'    => 'Fone TWS Pro',
+            ':s'    => 'fone-tws-pro-99',
+            ':p'    => 79.90,
+            ':c'    => 'Eletrônicos & Tech',
+            ':m'    => 'https://cdn.example.com/fone-1.jpg',
+            ':imgs' => json_encode(['https://cdn.example.com/fone-1.jpg', 'https://cdn.example.com/fone-2.jpg']),
+        ]);
+
+        $localExtractor = new \DomainSystem\Plugins\domain_blog\Services\ProductPageContextExtractor($this->pdo);
+        $tmpCfg = sys_get_temp_dir() . '/dblog_rec_' . uniqid() . '.json';
+
+        // 2A. Fallback gera image_carousel com items/title e renderiza HTML real com as 2 imagens
+        $fallbackGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService($localExtractor, configFile: $tmpCfg);
+        $resFb = $fallbackGen->generateFromProductUrl('https://rachidd.com/produto/fone-tws-pro-99', '', ['Eletrônicos & Tech']);
+        $this->assertTrue($resFb['success']);
+        $dtos = array_map(static fn (array $b, int $i) => ContentBlockDto::fromArray($b, $i), $resFb['draft']['blocks'], array_keys($resFb['draft']['blocks']));
+        $renderedHtml = $this->registry->renderAll($dtos, ['post_slug' => 'fone-tws-pro', 'post_type' => 'article']);
+        $this->assertStringContainsString('dblog-carousel', $renderedHtml);
+        $this->assertStringContainsString('https://cdn.example.com/fone-2.jpg', $renderedHtml);
+
+        // 2B. Recuperação parcial: IA retorna 1 bloco inválido (video malicioso) + 2 válidos -> mantém os 2 válidos sem cair para fallback!
+        $fallbackGen->saveAiConfig('AIza_PARTIAL_KEY', 'gemini-2.5-flash');
+        $partialGen = new \DomainSystem\Plugins\domain_blog\Services\BlogArticleGeneratorService(
+            extractor: $localExtractor,
+            configFile: $tmpCfg,
+            aiCaller: static fn (): string => 'Aqui está o JSON solicitado: ' . json_encode([
+                'title'  => 'Fone TWS Pro Review',
+                'blocks' => [
+                    ['type' => 'heading', 'data' => ['level' => 2, 'text' => 'Qualidade de Som']],
+                    ['type' => 'video', 'data' => ['url' => 'javascript:alert(1)']], // inválido -> descartado isoladamente
+                    ['type' => 'paragraph', 'data' => ['text' => 'Graves potentes e bateria longa.']],
+                ],
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+        );
+        $resPartial = $partialGen->generateFromProductUrl('https://rachidd.com/produto/fone-tws-pro-99', '', ['Eletrônicos & Tech']);
+        @unlink($tmpCfg);
+
+        $this->assertTrue($resPartial['success']);
+        $this->assertSame('gemini:gemini-2.5-flash', $resPartial['engine']);
+        $this->assertCount(2, $resPartial['draft']['blocks']);
+        $this->assertSame(['heading', 'paragraph'], array_column($resPartial['draft']['blocks'], 'type'));
+    }
+
     public function testPaginationPreservesCategoryUrlDraftReturns404AndEmptySlugSafe(): void
     {
         $catRepo = new PdoBlogCategoryRepository($this->pdo, false);
