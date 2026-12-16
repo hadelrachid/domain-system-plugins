@@ -58,8 +58,8 @@ final class CatalogGetProductTool implements McpToolInterface
             return ['isError' => true, 'message' => 'Informe "id" ou "slug" do produto.'];
         }
 
-        if ($product === null) {
-            return ['isError' => true, 'message' => 'Produto não encontrado no catálogo.'];
+        if ($product === null || strtolower(trim((string)($product->status ?? ''))) !== 'published') {
+            return ['isError' => true, 'message' => 'Produto publicado não encontrado no catálogo.'];
         }
 
         return [

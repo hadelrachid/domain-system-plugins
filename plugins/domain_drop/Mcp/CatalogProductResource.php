@@ -57,7 +57,7 @@ final class CatalogProductResource implements McpResourceInterface
         $slug = trim(urldecode(substr(trim($uri), strlen(self::URI_PREFIX))));
         $product = $slug !== '' ? $this->catalogRepo->findBySlug($slug) : null;
 
-        if ($product === null) {
+        if ($product === null || strtolower(trim((string)($product->status ?? ''))) !== 'published') {
             return (string)json_encode(['found' => false, 'slug' => $slug], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         }
 

@@ -18,7 +18,7 @@ final class McpJsonRpcDispatcher
 {
     public const PROTOCOL_VERSION = '2025-03-26';
     public const SERVER_NAME = 'DomainSystem MCP';
-    public const SERVER_VERSION = '1.0.2';
+    public const SERVER_VERSION = '1.1.0';
 
     public function __construct(
         private readonly McpRegistryInterface $registry,

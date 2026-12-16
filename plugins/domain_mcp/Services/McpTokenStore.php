@@ -23,8 +23,10 @@ final class McpTokenStore implements McpTokenStoreInterface
         'catalog:read'   => 'Listar e consultar fichas públicas de produtos do catálogo',
         'blog:read'      => 'Ler artigos, categorias e schema de blocos do Blog',
         'blog:draft'     => 'Criar artigos em rascunho no Blog (nunca publica direto)',
-        'blog:manage'    => 'Pausar ou reativar artigos existentes no Blog',
-        'site:preview'   => 'Gerar previews de site com snapshot automático (Fase 2)',
+        'blog:manage'      => 'Pausar ou reativar artigos existentes no Blog',
+        'orders:read'      => 'Consultar status operacional de pedidos no Commerce (somente leitura, sem PII)',
+        'fulfillment:read' => 'Consultar rastreios e fila de despacho no DomainDrop (somente leitura, sem Auto Pay)',
+        'site:preview'     => 'Gerar previews de site com snapshot automático (Fase 2)',
     ];
 
     private string $storagePath;

@@ -70,6 +70,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('payment.approved');
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
+        $os->listenHook('domain_mcp.register');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -507,6 +508,26 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $alertService->notifyPaymentApproved($payload);
             } catch (\Throwable $e) {
                 error_log('[Commerce] Falha no alerta de venda aprovada: ' . $e->getMessage());
+            }
+        });
+
+        // 8. Plugue MCP somente leitura para consulta operacional de pedidos (Hard-Deny financeiro, zero PII)
+        $runtime->onHook('domain_mcp.register', static function (mixed $registry) use ($runtime): void {
+            if (!interface_exists(\DomainSystem\Plugins\domain_mcp\Contracts\McpRegistryInterface::class)) {
+                return;
+            }
+            if (!$registry instanceof \DomainSystem\Plugins\domain_mcp\Contracts\McpRegistryInterface) {
+                return;
+            }
+            try {
+                /** @var OrderRepositoryInterface $orderRepo */
+                $orderRepo = $runtime->make(OrderRepositoryInterface::class);
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\commerce\Mcp\CommerceGetOrderStatusTool($orderRepo),
+                    'commerce'
+                );
+            } catch (\Throwable $e) {
+                error_log('[Commerce][domain_mcp.register] ' . $e->getMessage());
             }
         });
     }

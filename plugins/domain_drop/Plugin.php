@@ -1533,6 +1533,22 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     new \DomainSystem\Plugins\domain_drop\Mcp\CatalogGetProductTool($catalogRepo),
                     'domain_drop'
                 );
+
+                /** @var DropshipOrderRepositoryInterface $orderRepo */
+                $orderRepo = $runtime->make(DropshipOrderRepositoryInterface::class);
+                /** @var \DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer */
+                $trackingContainer = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class);
+                /** @var \DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue */
+                $dispatchQueue = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class);
+
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_drop\Mcp\DomainDropGetTrackingTool($trackingContainer, $orderRepo),
+                    'domain_drop'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_drop\Mcp\DomainDropGetDispatchStatusTool($orderRepo, $dispatchQueue),
+                    'domain_drop'
+                );
             } catch (Throwable $e) {
                 error_log('[DomainDrop][domain_mcp.register] ' . $e->getMessage());
             }
