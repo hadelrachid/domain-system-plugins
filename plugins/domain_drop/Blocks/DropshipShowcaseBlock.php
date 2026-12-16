@@ -334,20 +334,33 @@ class DropshipShowcaseBlock implements BlockInterface, StylableElementInterface
                                     <!-- Pricing Box -->
                                     <div style="margin-bottom: 16px;">
                                         <?php if ($hasPromo): ?>
-                                            <div style="font-size: 12px; color: var(--text-muted, #94a3b8); text-decoration: line-through; margin-bottom: 2px;">
+                                            <div style="font-size: 12px; color: var(--text-muted, #94a3b8); text-decoration: line-through; margin-bottom: 2px;" data-price-brl="<?= htmlspecialchars((string)$originalPrice, ENT_QUOTES, 'UTF-8') ?>">
                                                 R$ <?= number_format($originalPrice, 2, ',', '.') ?>
                                             </div>
                                         <?php endif; ?>
-                                        <div style="font-size: 20px; font-weight: 700; color: #5cd67d; font-family: monospace;">
+                                        <div style="font-size: 20px; font-weight: 700; color: #5cd67d; font-family: monospace;" data-price-brl="<?= htmlspecialchars((string)$p->salePriceBrl, ENT_QUOTES, 'UTF-8') ?>">
                                             R$ <?= number_format($p->salePriceBrl, 2, ',', '.') ?>
                                         </div>
-                                        <?php $isNational = (!empty($p->attributes['origem_brasil']) || (isset($p->attributes['ship_from']) && $p->attributes['ship_from'] === 'BR')); ?>
+                                        <?php
+                                        $isNational = (!empty($p->attributes['origem_brasil']) || (isset($p->attributes['ship_from']) && $p->attributes['ship_from'] === 'BR'));
+                                        $scFreeShip = !isset($p->attributes['frete_gratis']) || (bool)$p->attributes['frete_gratis'];
+                                        $scShipType = strtolower(trim((string)($p->attributes['frete_tipo'] ?? '')));
+                                        $scShipFee = max(0.0, (float)($p->attributes['frete_valor'] ?? 0.0));
+                                        if (in_array($scShipType, ['pago', 'expresso'], true) || $scShipFee > 0.0) {
+                                            $scFreeShip = false;
+                                        }
+                                        ?>
                                         <div style="font-size: 11px; color: <?= $isNational ? '#4ade80' : 'var(--text-muted, #94a3b8)' ?>; margin-top: 2px; font-weight: <?= $isNational ? '600' : 'normal' ?>; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
                                             <span><?= $isNational ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(15, 10) . ' Estoque no Brasil • Envio 3 a 7 dias') : '🌐 Importação Oficial com Rastreio' ?></span>
                                         </div>
                                         <div style="font-size: 11px; color: #38bdf8; margin-top: 3px; font-weight: 600; display: flex; align-items: center; gap: 4px;">
-                                            <span>🚚 Frete Grátis Disponível</span>
-                                            <span style="color: #94a3b8; font-weight: 400;">• Opção Sedex Expresso</span>
+                                            <?php if ($scFreeShip): ?>
+                                                <span style="color: #34d399;">🚚 Frete Grátis</span>
+                                            <?php elseif ($scShipFee > 0.0): ?>
+                                                <span data-price-brl="<?= htmlspecialchars((string)$scShipFee, ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="🚚 Frete ">🚚 Frete R$ <?= number_format($scShipFee, 2, ',', '.') ?></span>
+                                            <?php else: ?>
+                                                <span>🚚 Frete calculado no checkout</span>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
                                 </div>

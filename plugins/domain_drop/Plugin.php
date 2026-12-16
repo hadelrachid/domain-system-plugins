@@ -588,6 +588,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 ownInventoryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class),
                 trackingContainer: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
                     ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                    : null,
+                dispatchQueue: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class),
+                orderDispatcher: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
+                    ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
                     : null
             );
         });
@@ -610,6 +614,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 translationRepo: is_object($translationRepo) ? $translationRepo : null,
                 multilangManager: is_object($multilang) ? $multilang : null
             );
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class, static function (): \DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService {
+            return new \DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService();
         });
 
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Controllers\DropshipFrontController::class, function () use ($runtime) {
@@ -637,6 +645,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 productPresenter: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class),
                 trackingContainer: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
                     ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
+                    : null,
+                dispatchQueue: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class),
+                orderDispatcher: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
+                    ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
                     : null
             );
         });
@@ -1093,7 +1105,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                             try {
                                 /** @var \DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface $ownInvSvc */
                                 $ownInvSvc = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class);
-                                $ownInvSvc->decrementStockOnPayment($itemId, $qty, $requestedSku !== '' ? $requestedSku : null);
+                                $ownInvSvc->decrementStockOnPayment($itemId, $qty, $requestedSku !== '' ? $requestedSku : null, $orderRef);
                             } catch (Throwable $ownErr) {
                                 error_log("[DomainDrop][OwnInventory] Falha ao decrementar estoque do produto #{$itemId}: " . $ownErr->getMessage());
                             }
@@ -1237,46 +1249,19 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                         $dispatchMode = 'automatic';
                     }
                 }
-                if ($dispatchMode === 'automatic' && $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)) {
+                if ($dispatchMode === 'automatic') {
+                    // Desacopla o despacho externo do webhook HTTP de pagamento: enfileira em Outbox persistente para o worker (/dropship/cron-tick)
                     try {
-                        /** @var \DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $autoDispatcher */
-                        $autoDispatcher = $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class);
+                        /** @var \DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue */
+                        $dispatchQueue = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class);
                         foreach ($createdDropOrders as $cOrder) {
                             $cRef = trim((string)($cOrder['order_ref'] ?? ''));
                             if ($cRef !== '') {
-                                $autoRes = $autoDispatcher->dispatchOrder($cRef, true);
-                                $sStatus = (string)($autoRes['supplier_status'] ?? '');
-                                $needsAdminAlert = empty($autoRes['success'])
-                                    || in_array($sStatus, ['supplier_payment_pending', 'dispatch_unknown'], true);
-                                if ($needsAdminAlert) {
-                                    $alertMsg = (string)($autoRes['message'] ?? 'Falha ou pendência no Auto Pay.');
-                                    error_log("[DomainDrop][AutoDispatch] Atenção necessária em {$cRef} ({$sStatus}): {$alertMsg}");
-                                    if ($runtime->has(\DomainSystem\Core\Contracts\MailerInterface::class)) {
-                                        try {
-                                            /** @var \DomainSystem\Core\Contracts\MailerInterface $adminMailer */
-                                            $adminMailer = $runtime->make(\DomainSystem\Core\Contracts\MailerInterface::class);
-                                            $adminEmail = trim((string)($cfgData['alert_email'] ?? ($cfgData['support_email'] ?? 'contato@rachidd.com')));
-                                            if ($adminEmail !== '' && filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
-                                                $payLink = trim((string)($autoRes['aliexpress_pay_url'] ?? ''));
-                                                $body = "Atenção! O pedido {$cRef} precisa de ação manual no AliExpress.\n\n"
-                                                    . "Status: {$sStatus}\n"
-                                                    . "Detalhes: {$alertMsg}\n"
-                                                    . ($payLink !== '' ? "Link direto de pagamento: {$payLink}\n" : '');
-                                                $adminMailer->send(
-                                                    $adminEmail,
-                                                    "⚠️ [DomainDrop] Ação necessária no AliExpress — Pedido {$cRef}",
-                                                    nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8'))
-                                                );
-                                            }
-                                        } catch (Throwable) {
-                                            // Isolado para não quebrar fluxo de pagamento
-                                        }
-                                    }
-                                }
+                                $dispatchQueue->enqueue($cRef, true);
                             }
                         }
                     } catch (Throwable $e) {
-                        error_log('[DomainDrop][AutoDispatch] Exceção isolada no despacho automático: ' . $e->getMessage());
+                        error_log('[DomainDrop][AutoDispatchQueue] Falha ao enfileirar despacho automático: ' . $e->getMessage());
                     }
                 }
             }

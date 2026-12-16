@@ -24,8 +24,13 @@ interface OwnInventoryServiceInterface
     public function updateOwnProduct(int $id, OwnProductInputDto $input): DropshipProductDto;
 
     /**
-     * Dá baixa no estoque local após confirmação de pagamento (`payment.approved`).
+     * Dá baixa atômica e idempotente no estoque local após confirmação de pagamento (`payment.approved`).
      * Quando o estoque atinge zero, pausa o produto automaticamente para `draft`.
      */
-    public function decrementStockOnPayment(int $productId, int $qty, ?string $variantSku = null): StockAdjustmentResultDto;
+    public function decrementStockOnPayment(
+        int $productId,
+        int $qty,
+        ?string $variantSku = null,
+        ?string $orderRef = null
+    ): StockAdjustmentResultDto;
 }

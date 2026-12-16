@@ -118,87 +118,151 @@ final class OwnInventoryProductService implements OwnInventoryServiceInterface
         return $this->catalogRepo->findById($id) ?? $updated;
     }
 
-    public function decrementStockOnPayment(int $productId, int $qty, ?string $variantSku = null): StockAdjustmentResultDto
-    {
+    public function decrementStockOnPayment(
+        int $productId,
+        int $qty,
+        ?string $variantSku = null,
+        ?string $orderRef = null
+    ): StockAdjustmentResultDto {
         $qty = max(1, $qty);
-        $product = $this->catalogRepo->findById($productId);
+        $lockHandle = $this->acquireProductStockLock($productId);
 
-        if ($product === null) {
-            return new StockAdjustmentResultDto(false, $productId, 0, 0, false, 'Produto não encontrado.');
-        }
+        try {
+            $product = $this->catalogRepo->findById($productId);
 
-        if (!$this->policy->isOwnInventory($product)) {
-            return new StockAdjustmentResultDto(false, $productId, 0, 0, false, 'Produto não é de estoque próprio (OWN_*).');
-        }
-
-        $attrs = $product->attributes;
-        $previousStock = max(0, (int)($attrs['stock_quantity'] ?? 0));
-        $skuNormalized = trim((string)($variantSku ?? ''));
-
-        // Atualiza estoque da variação correspondente, se existir
-        if ($skuNormalized !== '' && !empty($attrs['variants']) && is_array($attrs['variants'])) {
-            $variantTotal = 0;
-            $matched = false;
-            foreach ($attrs['variants'] as $idx => $variant) {
-                if (!is_array($variant)) {
-                    continue;
-                }
-                $vSku = trim((string)($variant['sku'] ?? ($variant['id'] ?? '')));
-                $vStock = max(0, (int)($variant['stock'] ?? 0));
-                if (!$matched && $vSku !== '' && strcasecmp($vSku, $skuNormalized) === 0) {
-                    $vStock = max(0, $vStock - $qty);
-                    $attrs['variants'][$idx]['stock'] = $vStock;
-                    $matched = true;
-                }
-                $variantTotal += $vStock;
+            if ($product === null) {
+                return new StockAdjustmentResultDto(false, $productId, 0, 0, false, 'Produto não encontrado.');
             }
-            if ($matched) {
-                $newStock = $variantTotal;
+
+            if (!$this->policy->isOwnInventory($product)) {
+                return new StockAdjustmentResultDto(false, $productId, 0, 0, false, 'Produto não é de estoque próprio (OWN_*).');
+            }
+
+            $attrs = $product->attributes;
+            $previousStock = max(0, (int)($attrs['stock_quantity'] ?? 0));
+            $skuNormalized = trim((string)($variantSku ?? ''));
+            $cleanOrderRef = trim((string)($orderRef ?? ''));
+            $idempotencyKey = $cleanOrderRef !== '' ? ($cleanOrderRef . '|' . strtolower($skuNormalized)) : '';
+
+            // Idempotência: evita dupla baixa se o evento payment.approved for reentregue
+            $appliedLedger = is_array($attrs['stock_decrements'] ?? null) ? $attrs['stock_decrements'] : [];
+            if ($idempotencyKey !== '' && isset($appliedLedger[$idempotencyKey])) {
+                return new StockAdjustmentResultDto(
+                    true,
+                    $productId,
+                    $previousStock,
+                    $previousStock,
+                    false,
+                    'Baixa já aplicada anteriormente para este pedido (idempotente).'
+                );
+            }
+
+            // Atualiza estoque da variação correspondente, se existir
+            if ($skuNormalized !== '' && !empty($attrs['variants']) && is_array($attrs['variants'])) {
+                $variantTotal = 0;
+                $matched = false;
+                foreach ($attrs['variants'] as $idx => $variant) {
+                    if (!is_array($variant)) {
+                        continue;
+                    }
+                    $vSku = trim((string)($variant['sku'] ?? ($variant['id'] ?? '')));
+                    $vStock = max(0, (int)($variant['stock'] ?? 0));
+                    if (!$matched && $vSku !== '' && strcasecmp($vSku, $skuNormalized) === 0) {
+                        $vStock = max(0, $vStock - $qty);
+                        $attrs['variants'][$idx]['stock'] = $vStock;
+                        $matched = true;
+                    }
+                    $variantTotal += $vStock;
+                }
+                if ($matched) {
+                    $newStock = $variantTotal;
+                } else {
+                    $newStock = max(0, $previousStock - $qty);
+                }
             } else {
                 $newStock = max(0, $previousStock - $qty);
             }
-        } else {
-            $newStock = max(0, $previousStock - $qty);
+
+            $attrs['stock_quantity'] = $newStock;
+            $attrs['last_stock_decrement_at'] = date('Y-m-d H:i:s');
+            if ($idempotencyKey !== '') {
+                $appliedLedger[$idempotencyKey] = [
+                    'qty' => $qty,
+                    'at'  => date('c'),
+                ];
+                if (count($appliedLedger) > 200) {
+                    $appliedLedger = array_slice($appliedLedger, -200, null, true);
+                }
+                $attrs['stock_decrements'] = $appliedLedger;
+            }
+
+            $autoPaused = false;
+            $newStatus = $product->status;
+            if ($newStock <= 0 && $product->status === 'published') {
+                $newStatus = 'draft';
+                $autoPaused = true;
+                $attrs['auto_paused_at'] = date('Y-m-d H:i:s');
+                $attrs['auto_paused_reason'] = 'own_stock_depleted';
+            }
+
+            $updated = new DropshipProductDto(
+                aliexpressId: $product->aliexpressId,
+                title: $product->title,
+                slug: $product->slug,
+                costPriceUsd: $product->costPriceUsd,
+                salePriceBrl: $product->salePriceBrl,
+                mainImageUrl: $product->mainImageUrl,
+                images: $product->images,
+                category: $product->category,
+                description: $product->description,
+                rating: $product->rating,
+                ordersCount: $product->ordersCount + $qty,
+                attributes: $attrs,
+                status: $newStatus,
+                id: $product->id,
+                updatedAt: $product->updatedAt,
+                createdAt: $product->createdAt
+            );
+
+            $this->catalogRepo->save($updated);
+
+            $msg = $autoPaused
+                ? "Estoque próprio zerado ({$previousStock} → 0). Produto pausado automaticamente para rascunho."
+                : "Estoque próprio atualizado ({$previousStock} → {$newStock}).";
+
+            return new StockAdjustmentResultDto(true, $productId, $previousStock, $newStock, $autoPaused, $msg);
+        } finally {
+            $this->releaseProductStockLock($lockHandle);
         }
+    }
 
-        $attrs['stock_quantity'] = $newStock;
-        $attrs['last_stock_decrement_at'] = date('Y-m-d H:i:s');
-
-        $autoPaused = false;
-        $newStatus = $product->status;
-        if ($newStock <= 0 && $product->status === 'published') {
-            $newStatus = 'draft';
-            $autoPaused = true;
-            $attrs['auto_paused_at'] = date('Y-m-d H:i:s');
-            $attrs['auto_paused_reason'] = 'own_stock_depleted';
+    /**
+     * @return resource|null
+     */
+    private function acquireProductStockLock(int $productId)
+    {
+        $root = defined('DOMAIN_SYSTEM_ROOT') ? rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') : sys_get_temp_dir();
+        $dir = $root . '/storage/cache/own_stock_locks';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0750, true);
         }
+        $fp = @fopen($dir . '/product_' . $productId . '.lock', 'c+');
+        if ($fp === false) {
+            return null;
+        }
+        @flock($fp, LOCK_EX);
+        return $fp;
+    }
 
-        $updated = new DropshipProductDto(
-            aliexpressId: $product->aliexpressId,
-            title: $product->title,
-            slug: $product->slug,
-            costPriceUsd: $product->costPriceUsd,
-            salePriceBrl: $product->salePriceBrl,
-            mainImageUrl: $product->mainImageUrl,
-            images: $product->images,
-            category: $product->category,
-            description: $product->description,
-            rating: $product->rating,
-            ordersCount: $product->ordersCount + $qty,
-            attributes: $attrs,
-            status: $newStatus,
-            id: $product->id,
-            updatedAt: $product->updatedAt,
-            createdAt: $product->createdAt
-        );
-
-        $this->catalogRepo->save($updated);
-
-        $msg = $autoPaused
-            ? "Estoque próprio zerado ({$previousStock} → 0). Produto pausado automaticamente para rascunho."
-            : "Estoque próprio atualizado ({$previousStock} → {$newStock}).";
-
-        return new StockAdjustmentResultDto(true, $productId, $previousStock, $newStock, $autoPaused, $msg);
+    /**
+     * @param resource|null $fp
+     */
+    private function releaseProductStockLock($fp): void
+    {
+        if (is_resource($fp)) {
+            @flock($fp, LOCK_UN);
+            fclose($fp);
+        }
     }
 
     private function validateInput(OwnProductInputDto $input): void

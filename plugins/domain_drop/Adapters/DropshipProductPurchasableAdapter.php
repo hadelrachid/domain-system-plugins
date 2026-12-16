@@ -74,7 +74,29 @@ class DropshipProductPurchasableAdapter implements PurchasableItemInterface, Sel
             return false;
         }
 
+        if ($this->variant === null && !$this->requiresVariantSelection()) {
+            $stock = $this->getAvailableStock();
+            if ($stock !== null && $stock <= 0) {
+                return false;
+            }
+        }
+
         return in_array($this->product->status, ['published', 'active'], true);
+    }
+
+    /**
+     * Garantia contratual estrita para confirmação de compra/checkout:
+     * exige SKU válida quando o produto possui variantes.
+     */
+    public function canConfirmPurchase(): bool
+    {
+        if (!$this->isAvailable()) {
+            return false;
+        }
+        if ($this->requiresVariantSelection() && $this->variant === null) {
+            return false;
+        }
+        return true;
     }
 
     /**

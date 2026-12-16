@@ -231,9 +231,15 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
 
         if (!$marked) {
             error_log("[AliExpressOrderDispatchService] CRÍTICO: markDispatched() falhou para {$orderRef} após criar pedido #{$primaryAeOrderId} no AliExpress.");
+            // Transita explicitamente de 'dispatching' para 'dispatch_unknown' para nunca deixar o pedido preso em 'dispatching'
+            try {
+                $this->orderRepo->releaseDispatchClaim($orderRef, 'dispatch_unknown');
+            } catch (Throwable $relErr) {
+                error_log("[AliExpressOrderDispatchService] Falha ao marcar dispatch_unknown para {$orderRef}: " . $relErr->getMessage());
+            }
             return [
                 'success'                        => false,
-                'message'                        => "CRÍTICO: Pedido criado no AliExpress (#{$primaryAeOrderId}), mas falhou ao vincular no banco local. Use a reconciliação manual para vincular este ID sem reenviar.",
+                'message'                        => "CRÍTICO: Pedido criado no AliExpress (#{$primaryAeOrderId}), mas falhou ao vincular no banco local. Status movido para dispatch_unknown para reconciliação segura sem reenviar.",
                 'aliexpress_order_id'            => $primaryAeOrderId,
                 'order_list'                     => $orderList,
                 'supplier_status'                => \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::DISPATCH_UNKNOWN->value,

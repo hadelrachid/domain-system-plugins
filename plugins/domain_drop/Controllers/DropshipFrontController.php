@@ -29,7 +29,9 @@ class DropshipFrontController
         private readonly ?\DomainSystem\Core\Contracts\SessionManagerInterface $session = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterface $customerRepo = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter $productPresenter = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue = null,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null
     ) {
     }
 
@@ -880,6 +882,23 @@ class DropshipFrontController
             }
         }
 
+        $dispatchQueueStats = ['processed' => 0, 'dispatched' => 0, 'deferred' => 0, 'failed' => 0, 'remaining' => 0];
+        if ($this->dispatchQueue !== null && $this->orderDispatcher !== null && $this->acquireCronTickThrottle(15, 'dispatch_queue')) {
+            try {
+                $dispatchQueueStats = $this->dispatchQueue->processPending(
+                    $this->orderDispatcher,
+                    5,
+                    static function (string $cRef, array $res): void {
+                        $st = (string)($res['supplier_status'] ?? 'unknown');
+                        $msg = (string)($res['message'] ?? 'Ação manual necessária no fornecedor.');
+                        error_log("[DomainDrop][DispatchWorker] Atenção em {$cRef} ({$st}): {$msg}");
+                    }
+                );
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][cronTick] Falha ao drenar fila de despacho automático: ' . $e->getMessage());
+            }
+        }
+
         return new Response(json_encode([
             'success'               => true,
             'rotated'               => $rotated,
@@ -893,6 +912,7 @@ class DropshipFrontController
             'last_price_sync_date'  => (string)($priceInfo['last_sync_date'] ?? ''),
             'volatility_applied'    => (float)($priceInfo['volatility_percent'] ?? 12.0),
             'tracking_sync'         => $trackingSync,
+            'dispatch_queue'        => $dispatchQueueStats,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, [
             'Content-Type'  => 'application/json',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
