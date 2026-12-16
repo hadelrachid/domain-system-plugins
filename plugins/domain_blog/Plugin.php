@@ -382,12 +382,25 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                     'domain_blog'
                 );
                 $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogGetPostTool(
+                        $runtime->make(BlogPostRepositoryInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerTool(
                     new \DomainSystem\Plugins\domain_blog\Mcp\BlogCreateDraftTool(
                         $runtime->make(BlogPostRepositoryInterface::class),
                         $runtime->make(BlogCategoryRepositoryInterface::class),
                         $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface::class),
                         $runtime->make(ContentBlockValidator::class),
                         $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface::class)
+                    ),
+                    'domain_blog'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_blog\Mcp\BlogUpdateDraftTool(
+                        $runtime->make(BlogPostRepositoryInterface::class),
+                        $runtime->make(ContentBlockValidator::class)
                     ),
                     'domain_blog'
                 );
