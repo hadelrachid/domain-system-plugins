@@ -588,10 +588,6 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 ownInventoryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class),
                 trackingContainer: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
                     ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
-                    : null,
-                dispatchQueue: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class),
-                orderDispatcher: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
-                    ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
                     : null
             );
         });
