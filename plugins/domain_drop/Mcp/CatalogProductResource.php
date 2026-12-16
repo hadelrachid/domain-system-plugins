@@ -54,7 +54,7 @@ final class CatalogProductResource implements McpResourceInterface
 
     public function read(string $uri, McpAuthContext $context): string
     {
-        $slug = trim(substr(trim($uri), strlen(self::URI_PREFIX)));
+        $slug = trim(urldecode(substr(trim($uri), strlen(self::URI_PREFIX))));
         $product = $slug !== '' ? $this->catalogRepo->findBySlug($slug) : null;
 
         if ($product === null) {

@@ -200,8 +200,17 @@ $mcpSnippet = json_encode([
                                     <?= !empty($tok['expires_at']) ? 'Expira: ' . $esc($tok['expires_at']) : 'Sem expiração' ?>
                                 </td>
                                 <td>
+                                    <?php
+                                    $isExpired = false;
+                                    if (!empty($tok['expires_at']) && is_string($tok['expires_at'])) {
+                                        $expTs = strtotime($tok['expires_at']);
+                                        $isExpired = ($expTs === false || $expTs <= time());
+                                    }
+                                    ?>
                                     <?php if (!empty($tok['revoked'])): ?>
                                         <span style="background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.4);padding:3px 9px;border-radius:999px;font-size:.76rem;font-weight:700;">Revogado</span>
+                                    <?php elseif ($isExpired): ?>
+                                        <span style="background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.45);padding:3px 9px;border-radius:999px;font-size:.76rem;font-weight:700;">Expirado</span>
                                     <?php else: ?>
                                         <span style="background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);padding:3px 9px;border-radius:999px;font-size:.76rem;font-weight:700;">Ativo</span>
                                     <?php endif; ?>

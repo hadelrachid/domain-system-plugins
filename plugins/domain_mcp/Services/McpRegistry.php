@@ -100,7 +100,7 @@ final class McpRegistry implements McpRegistryInterface
     public function findResourceByUri(string $uri): ?McpResourceInterface
     {
         $clean = trim($uri);
-        if (isset($this->resources[$clean])) {
+        if (isset($this->resources[$clean]) && !str_contains($clean, '{')) {
             return $this->resources[$clean];
         }
         foreach ($this->resources as $resource) {

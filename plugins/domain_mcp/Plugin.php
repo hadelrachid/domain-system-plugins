@@ -108,6 +108,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->onHook('router.register', static function (Router $router): void {
             $router->addRoute('POST', '/api/mcp', [McpEndpointController::class, 'handle'], 'domain_mcp');
             $router->addRoute('GET', '/api/mcp', [McpEndpointController::class, 'methodNotAllowed'], 'domain_mcp');
+            $router->addRoute('DELETE', '/api/mcp', [McpEndpointController::class, 'methodNotAllowed'], 'domain_mcp');
 
             $router->addRoute('GET', '/admin/mcp', [McpAdminController::class, 'index'], 'domain_mcp', ['admin']);
             $router->addRoute('POST', '/admin/mcp/tokens/create', [McpAdminController::class, 'createToken'], 'domain_mcp', ['admin']);

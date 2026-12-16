@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_mcp\Services;
 
 use RuntimeException;
+use Throwable;
 
 /**
  * Renderizador isolado de views PHP do plugin DomainMCP (SRP).
@@ -22,7 +23,14 @@ final class McpViewRenderer
 
         extract($data, EXTR_SKIP);
         ob_start();
-        require $viewFile;
-        return (string)ob_get_clean();
+        try {
+            require $viewFile;
+            return (string)ob_get_clean();
+        } catch (Throwable $e) {
+            if (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            throw $e;
+        }
     }
 }

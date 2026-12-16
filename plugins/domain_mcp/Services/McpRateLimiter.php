@@ -8,7 +8,7 @@ use DomainSystem\Plugins\domain_mcp\Contracts\McpRateLimiterInterface;
 
 /**
  * Rate Limiter em janela deslizante persistido em disco (zero consultas MySQL).
- * Padrão: 60 requisições por minuto por token_id.
+ * Padrão: 60 requisições por minuto por chave (token_id ou ip pré-autenticação).
  */
 final class McpRateLimiter implements McpRateLimiterInterface
 {
@@ -27,8 +27,10 @@ final class McpRateLimiter implements McpRateLimiterInterface
         }
     }
 
-    public function consume(string $key): array
+    public function consume(string $key, ?int $overrideLimit = null): array
     {
+        $limit = ($overrideLimit !== null && $overrideLimit > 0) ? $overrideLimit : $this->maxRequestsPerWindow;
+
         if (!is_dir($this->cacheDir)) {
             @mkdir($this->cacheDir, 0750, true);
         }
@@ -41,8 +43,8 @@ final class McpRateLimiter implements McpRateLimiterInterface
         if ($fp === false) {
             return [
                 'allowed'     => true,
-                'limit'       => $this->maxRequestsPerWindow,
-                'remaining'   => $this->maxRequestsPerWindow,
+                'limit'       => $limit,
+                'remaining'   => $limit,
                 'retry_after' => 0,
             ];
         }
@@ -53,12 +55,12 @@ final class McpRateLimiter implements McpRateLimiterInterface
             $decoded = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : [];
             $timestamps = is_array($decoded) ? array_values(array_filter($decoded, static fn ($ts): bool => is_int($ts) && $ts > $cutoff)) : [];
 
-            if (count($timestamps) >= $this->maxRequestsPerWindow) {
-                $oldest = (int)$timestamps[0];
+            if (count($timestamps) >= $limit) {
+                $oldest = (int)min($timestamps);
                 $retryAfter = max(1, ($oldest + $this->windowSeconds) - $now);
                 return [
                     'allowed'     => false,
-                    'limit'       => $this->maxRequestsPerWindow,
+                    'limit'       => $limit,
                     'remaining'   => 0,
                     'retry_after' => $retryAfter,
                 ];
@@ -72,8 +74,8 @@ final class McpRateLimiter implements McpRateLimiterInterface
 
             return [
                 'allowed'     => true,
-                'limit'       => $this->maxRequestsPerWindow,
-                'remaining'   => max(0, $this->maxRequestsPerWindow - count($timestamps)),
+                'limit'       => $limit,
+                'remaining'   => max(0, $limit - count($timestamps)),
                 'retry_after' => 0,
             ];
         } finally {

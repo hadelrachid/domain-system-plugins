@@ -67,9 +67,13 @@ final class McpAdminController
                 $scopes = [];
             }
             $expiresRaw = trim((string)$request->input('expires_days', ''));
-            $expiresDays = ($expiresRaw !== '' && is_numeric($expiresRaw) && (int)$expiresRaw > 0)
-                ? min(3650, (int)$expiresRaw)
-                : null;
+            $expiresDays = null;
+            if ($expiresRaw !== '') {
+                if (!is_numeric($expiresRaw) || (int)$expiresRaw <= 0) {
+                    throw new \InvalidArgumentException('Expiração em dias deve ser um número inteiro positivo.');
+                }
+                $expiresDays = min(3650, (int)$expiresRaw);
+            }
 
             $created = $this->tokenStore->createToken($label, $scopes, $expiresDays);
             $this->session->set('mcp_new_token', $created);
@@ -108,7 +112,8 @@ final class McpAdminController
             return $baseUrl . '/api/mcp';
         }
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = trim((string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+        $rawHost = trim((string)($_SERVER['SERVER_NAME'] ?? ($_SERVER['HTTP_HOST'] ?? 'localhost')));
+        $host = preg_match('/^[a-zA-Z0-9.-]+(:\d{1,5})?$/', $rawHost) === 1 ? $rawHost : 'localhost';
         return $scheme . '://' . $host . $baseUrl . '/api/mcp';
     }
 }

@@ -15,11 +15,14 @@ use DomainSystem\Plugins\domain_mcp\Services\McpJsonRpcDispatcher;
 
 /**
  * Endpoint HTTP Streamable MCP (`POST /api/mcp` — JSON-RPC 2.0).
- * Autenticado estritamente via `Authorization: Bearer dsmcp_...` (sem cookie/sessão web).
+ * Autenticado estritamente via `Authorization: Bearer` (sem cookie/sessão web),
+ * com respostas OWASP silenciosas (sem vazar formato de token) e rate limit pré-auth por IP.
  */
 final class McpEndpointController
 {
     public const MAX_PAYLOAD_BYTES = 524288; // 512 KB
+    public const MAX_BATCH_SIZE = 20;
+    public const PRE_AUTH_IP_LIMIT = 30;
 
     public function __construct(
         private readonly McpTokenStoreInterface $tokenStore,
@@ -36,7 +39,7 @@ final class McpEndpointController
             'id'      => null,
             'error'   => [
                 'code'    => -32600,
-                'message' => 'Use POST /api/mcp com Content-Type: application/json e Authorization: Bearer dsmcp_...',
+                'message' => 'Method Not Allowed',
             ],
         ], 405, ['Allow' => 'POST']);
     }
@@ -48,41 +51,47 @@ final class McpEndpointController
 
         $rawBody = $request->rawBody();
         if (strlen($rawBody) > self::MAX_PAYLOAD_BYTES) {
-            $this->auditLogger->record('anonymous', $clientIp, 'http', '/api/mcp', 'denied', $this->elapsedMs($started), 'Payload exceeds 512KB');
+            $this->recordPreAuthDenied($clientIp, 'http', 'Payload exceeds 512KB', $started);
             return new JsonResponse([
                 'jsonrpc' => '2.0',
                 'id'      => null,
                 'error'   => [
                     'code'    => -32013,
-                    'message' => 'Payload excede o limite máximo de 512 KB.',
+                    'message' => 'Payload Too Large',
                 ],
             ], 413);
         }
 
         $bearer = $this->extractBearerToken($request);
         if ($bearer === '') {
+            if (!$this->consumePreAuthIpBucket($clientIp, $started)) {
+                return $this->rateLimitedResponse(60, self::PRE_AUTH_IP_LIMIT);
+            }
             $this->auditLogger->record('anonymous', $clientIp, 'auth', '/api/mcp', 'denied', $this->elapsedMs($started), 'Missing Bearer token');
             return new JsonResponse([
                 'jsonrpc' => '2.0',
                 'id'      => null,
                 'error'   => [
                     'code'    => -32001,
-                    'message' => 'Autenticação obrigatória: envie Authorization: Bearer dsmcp_...',
+                    'message' => 'Unauthorized',
                 ],
-            ], 401, ['WWW-Authenticate' => 'Bearer realm="DomainSystem MCP"']);
+            ], 401, ['WWW-Authenticate' => 'Bearer realm="MCP"']);
         }
 
         $authContext = $this->tokenStore->verifyToken($bearer, $clientIp);
         if ($authContext === null) {
+            if (!$this->consumePreAuthIpBucket($clientIp, $started)) {
+                return $this->rateLimitedResponse(60, self::PRE_AUTH_IP_LIMIT);
+            }
             $this->auditLogger->record('invalid', $clientIp, 'auth', '/api/mcp', 'denied', $this->elapsedMs($started), 'Invalid, revoked or expired token');
             return new JsonResponse([
                 'jsonrpc' => '2.0',
                 'id'      => null,
                 'error'   => [
                     'code'    => -32001,
-                    'message' => 'Token MCP inválido, revogado ou expirado.',
+                    'message' => 'Unauthorized',
                 ],
-            ], 401, ['WWW-Authenticate' => 'Bearer realm="DomainSystem MCP"']);
+            ], 401, ['WWW-Authenticate' => 'Bearer realm="MCP"']);
         }
 
         $rate = $this->rateLimiter->consume($authContext->tokenId);
@@ -98,7 +107,7 @@ final class McpEndpointController
                 'id'      => null,
                 'error'   => [
                     'code'    => -32029,
-                    'message' => 'Limite de requisições excedido. Tente novamente em ' . $rate['retry_after'] . 's.',
+                    'message' => 'Too Many Requests',
                 ],
             ], 429, $rateHeaders);
         }
@@ -106,14 +115,24 @@ final class McpEndpointController
         $decoded = $request->json();
         if ($decoded === [] && trim($rawBody) !== '') {
             $parsed = json_decode($rawBody, true);
-            if (!is_array($parsed)) {
+            if (json_last_error() !== JSON_ERROR_NONE) {
                 $this->auditLogger->record($authContext->tokenId, $clientIp, 'parse', '/api/mcp', 'error', $this->elapsedMs($started), 'Invalid JSON');
                 return new JsonResponse([
                     'jsonrpc' => '2.0',
                     'id'      => null,
                     'error'   => [
                         'code'    => -32700,
-                        'message' => 'Parse error: JSON inválido no corpo da requisição.',
+                        'message' => 'Parse error',
+                    ],
+                ], 400, $rateHeaders);
+            }
+            if (!is_array($parsed)) {
+                return new JsonResponse([
+                    'jsonrpc' => '2.0',
+                    'id'      => null,
+                    'error'   => [
+                        'code'    => -32600,
+                        'message' => 'Invalid Request',
                     ],
                 ], 400, $rateHeaders);
             }
@@ -121,23 +140,97 @@ final class McpEndpointController
         }
 
         if ($decoded === []) {
-            $this->auditLogger->record($authContext->tokenId, $clientIp, 'parse', '/api/mcp', 'error', $this->elapsedMs($started), 'Empty body');
+            $isEmptyArray = trim($rawBody) === '[]';
+            $this->auditLogger->record($authContext->tokenId, $clientIp, 'parse', '/api/mcp', 'error', $this->elapsedMs($started), $isEmptyArray ? 'Empty batch' : 'Empty body');
             return new JsonResponse([
                 'jsonrpc' => '2.0',
                 'id'      => null,
                 'error'   => [
-                    'code'    => -32700,
-                    'message' => 'Parse error: corpo JSON-RPC vazio.',
+                    'code'    => $isEmptyArray ? -32600 : -32700,
+                    'message' => $isEmptyArray ? 'Invalid Request' : 'Parse error',
                 ],
             ], 400, $rateHeaders);
         }
 
+        // Suporte a JSON-RPC 2.0 Batch (MCP 2025-03-26) com teto de 20 itens
+        if (array_is_list($decoded)) {
+            if (count($decoded) > self::MAX_BATCH_SIZE) {
+                return new JsonResponse([
+                    'jsonrpc' => '2.0',
+                    'id'      => null,
+                    'error'   => [
+                        'code'    => -32600,
+                        'message' => 'Batch limit exceeded (max ' . self::MAX_BATCH_SIZE . ').',
+                    ],
+                ], 400, $rateHeaders);
+            }
+            $batchResponses = [];
+            foreach ($decoded as $idx => $item) {
+                if ($idx > 0) {
+                    $subRate = $this->rateLimiter->consume($authContext->tokenId);
+                    $rateHeaders['X-RateLimit-Remaining'] = (string)$subRate['remaining'];
+                    if (!$subRate['allowed']) {
+                        $rateHeaders['Retry-After'] = (string)$subRate['retry_after'];
+                        return $this->rateLimitedResponse($subRate['retry_after'], $subRate['limit']);
+                    }
+                }
+                if (!is_array($item)) {
+                    $batchResponses[] = [
+                        'jsonrpc' => '2.0',
+                        'id'      => null,
+                        'error'   => ['code' => -32600, 'message' => 'Invalid Request'],
+                    ];
+                    continue;
+                }
+                $res = $this->dispatcher->dispatch($item, $authContext);
+                if ($res['body'] !== null) {
+                    $batchResponses[] = $res['body'];
+                }
+            }
+            if ($batchResponses === []) {
+                return new Response('', 202, array_merge($rateHeaders, ['Content-Type' => 'application/json']));
+            }
+            return new JsonResponse($batchResponses, 200, $rateHeaders);
+        }
+
         $result = $this->dispatcher->dispatch($decoded, $authContext);
         if ($result['body'] === null) {
-            return new Response('', $result['http_status'], $rateHeaders);
+            return new Response('', $result['http_status'], array_merge($rateHeaders, ['Content-Type' => 'application/json']));
         }
 
         return new JsonResponse($result['body'], $result['http_status'], $rateHeaders);
+    }
+
+    private function consumePreAuthIpBucket(string $clientIp, float $started): bool
+    {
+        $bucketKey = 'preauth_ip:' . $clientIp;
+        $rate = $this->rateLimiter instanceof \DomainSystem\Plugins\domain_mcp\Services\McpRateLimiter
+            ? $this->rateLimiter->consume($bucketKey, self::PRE_AUTH_IP_LIMIT)
+            : $this->rateLimiter->consume($bucketKey);
+        return (bool)$rate['allowed'];
+    }
+
+    private function recordPreAuthDenied(string $clientIp, string $method, string $detail, float $started): void
+    {
+        if ($this->consumePreAuthIpBucket($clientIp, $started)) {
+            $this->auditLogger->record('anonymous', $clientIp, $method, '/api/mcp', 'denied', $this->elapsedMs($started), $detail);
+        }
+    }
+
+    private function rateLimitedResponse(int $retryAfter, int $limit): JsonResponse
+    {
+        return new JsonResponse([
+            'jsonrpc' => '2.0',
+            'id'      => null,
+            'error'   => [
+                'code'    => -32029,
+                'message' => 'Too Many Requests',
+            ],
+        ], 429, [
+            'Retry-After'           => (string)max(1, $retryAfter),
+            'X-RateLimit-Limit'     => (string)$limit,
+            'X-RateLimit-Remaining' => '0',
+        ]);
     }
 
     private function extractBearerToken(Request $request): string
@@ -149,6 +242,17 @@ final class McpEndpointController
             $_SERVER['HTTP_AUTHORIZATION'] ?? null,
             $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null,
         ];
+
+        if (function_exists('getallheaders')) {
+            $all = @getallheaders();
+            if (is_array($all)) {
+                foreach ($all as $k => $v) {
+                    if (is_string($k) && strtolower($k) === 'authorization' && is_string($v)) {
+                        $candidates[] = $v;
+                    }
+                }
+            }
+        }
 
         foreach ($candidates as $header) {
             if (!is_string($header) || trim($header) === '') {

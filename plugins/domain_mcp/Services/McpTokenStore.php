@@ -10,8 +10,8 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Persistência segura (SHA-256 + escrita atômica + chmod 0600) de tokens MCP.
- * Jamais armazena o segredo em texto puro e protege contra sobrescrita de JSON corrompido.
+ * Persistência segura (SHA-256 + flock exclusivo + escrita atômica + chmod 0600) de tokens MCP.
+ * Jamais armazena o segredo em texto puro e protege contra sobrescrita de JSON corrompido ou TOCTOU.
  */
 final class McpTokenStore implements McpTokenStoreInterface
 {
@@ -54,6 +54,9 @@ final class McpTokenStore implements McpTokenStoreInterface
 
         $validScopes = [];
         foreach ($scopes as $scope) {
+            if (!is_string($scope) && !is_scalar($scope)) {
+                continue;
+            }
             $s = trim((string)$scope);
             if (isset(self::AVAILABLE_SCOPES[$s]) && !in_array($s, $validScopes, true)) {
                 $validScopes[] = $s;
@@ -63,35 +66,41 @@ final class McpTokenStore implements McpTokenStoreInterface
             throw new InvalidArgumentException('Selecione ao menos um escopo válido para o token MCP.');
         }
 
-        $records = $this->loadRecordsStrict();
-        $id = 'tok_' . bin2hex(random_bytes(8));
-        $rawToken = self::TOKEN_PREFIX . bin2hex(random_bytes(32));
-        $hash = hash('sha256', $rawToken);
-        $now = gmdate('c');
-        $expiresAt = ($expiresInDays !== null && $expiresInDays > 0)
-            ? gmdate('c', time() + ($expiresInDays * 86400))
-            : null;
+        if ($expiresInDays !== null && $expiresInDays <= 0) {
+            throw new InvalidArgumentException('Expiração em dias deve ser maior que zero.');
+        }
 
-        $records[] = [
-            'id'         => $id,
-            'label'      => $cleanLabel,
-            'token_hash' => $hash,
-            'scopes'     => $validScopes,
-            'created_at' => $now,
-            'expires_at' => $expiresAt,
-            'revoked'    => false,
-        ];
+        return $this->withWriteLock(function () use ($cleanLabel, $validScopes, $expiresInDays): array {
+            $records = $this->loadRecordsStrict();
+            $id = 'tok_' . bin2hex(random_bytes(8));
+            $rawToken = self::TOKEN_PREFIX . bin2hex(random_bytes(32));
+            $hash = hash('sha256', $rawToken);
+            $now = gmdate('c');
+            $expiresAt = $expiresInDays !== null
+                ? gmdate('c', time() + ($expiresInDays * 86400))
+                : null;
 
-        $this->saveRecordsAtomic($records);
+            $records[] = [
+                'id'         => $id,
+                'label'      => $cleanLabel,
+                'token_hash' => $hash,
+                'scopes'     => $validScopes,
+                'created_at' => $now,
+                'expires_at' => $expiresAt,
+                'revoked'    => false,
+            ];
 
-        return [
-            'id'         => $id,
-            'label'      => $cleanLabel,
-            'token'      => $rawToken,
-            'scopes'     => $validScopes,
-            'created_at' => $now,
-            'expires_at' => $expiresAt,
-        ];
+            $this->saveRecordsAtomic($records);
+
+            return [
+                'id'         => $id,
+                'label'      => $cleanLabel,
+                'token'      => $rawToken,
+                'scopes'     => $validScopes,
+                'created_at' => $now,
+                'expires_at' => $expiresAt,
+            ];
+        });
     }
 
     public function verifyToken(string $rawToken, string $clientIp = ''): ?McpAuthContext
@@ -114,10 +123,13 @@ final class McpTokenStore implements McpTokenStoreInterface
                 return null;
             }
             $expiresAt = $rec['expires_at'] ?? null;
-            if (is_string($expiresAt) && $expiresAt !== '') {
+            if ($expiresAt !== null && $expiresAt !== '') {
+                if (!is_string($expiresAt)) {
+                    return null; // Fail-closed em campo corrompido
+                }
                 $expTs = strtotime($expiresAt);
-                if ($expTs !== false && $expTs <= $now) {
-                    return null;
+                if ($expTs === false || $expTs <= $now) {
+                    return null; // Fail-closed se expirado ou formato inválido
                 }
             }
 
@@ -147,23 +159,25 @@ final class McpTokenStore implements McpTokenStoreInterface
             return false;
         }
 
-        $records = $this->loadRecordsStrict();
-        $found = false;
-        foreach ($records as &$rec) {
-            if ((string)($rec['id'] ?? '') === $target) {
-                $rec['revoked'] = true;
-                $found = true;
-                break;
+        return $this->withWriteLock(function () use ($target): bool {
+            $records = $this->loadRecordsStrict();
+            $found = false;
+            foreach ($records as &$rec) {
+                if ((string)($rec['id'] ?? '') === $target) {
+                    $rec['revoked'] = true;
+                    $found = true;
+                    break;
+                }
             }
-        }
-        unset($rec);
+            unset($rec);
 
-        if (!$found) {
-            return false;
-        }
+            if (!$found) {
+                return false;
+            }
 
-        $this->saveRecordsAtomic($records);
-        return true;
+            $this->saveRecordsAtomic($records);
+            return true;
+        });
     }
 
     public function listTokens(): array
@@ -181,6 +195,36 @@ final class McpTokenStore implements McpTokenStoreInterface
             ];
         }
         return array_reverse($result);
+    }
+
+    /**
+     * Serializa operações read-modify-write via flock exclusivo para evitar TOCTOU.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withWriteLock(callable $callback): mixed
+    {
+        $dir = dirname($this->storagePath);
+        if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) {
+            throw new RuntimeException('Não foi possível criar diretório de configuração do DomainMCP.');
+        }
+
+        $lockFile = $this->storagePath . '.lock';
+        $fp = @fopen($lockFile, 'c+');
+        if ($fp === false) {
+            return $callback();
+        }
+        @chmod($lockFile, 0600);
+
+        try {
+            @flock($fp, LOCK_EX);
+            return $callback();
+        } finally {
+            @flock($fp, LOCK_UN);
+            fclose($fp);
+        }
     }
 
     /**
@@ -221,6 +265,7 @@ final class McpTokenStore implements McpTokenStoreInterface
         if (!is_array($decoded) || !isset($decoded['tokens']) || !is_array($decoded['tokens'])) {
             $backup = $this->storagePath . '.corrupt.' . date('YmdHis');
             @copy($this->storagePath, $backup);
+            @chmod($backup, 0600);
             throw new RuntimeException('Arquivo de tokens MCP corrompido. Backup salvo em ' . basename($backup) . '; operação cancelada para segurança.');
         }
         return array_values(array_filter($decoded['tokens'], 'is_array'));
@@ -231,11 +276,6 @@ final class McpTokenStore implements McpTokenStoreInterface
      */
     private function saveRecordsAtomic(array $records): void
     {
-        $dir = dirname($this->storagePath);
-        if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) {
-            throw new RuntimeException('Não foi possível criar diretório de configuração do DomainMCP.');
-        }
-
         $payload = json_encode(
             ['schema' => 'domain_mcp.tokens.v1', 'tokens' => array_values($records)],
             JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
@@ -245,7 +285,10 @@ final class McpTokenStore implements McpTokenStoreInterface
         }
 
         $tmpFile = $this->storagePath . '.tmp.' . bin2hex(random_bytes(4));
+        @touch($tmpFile);
+        @chmod($tmpFile, 0600);
         if (@file_put_contents($tmpFile, $payload, LOCK_EX) === false) {
+            @unlink($tmpFile);
             throw new RuntimeException('Falha ao gravar arquivo temporário de tokens MCP.');
         }
         @chmod($tmpFile, 0600);

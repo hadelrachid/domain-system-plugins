@@ -10,15 +10,15 @@ use DomainSystem\Plugins\domain_mcp\DTO\McpAuthContext;
 use Throwable;
 
 /**
- * Dispatcher JSON-RPC 2.0 compatível com a especificação MCP (Streamable HTTP).
- * Suporta: initialize, notifications/initialized, ping, tools/list, tools/call,
- * resources/list, resources/read, prompts/list, prompts/get.
+ * Dispatcher JSON-RPC 2.0 compatível com a especificação MCP 2025-03-26 (Streamable HTTP).
+ * Suporta: initialize, notifications/*, ping, tools/list, tools/call,
+ * resources/list, resources/templates/list, resources/read, prompts/list, prompts/get.
  */
 final class McpJsonRpcDispatcher
 {
     public const PROTOCOL_VERSION = '2025-03-26';
     public const SERVER_NAME = 'DomainSystem MCP';
-    public const SERVER_VERSION = '1.0.0';
+    public const SERVER_VERSION = '1.0.2';
 
     public function __construct(
         private readonly McpRegistryInterface $registry,
@@ -35,8 +35,17 @@ final class McpJsonRpcDispatcher
         $started = microtime(true);
         $hasId = array_key_exists('id', $payload);
         $id = $payload['id'] ?? null;
-        $jsonrpc = (string)($payload['jsonrpc'] ?? '');
-        $method = trim((string)($payload['method'] ?? ''));
+
+        if ($hasId && !$this->isValidJsonRpcId($id)) {
+            $this->log($context, 'invalid', '', 'error', $started, 'Invalid JSON-RPC id type');
+            return [
+                'http_status' => 400,
+                'body'        => $this->errorBody(null, -32600, 'Invalid Request: campo id inválido.'),
+            ];
+        }
+
+        $jsonrpc = is_string($payload['jsonrpc'] ?? null) ? $payload['jsonrpc'] : '';
+        $method = is_string($payload['method'] ?? null) ? trim($payload['method']) : '';
         $params = is_array($payload['params'] ?? null) ? $payload['params'] : [];
 
         if ($jsonrpc !== '2.0' || $method === '') {
@@ -47,23 +56,24 @@ final class McpJsonRpcDispatcher
             ];
         }
 
-        // Notificação MCP (sem id) — ex.: notifications/initialized
-        if (!$hasId && str_starts_with($method, 'notifications/')) {
+        // JSON-RPC 2.0: qualquer requisição sem `id` é uma notificação e não deve retornar corpo
+        if (!$hasId) {
             $this->log($context, $method, '', 'ok', $started);
             return ['http_status' => 202, 'body' => null];
         }
 
         try {
             return match ($method) {
-                'initialize'     => $this->handleInitialize($id, $context, $started),
-                'ping'           => $this->handlePing($id, $context, $started),
-                'tools/list'     => $this->handleToolsList($id, $context, $started),
-                'tools/call'     => $this->handleToolsCall($id, $params, $context, $started),
-                'resources/list' => $this->handleResourcesList($id, $context, $started),
-                'resources/read' => $this->handleResourcesRead($id, $params, $context, $started),
-                'prompts/list'   => $this->handlePromptsList($id, $context, $started),
-                'prompts/get'    => $this->handlePromptsGet($id, $params, $context, $started),
-                default          => $this->methodNotFound($id, $method, $context, $started),
+                'initialize'               => $this->handleInitialize($id, $context, $started),
+                'ping'                     => $this->handlePing($id, $context, $started),
+                'tools/list'               => $this->handleToolsList($id, $context, $started),
+                'tools/call'               => $this->handleToolsCall($id, $params, $context, $started),
+                'resources/list'           => $this->handleResourcesList($id, $context, $started),
+                'resources/templates/list' => $this->handleResourceTemplatesList($id, $context, $started),
+                'resources/read'           => $this->handleResourcesRead($id, $params, $context, $started),
+                'prompts/list'             => $this->handlePromptsList($id, $context, $started),
+                'prompts/get'              => $this->handlePromptsGet($id, $params, $context, $started),
+                default                    => $this->methodNotFound($id, $method, $context, $started),
             };
         } catch (Throwable $e) {
             $this->log($context, $method, '', 'error', $started, $e->getMessage());
@@ -72,6 +82,11 @@ final class McpJsonRpcDispatcher
                 'body'        => $this->errorBody($id, -32603, 'Erro interno ao processar chamada MCP.'),
             ];
         }
+    }
+
+    private function isValidJsonRpcId(mixed $id): bool
+    {
+        return $id === null || is_string($id) || is_int($id) || is_float($id);
     }
 
     /**
@@ -135,7 +150,7 @@ final class McpJsonRpcDispatcher
      */
     private function handleToolsCall(mixed $id, array $params, McpAuthContext $context, float $started): array
     {
-        $name = trim((string)($params['name'] ?? ''));
+        $name = is_string($params['name'] ?? null) ? trim($params['name']) : '';
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
 
         if ($name === '') {
@@ -151,7 +166,7 @@ final class McpJsonRpcDispatcher
             $this->log($context, 'tools/call', $name, 'error', $started, 'Tool not found');
             return [
                 'http_status' => 404,
-                'body'        => $this->errorBody($id, -32601, "Tool MCP não encontrada: {$name}"),
+                'body'        => $this->errorBody($id, -32602, "Tool MCP não encontrada: {$name}"),
             ];
         }
 
@@ -159,13 +174,16 @@ final class McpJsonRpcDispatcher
             $this->log($context, 'tools/call', $name, 'denied', $started, 'Missing scope: ' . $tool->getRequiredScope());
             return [
                 'http_status' => 403,
-                'body'        => $this->errorBody($id, -32003, 'Escopo insuficiente para executar esta tool: ' . $tool->getRequiredScope()),
+                'body'        => $this->errorBody($id, -32003, 'Escopo insuficiente para executar esta operação.'),
             ];
         }
 
         $output = $tool->execute($arguments, $context);
         $isError = isset($output['isError']) && $output['isError'] === true;
-        $jsonText = json_encode($output, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?: '{}';
+        $jsonText = json_encode(
+            $output,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE
+        ) ?: '{}';
 
         $this->log($context, 'tools/call', $name, $isError ? 'error' : 'ok', $started);
 
@@ -185,12 +203,17 @@ final class McpJsonRpcDispatcher
     }
 
     /**
+     * Lista apenas Resources concretos (URIs sem template `{...}`).
+     *
      * @return array{http_status: int, body: array<string, mixed>}
      */
     private function handleResourcesList(mixed $id, McpAuthContext $context, float $started): array
     {
         $items = [];
         foreach ($this->registry->listResources($context) as $res) {
+            if (str_contains($res->getUri(), '{')) {
+                continue;
+            }
             $items[] = [
                 'uri'         => $res->getUri(),
                 'name'        => $res->getName(),
@@ -206,12 +229,38 @@ final class McpJsonRpcDispatcher
     }
 
     /**
+     * Lista Resource Templates (URIs contendo `{param}` conforme MCP 2025-03-26).
+     *
+     * @return array{http_status: int, body: array<string, mixed>}
+     */
+    private function handleResourceTemplatesList(mixed $id, McpAuthContext $context, float $started): array
+    {
+        $templates = [];
+        foreach ($this->registry->listResources($context) as $res) {
+            if (!str_contains($res->getUri(), '{')) {
+                continue;
+            }
+            $templates[] = [
+                'uriTemplate' => $res->getUri(),
+                'name'        => $res->getName(),
+                'description' => $res->getDescription(),
+                'mimeType'    => $res->getMimeType(),
+            ];
+        }
+        $this->log($context, 'resources/templates/list', '', 'ok', $started);
+        return [
+            'http_status' => 200,
+            'body'        => $this->resultBody($id, ['resourceTemplates' => $templates]),
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $params
      * @return array{http_status: int, body: array<string, mixed>}
      */
     private function handleResourcesRead(mixed $id, array $params, McpAuthContext $context, float $started): array
     {
-        $uri = trim((string)($params['uri'] ?? ''));
+        $uri = is_string($params['uri'] ?? null) ? trim($params['uri']) : '';
         if ($uri === '') {
             $this->log($context, 'resources/read', '', 'error', $started, 'Missing uri');
             return [
@@ -233,7 +282,7 @@ final class McpJsonRpcDispatcher
             $this->log($context, 'resources/read', $uri, 'denied', $started, 'Missing scope: ' . $resource->getRequiredScope());
             return [
                 'http_status' => 403,
-                'body'        => $this->errorBody($id, -32003, 'Escopo insuficiente para ler este resource: ' . $resource->getRequiredScope()),
+                'body'        => $this->errorBody($id, -32003, 'Escopo insuficiente para acessar este resource.'),
             ];
         }
 
@@ -280,7 +329,7 @@ final class McpJsonRpcDispatcher
      */
     private function handlePromptsGet(mixed $id, array $params, McpAuthContext $context, float $started): array
     {
-        $name = trim((string)($params['name'] ?? ''));
+        $name = is_string($params['name'] ?? null) ? trim($params['name']) : '';
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
 
         if ($name === '') {
@@ -296,7 +345,7 @@ final class McpJsonRpcDispatcher
             $this->log($context, 'prompts/get', $name, 'error', $started, 'Prompt not found');
             return [
                 'http_status' => 404,
-                'body'        => $this->errorBody($id, -32601, "Prompt MCP não encontrado: {$name}"),
+                'body'        => $this->errorBody($id, -32602, "Prompt MCP não encontrado: {$name}"),
             ];
         }
 
@@ -304,7 +353,7 @@ final class McpJsonRpcDispatcher
             $this->log($context, 'prompts/get', $name, 'denied', $started, 'Missing scope: ' . $prompt->getRequiredScope());
             return [
                 'http_status' => 403,
-                'body'        => $this->errorBody($id, -32003, 'Escopo insuficiente para acessar este prompt: ' . $prompt->getRequiredScope()),
+                'body'        => $this->errorBody($id, -32003, 'Escopo insuficiente para acessar este prompt.'),
             ];
         }
 

@@ -45,11 +45,17 @@ final class WriteProductReviewBofuPrompt implements McpPromptInterface
 
     public function render(array $arguments, McpAuthContext $context): array
     {
-        $slug = trim((string)($arguments['product_slug'] ?? ''));
-        $keywords = trim((string)($arguments['focus_keywords'] ?? ''));
+        $rawSlug = is_string($arguments['product_slug'] ?? null) ? trim($arguments['product_slug']) : '';
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $rawSlug) ?: '';
+        $rawKeywords = is_string($arguments['focus_keywords'] ?? null) ? trim($arguments['focus_keywords']) : '';
+        $keywords = mb_substr(trim(preg_replace('/[\r\n\t\0]+/', ' ', $rawKeywords) ?: ''), 0, 180, 'UTF-8');
+
+        $productRef = $slug !== ''
+            ? "Leia o resource `domainsystem://catalog/product/{$slug}` (ou chame `catalog_get_product`) para obter preço real, fotos reais e especificações."
+            : "Chame `catalog_list_products` para escolher um produto publicado e depois `catalog_get_product` para obter preço real, fotos reais e especificações.";
 
         $text = "Você é um especialista em SEO e Copywriting Fundo de Funil (BOFU) do DomainSystem.\n"
-            . "1. Leia o resource `domainsystem://catalog/product/{$slug}` (ou chame `catalog_get_product`) para obter preço real, fotos reais e especificações.\n"
+            . "1. {$productRef}\n"
             . "2. Leia `domainsystem://blog/block-schema` e `domainsystem://blog/categories`.\n"
             . "3. Monte um artigo completo no schema `domain_blog.blueprint.v1` usando blocos variados (`heading`, `paragraph`, `image_carousel`, `table`, `pros_cons`, `product_offer`, `faq`, `cta_banner`).\n"
             . ($keywords !== '' ? "4. Palavras-chave foco: {$keywords}\n" : '')

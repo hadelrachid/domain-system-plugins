@@ -8,11 +8,12 @@ use DomainSystem\Plugins\domain_mcp\Contracts\McpAuditLoggerInterface;
 
 /**
  * Logger append-only em formato JSONL para auditoria de chamadas MCP.
- * Auto-rotaciona em 5 MB e higieniza caracteres de controle e segredos.
+ * Auto-rotaciona em 5 MB com permissão 0600, higieniza segredos e usa leitura tail (fseek) em O(1) de RAM.
  */
 final class McpAuditLogger implements McpAuditLoggerInterface
 {
     private const MAX_FILE_BYTES = 5242880; // 5 MB
+    private const TAIL_READ_BYTES = 65536;  // 64 KB
     private string $logPath;
 
     public function __construct(?string $logPath = null)
@@ -39,10 +40,6 @@ final class McpAuditLogger implements McpAuditLoggerInterface
             @mkdir($dir, 0750, true);
         }
 
-        if (is_file($this->logPath) && (@filesize($this->logPath) ?: 0) > self::MAX_FILE_BYTES) {
-            @rename($this->logPath, $this->logPath . '.old');
-        }
-
         $clean = static function (string $v, int $max = 200): string {
             $v = preg_replace('/[\r\n\t\0]+/', ' ', $v) ?: '';
             $v = preg_replace('/dsmcp_[a-f0-9]{16,}/i', 'dsmcp_[REDACTED]', $v) ?: $v;
@@ -63,9 +60,19 @@ final class McpAuditLogger implements McpAuditLoggerInterface
             $entry['detail'] = $cleanDetail;
         }
 
-        $line = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if (is_string($line)) {
-            @file_put_contents($this->logPath, $line . "\n", FILE_APPEND | LOCK_EX);
+        $line = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        if (!is_string($line)) {
+            return;
+        }
+
+        if (is_file($this->logPath) && (@filesize($this->logPath) ?: 0) > self::MAX_FILE_BYTES) {
+            @rename($this->logPath, $this->logPath . '.old');
+        }
+
+        $isNew = !is_file($this->logPath);
+        @file_put_contents($this->logPath, $line . "\n", FILE_APPEND | LOCK_EX);
+        if ($isNew) {
+            @chmod($this->logPath, 0600);
         }
     }
 
@@ -74,9 +81,30 @@ final class McpAuditLogger implements McpAuditLoggerInterface
         if (!is_file($this->logPath)) {
             return [];
         }
-        $lines = @file($this->logPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        if (!is_array($lines) || $lines === []) {
+
+        $fp = @fopen($this->logPath, 'rb');
+        if ($fp === false) {
             return [];
+        }
+
+        try {
+            $size = (int)(@filesize($this->logPath) ?: 0);
+            if ($size <= 0) {
+                return [];
+            }
+            $readLen = min($size, self::TAIL_READ_BYTES);
+            if ($size > $readLen) {
+                fseek($fp, -$readLen, SEEK_END);
+            }
+            $chunk = (string)fread($fp, $readLen);
+        } finally {
+            fclose($fp);
+        }
+
+        $lines = preg_split('/\r?\n/', trim($chunk)) ?: [];
+        // Se lemos do meio do arquivo, descarta a primeira linha potencialmente truncada
+        if (isset($size) && $size > self::TAIL_READ_BYTES && count($lines) > 1) {
+            array_shift($lines);
         }
 
         $slice = array_slice($lines, -max(1, min(200, $limit)));

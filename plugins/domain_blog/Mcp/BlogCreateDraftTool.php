@@ -72,11 +72,11 @@ final class BlogCreateDraftTool implements McpToolInterface
             return ['isError' => true, 'message' => 'Parâmetro obrigatório "blueprint" deve ser objeto ou string JSON.'];
         }
 
-        $productUrl = trim((string)($arguments['product_url'] ?? ''));
+        $productUrl = is_string($arguments['product_url'] ?? null) ? trim($arguments['product_url']) : '';
         $referenceProduct = null;
         if ($productUrl !== '' && $this->productContextProvider !== null) {
             try {
-                $referenceProduct = $this->productContextProvider->extractFromUrl($productUrl);
+                $referenceProduct = $this->productContextProvider->extract($productUrl);
             } catch (Throwable) {
                 $referenceProduct = null;
             }
@@ -99,6 +99,9 @@ final class BlogCreateDraftTool implements McpToolInterface
 
         $draft = $imported['draft'];
         $title = trim((string)($draft['title'] ?? ''));
+        if ($title === '') {
+            return ['isError' => true, 'message' => 'Blueprint inválido: campo "title" ausente ou vazio.'];
+        }
         $baseSlug = trim((string)($draft['slug'] ?? ''));
         if ($baseSlug === '') {
             $baseSlug = BlogPostDto::generateSlug($title);
@@ -107,6 +110,9 @@ final class BlogCreateDraftTool implements McpToolInterface
 
         $rawBlocks = is_array($draft['blocks'] ?? null) ? $draft['blocks'] : [];
         $hydratedBlocks = $this->blockValidator->validateAndHydrate($rawBlocks);
+        if ($hydratedBlocks === []) {
+            return ['isError' => true, 'message' => 'Blueprint inválido: nenhum bloco válido restou após validação.'];
+        }
 
         // TRAVA ABSOLUTA DE SEGURANÇA: todo post criado via MCP nasce estritamente como 'draft'
         $postDto = new BlogPostDto(
@@ -143,6 +149,9 @@ final class BlogCreateDraftTool implements McpToolInterface
         while ($this->postRepo->findBySlug($slug) !== null && $attempt <= 20) {
             $attempt++;
             $slug = substr($baseSlug, 0, 82) . '-' . $attempt;
+        }
+        if ($this->postRepo->findBySlug($slug) !== null) {
+            $slug = substr($baseSlug, 0, 80) . '-' . bin2hex(random_bytes(3));
         }
         return $slug;
     }
