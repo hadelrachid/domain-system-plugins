@@ -1469,10 +1469,18 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         // 10. Fornece dados prontos e desacoplados para a Home e Header dos temas (T1 + T5)
         $runtime->singleton(ProductCardPresenter::class, static fn () => new ProductCardPresenter());
         $runtime->singleton(StorefrontHomeProviderInterface::class, static function () use ($runtime) {
+            $locPresenter = $runtime->has(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class)
+                ? $runtime->make(\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter::class)
+                : null;
             return new StorefrontHomeProvider(
                 $runtime->make(DropshipCatalogRepositoryInterface::class),
                 $runtime->make(ProductMiningServiceInterface::class),
-                $runtime->make(ProductCardPresenter::class)
+                $runtime->make(ProductCardPresenter::class),
+                null,
+                null,
+                null,
+                60,
+                $locPresenter instanceof \DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter ? $locPresenter : null
             );
         });
 
@@ -1506,6 +1514,13 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     $data['current_dept_code'] = $taxonomy->getDepartmentByName($currentCat)?->code ?? strtolower($currentCat);
                 } catch (Throwable $e) {
                     $data['current_dept_code'] = strtolower($currentCat);
+                }
+            }
+            if (!isset($data['visible_departments'])) {
+                try {
+                    $data['visible_departments'] = (new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService())->getVisibleDepartments();
+                } catch (Throwable) {
+                    $data['visible_departments'] = [];
                 }
             }
             return $data;

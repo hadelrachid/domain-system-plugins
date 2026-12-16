@@ -125,10 +125,6 @@
                         $stageFmt = (isset($formatMoney) && is_callable($formatMoney))
                             ? $formatMoney
                             : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
-                        $stageCur = strtoupper((string)($_COOKIE['ds_currency'] ?? 'BRL'));
-                        if (!in_array($stageCur, ['BRL', 'EUR', 'USD', 'GBP'], true)) {
-                            $stageCur = 'BRL';
-                        }
                         ?>
                         <div style="margin-bottom: 14px;">
                             <?php if ($hasPromo): ?>

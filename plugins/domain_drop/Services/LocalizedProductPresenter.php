@@ -117,17 +117,33 @@ final class LocalizedProductPresenter
         );
     }
 
+    public function getActiveLocale(): string
+    {
+        return $this->resolveLocale(null);
+    }
+
     private function resolveLocale(?string $explicit): string
     {
         if ($explicit !== null && trim($explicit) !== '') {
             return trim($explicit);
         }
         $ml = $this->resolveMultilangManager();
-        if ($ml !== null && method_exists($ml, 'getCurrentLocale')) {
+        if ($ml !== null) {
             try {
-                $loc = trim((string)$ml->getCurrentLocale());
-                if ($loc !== '') {
-                    return $loc;
+                if (method_exists($ml, 'getLocaleCode')) {
+                    $loc = trim((string)$ml->getLocaleCode());
+                    if ($loc !== '') {
+                        return $loc;
+                    }
+                }
+                if (method_exists($ml, 'getCurrentLocale')) {
+                    $cur = $ml->getCurrentLocale();
+                    if (is_object($cur) && isset($cur->locale) && is_string($cur->locale) && trim($cur->locale) !== '') {
+                        return trim($cur->locale);
+                    }
+                    if (is_string($cur) && trim($cur) !== '') {
+                        return trim($cur);
+                    }
                 }
             } catch (Throwable) {
             }

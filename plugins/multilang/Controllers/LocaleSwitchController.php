@@ -50,7 +50,10 @@ final class LocaleSwitchController
             'samesite' => 'Lax',
         ];
 
-        $headers = ['Location' => $returnTo];
+        $headers = [
+            'Location'      => $returnTo,
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+        ];
         if (!headers_sent()) {
             if ($locale !== '' && in_array($locale, $cfg->enabledLocales, true)) {
                 setcookie(VisitorLocaleDetector::COOKIE_LOCALE, $locale, $cookieOpts);
@@ -58,6 +61,15 @@ final class LocaleSwitchController
             if ($currency !== '' && in_array($currency, $cfg->enabledCurrencies, true)) {
                 setcookie(VisitorLocaleDetector::COOKIE_CURRENCY, $currency, $cookieOpts);
             }
+        }
+
+        $isAjax = strtolower(trim((string)($request->header('X-Requested-With') ?? ($request->server['HTTP_X_REQUESTED_WITH'] ?? '')))) === 'xmlhttprequest';
+        if ($isAjax) {
+            return new \DomainSystem\Core\Http\Responses\JsonResponse([
+                'success'  => true,
+                'locale'   => $locale !== '' ? $locale : null,
+                'currency' => $currency !== '' ? $currency : null,
+            ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate, private']);
         }
 
         return new Response('', 302, $headers);

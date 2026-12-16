@@ -499,7 +499,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                                     <?php if ($isFreeShipping): ?>
                                         <span style="font-size: 12.5px; font-weight: 800; color: #00d284; text-transform: uppercase;">GRÁTIS</span>
                                     <?php else: ?>
-                                        <span style="font-size: 12.5px; font-weight: 800; color: #38bdf8; font-weight: 800;">R$ <?= number_format($shippingFee, 2, ',', '.') ?></span>
+                                        <span style="font-size: 12.5px; font-weight: 800; color: #38bdf8;" data-price-brl="<?= htmlspecialchars((string)$shippingFee, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$prodFmt($shippingFee), ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -518,7 +518,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                                     </div>
                                 </div>
                                 <div style="text-align: right; padding-left: 10px;">
-                                    <span id="product-shipping-express-badge" style="font-size: 12.5px; font-weight: 800; color: #45f3ff;">+ R$ <?= number_format($productExpressPrice, 2, ',', '.') ?></span>
+                                    <span id="product-shipping-express-badge" style="font-size: 12.5px; font-weight: 800; color: #45f3ff;" data-price-brl="<?= htmlspecialchars((string)$productExpressPrice, ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="+ ">+ <?= htmlspecialchars((string)$prodFmt($productExpressPrice), ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                             </div>
                         </div>
@@ -988,12 +988,12 @@ $seoPluginActive = isset($GLOBALS['app'])
 
                             <!-- Price & Badge -->
                             <div style="text-align: right; min-width: 140px;">
-                                <div style="font-size: 18px; font-weight: 800; color: <?= $isCheaper ? '#4ade80' : '#fff' ?>;">
-                                    R$ <?= number_format($offer->salePriceBrl, 2, ',', '.') ?>
+                                <div style="font-size: 18px; font-weight: 800; color: <?= $isCheaper ? '#4ade80' : '#fff' ?>;" data-price-brl="<?= htmlspecialchars((string)$offer->salePriceBrl, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?= htmlspecialchars((string)$prodFmt($offer->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>
                                 </div>
                                 <?php if ($isCheaper): ?>
-                                    <div style="font-size: 11px; color: #4ade80; font-weight: 700; margin-top: 2px;">
-                                        Economize R$ <?= number_format($diffAmount, 2, ',', '.') ?>
+                                    <div style="font-size: 11px; color: #4ade80; font-weight: 700; margin-top: 2px;" data-price-brl="<?= htmlspecialchars((string)$diffAmount, ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="Economize ">
+                                        Economize <?= htmlspecialchars((string)$prodFmt($diffAmount), ENT_QUOTES, 'UTF-8') ?>
                                     </div>
                                 <?php else: ?>
                                     <div style="font-size: 11px; color: #94a3b8;">
@@ -2045,7 +2045,10 @@ function calculateProductShipping(shouldFocus) {
                 locText.innerHTML = '📍 Frete Padrão com Rastreio <strong>GRÁTIS</strong> disponível para todo o Brasil!';
                 locText.style.color = '#00d284';
             } else {
-                locText.innerHTML = '📍 Frete Padrão com Rastreio por <strong>R$ ' + parseFloat(productShippingFee).toFixed(2).replace('.', ',') + '</strong> para todo o Brasil!';
+                var shipFmt = typeof window.DS_FORMAT_BRL === 'function'
+                    ? window.DS_FORMAT_BRL(productShippingFee)
+                    : ('R$ ' + parseFloat(productShippingFee).toFixed(2).replace('.', ','));
+                locText.innerHTML = '📍 Frete Padrão com Rastreio por <strong>' + shipFmt + '</strong> para todo o Brasil!';
                 locText.style.color = '#38bdf8';
             }
             resultBox.style.display = 'block';

@@ -394,6 +394,15 @@ class DropshipFrontController
             ? fn (float $brl): string => $this->productPresenter->formatMoney($brl)
             : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
 
+        if ($this->productPresenter !== null && is_array($products)) {
+            $products = array_map(
+                fn ($item) => $item instanceof \DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto
+                    ? $this->productPresenter->presentDto($item)
+                    : $item,
+                $products
+            );
+        }
+
         if ($isAjaxFront) {
             ob_start();
             include dirname(__DIR__) . '/views/front/stage.php';
@@ -479,6 +488,14 @@ class DropshipFrontController
         // Apresentação internacionalizada via DI (sem mutar o DTO original; fallback seguro para idioma-base)
         if ($this->productPresenter !== null) {
             $product = $this->productPresenter->presentDto($product);
+            if (is_array($similarOffers)) {
+                $similarOffers = array_map(
+                    fn ($sim) => $sim instanceof \DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto
+                        ? $this->productPresenter->presentDto($sim)
+                        : $sim,
+                    $similarOffers
+                );
+            }
         }
 
         $formatMoney = $this->productPresenter !== null

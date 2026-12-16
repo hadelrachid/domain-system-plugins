@@ -78,6 +78,28 @@ final class CurrencyFormatterService implements CurrencyFormatterInterface
         return round($inUsd * $toRate, 2);
     }
 
+    /**
+     * Retorna o fator de conversão com 6 casas decimais (evita erro de arredondamento de 2 casas no JS).
+     */
+    public function getConversionRate(string $fromCurrency, string $toCurrency): float
+    {
+        $cfg = $this->configStore->load();
+        $from = strtoupper(trim($fromCurrency));
+        $to = strtoupper(trim($toCurrency));
+        if ($from === $to) {
+            return 1.0;
+        }
+        $rates = $this->liveRateProvider !== null
+            ? $this->liveRateProvider->getRates($cfg->exchangeRates)
+            : $cfg->exchangeRates;
+        $fromRate = (float)($rates[$from] ?? 0.0);
+        $toRate = (float)($rates[$to] ?? 0.0);
+        if ($fromRate <= 0.0 || $toRate <= 0.0) {
+            return 1.0;
+        }
+        return round($toRate / $fromRate, 6);
+    }
+
     public function formatConverted(float $amount, string $fromCurrency, ?string $toCurrency = null): string
     {
         $cfg = $this->configStore->load();

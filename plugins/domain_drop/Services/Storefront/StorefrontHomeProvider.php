@@ -29,7 +29,8 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
         ?callable $errorLogger = null,
         private readonly ?StorefrontDepartmentVisibilityService $deptVisibility = null,
         ?string $cacheDir = null,
-        int $cacheTtlSeconds = 60
+        int $cacheTtlSeconds = 60,
+        private readonly ?\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter $localizedPresenter = null
     ) {
         $this->errorLogger = $errorLogger;
         if ($cacheDir !== null) {
@@ -140,12 +141,14 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
 
         $flashCards = [];
         foreach (array_slice($flashProducts, 0, $safeLimit) as $product) {
-            $flashCards[] = $this->presenter->present($product, $baseUrl);
+            $p = $this->localizedPresenter !== null ? $this->localizedPresenter->presentDto($product) : $product;
+            $flashCards[] = $this->presenter->present($p, $baseUrl);
         }
 
         $catalogCards = [];
         foreach (array_slice($regularProducts, 0, $safeLimit) as $product) {
-            $catalogCards[] = $this->presenter->present($product, $baseUrl);
+            $p = $this->localizedPresenter !== null ? $this->localizedPresenter->presentDto($product) : $product;
+            $catalogCards[] = $this->presenter->present($p, $baseUrl);
         }
 
         $cards = $hasFlashDeals ? $flashCards : $catalogCards;
@@ -175,7 +178,8 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
         if ($this->cacheDir === null) {
             return null;
         }
-        return $this->cacheDir . '/home_' . md5($baseUrl . '|' . $safeLimit) . '.json';
+        $activeLocale = $this->localizedPresenter !== null ? $this->localizedPresenter->getActiveLocale() : 'pt-BR';
+        return $this->cacheDir . '/home_' . md5($baseUrl . '|' . $safeLimit . '|' . $activeLocale) . '.json';
     }
 
     private function logError(string $event, Throwable $e): void

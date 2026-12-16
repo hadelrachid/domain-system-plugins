@@ -171,11 +171,19 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $manager = $runtime->make(MultilangManagerInterface::class);
                 $cfg = $manager->getConfig();
                 $cur = $manager->getCurrentLocale();
+                /** @var CurrencyFormatterInterface $formatter */
+                $formatter = $runtime->make(CurrencyFormatterInterface::class);
+                $rateOf = static function (string $target) use ($formatter, $manager): float {
+                    if ($formatter instanceof CurrencyFormatterService) {
+                        return $formatter->getConversionRate('BRL', $target);
+                    }
+                    return $manager->convertMoney(1.0, 'BRL', $target);
+                };
                 $ratesFromBrl = [
                     'BRL' => 1.0,
-                    'EUR' => $manager->convertMoney(1.0, 'BRL', 'EUR'),
-                    'USD' => $manager->convertMoney(1.0, 'BRL', 'USD'),
-                    'GBP' => $manager->convertMoney(1.0, 'BRL', 'GBP'),
+                    'EUR' => $rateOf('EUR'),
+                    'USD' => $rateOf('USD'),
+                    'GBP' => $rateOf('GBP'),
                 ];
                 $data['i18n'] = [
                     'locale'             => $cur->locale,

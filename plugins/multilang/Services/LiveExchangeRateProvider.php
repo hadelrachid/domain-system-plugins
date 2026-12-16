@@ -7,9 +7,8 @@ namespace DomainSystem\Plugins\multilang\Services;
 use Throwable;
 
 /**
- * Provedor de cotações cambiais ao vivo com cache em disco de 6 horas (SRP).
- * Busca `open.er-api.com/v6/latest/USD` (sem API key, timeout curto) e cai de forma
- * segura para as taxas salvas no config se a internet/API oscilar.
+ * Provedor de cotações cambiais ao vivo com cache em memória (por requisição) + disco (6 horas).
+ * Usa escrita atômica (.tmp + rename) e cooldown em falha para nunca bloquear requisições em série.
  */
 final class LiveExchangeRateProvider
 {
@@ -20,6 +19,10 @@ final class LiveExchangeRateProvider
     private $httpFetcher;
     private string $cachePath;
 
+    /** @var ?array<string, float> Cache em memória por ciclo de requisição */
+    private ?array $memoryRates = null;
+    private bool $fetchFailedThisRequest = false;
+
     /**
      * @param ?callable(string): ?string $httpFetcher Injetável para testes unitários determinísticos
      */
@@ -28,7 +31,9 @@ final class LiveExchangeRateProvider
         if ($cachePath !== null && trim($cachePath) !== '') {
             $this->cachePath = $cachePath;
         } else {
-            $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
+            $root = defined('BASE_PATH')
+                ? rtrim((string)BASE_PATH, '/\\')
+                : (defined('DOMAIN_SYSTEM_ROOT') ? rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') : dirname(__DIR__, 4));
             $this->cachePath = $root . '/storage/cache/multilang_rates.json';
         }
         $this->httpFetcher = $httpFetcher;
@@ -42,25 +47,36 @@ final class LiveExchangeRateProvider
      */
     public function getRates(array $fallbackRates): array
     {
+        if ($this->memoryRates !== null) {
+            return array_merge($fallbackRates, $this->memoryRates);
+        }
+
         $cached = $this->readValidCache();
         if ($cached !== null) {
+            $this->memoryRates = $cached;
             return array_merge($fallbackRates, $cached);
         }
 
-        // Em CLI/PHPUnit sem fetcher injetado, não faz chamadas externas de rede
-        if ($this->httpFetcher === null && PHP_SAPI === 'cli') {
+        // Em CLI/PHPUnit sem fetcher injetado ou se já falhou nesta requisição, evita rede
+        if ($this->fetchFailedThisRequest || ($this->httpFetcher === null && PHP_SAPI === 'cli')) {
             return $fallbackRates;
         }
 
         $fetched = $this->fetchFromApi();
         if ($fetched !== null) {
-            $this->writeCache($fetched);
+            $this->memoryRates = $fetched;
+            $this->writeCacheAtomic($fetched);
             return array_merge($fallbackRates, $fetched);
         }
 
-        // Fallback silencioso para cache expirado (stale-while-error) ou taxas salvas
+        $this->fetchFailedThisRequest = true;
         $stale = $this->readValidCache(true);
-        return $stale !== null ? array_merge($fallbackRates, $stale) : $fallbackRates;
+        if ($stale !== null) {
+            $this->memoryRates = $stale;
+            return array_merge($fallbackRates, $stale);
+        }
+
+        return $fallbackRates;
     }
 
     /**
@@ -151,7 +167,7 @@ final class LiveExchangeRateProvider
     /**
      * @param array<string, float> $rates
      */
-    private function writeCache(array $rates): void
+    private function writeCacheAtomic(array $rates): void
     {
         $dir = dirname($this->cachePath);
         if (!is_dir($dir)) {
@@ -161,8 +177,15 @@ final class LiveExchangeRateProvider
             'fetched_at' => time(),
             'rates'      => $rates,
         ], JSON_UNESCAPED_SLASHES);
-        if (is_string($payload)) {
-            @file_put_contents($this->cachePath, $payload, LOCK_EX);
+        if (!is_string($payload)) {
+            return;
+        }
+        $tmp = $this->cachePath . '.tmp.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $payload, LOCK_EX) !== false) {
+            if (!@rename($tmp, $this->cachePath)) {
+                @unlink($tmp);
+                @file_put_contents($this->cachePath, $payload, LOCK_EX);
+            }
         }
     }
 }
