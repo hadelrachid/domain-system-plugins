@@ -267,4 +267,37 @@ final class MultilangTest extends TestCase
         $this->assertSame('pt-BR', $brVisitor->locale);
         $this->assertSame('BRL', $brVisitor->currency);
     }
+
+    public function testLiveExchangeRateProviderCachesAndFallsBackSafely(): void
+    {
+        $cacheFile = sys_get_temp_dir() . '/ml_live_rates_' . bin2hex(random_bytes(4)) . '.json';
+        $calls = 0;
+        $provider = new \DomainSystem\Plugins\multilang\Services\LiveExchangeRateProvider(
+            $cacheFile,
+            static function () use (&$calls): string {
+                $calls++;
+                return (string)json_encode(['rates' => ['USD' => 1.0, 'BRL' => 5.50, 'EUR' => 0.90, 'GBP' => 0.78]]);
+            }
+        );
+
+        $fallback = ['USD' => 1.0, 'BRL' => 6.0, 'EUR' => 0.92, 'GBP' => 0.79];
+        $first = $provider->getRates($fallback);
+        $this->assertSame(5.5, $first['BRL']);
+        $this->assertSame(0.9, $first['EUR']);
+        $this->assertSame(1, $calls);
+
+        // Segunda chamada usa cache em disco (0 novas chamadas externas)
+        $second = $provider->getRates($fallback);
+        $this->assertSame(5.5, $second['BRL']);
+        $this->assertSame(1, $calls);
+
+        @unlink($cacheFile);
+
+        // Quando a API falha, cai silenciosamente para o fallback sem quebrar
+        $failing = new \DomainSystem\Plugins\multilang\Services\LiveExchangeRateProvider(
+            $cacheFile,
+            static fn (): ?string => null
+        );
+        $this->assertSame($fallback, $failing->getRates($fallback));
+    }
 }

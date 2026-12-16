@@ -125,24 +125,32 @@
                         $stageFmt = (isset($formatMoney) && is_callable($formatMoney))
                             ? $formatMoney
                             : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
+                        $stageCur = strtoupper((string)($_COOKIE['ds_currency'] ?? 'BRL'));
+                        if (!in_array($stageCur, ['BRL', 'EUR', 'USD', 'GBP'], true)) {
+                            $stageCur = 'BRL';
+                        }
                         ?>
                         <div style="margin-bottom: 14px;">
                             <?php if ($hasPromo): ?>
                                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                    <span style="font-size: 11px; color: #94a3b8; text-decoration: line-through;">
+                                    <span style="font-size: 11px; color: #94a3b8; text-decoration: line-through;" data-price-brl="<?= htmlspecialchars((string)$refPrice, ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="De ">
                                         De <?= htmlspecialchars((string)$stageFmt($refPrice), ENT_QUOTES, 'UTF-8') ?>
                                     </span>
-                                    <span style="font-size: 10.5px; font-weight: 800; color: #f43f5e;">
+                                    <span style="font-size: 10.5px; font-weight: 800; color: #f43f5e;" data-price-brl="<?= htmlspecialchars((string)($refPrice - $p->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="Poupe ">
                                         Poupe <?= htmlspecialchars((string)$stageFmt($refPrice - $p->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </div>
                             <?php endif; ?>
-                            <div class="store-card-price" style="font-size: 20px; font-weight: 700; color: #5cd67d; font-family: monospace;">
+                            <div class="store-card-price" style="font-size: 20px; font-weight: 700; color: #5cd67d; font-family: monospace;" data-price-brl="<?= htmlspecialchars((string)$p->salePriceBrl, ENT_QUOTES, 'UTF-8') ?>">
                                 <?= htmlspecialchars((string)$stageFmt($p->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>
                             </div>
                             <div style="font-size: 10px; color: <?= $isNational ? '#4ade80' : '#94a3b8' ?>; margin-top: 2px; font-weight: <?= $isNational ? '600' : 'normal' ?>; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
                                 <span><?= $isNational ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(15, 10) . ' Estoque no Brasil • Envio 3 a 7 dias') : 'em até 12x ou Pix' ?></span>
-                                <span style="color: <?= $cardFreeShipping ? '#34d399' : '#38bdf8' ?>; font-weight: 700;">• <?= $cardFreeShipping ? '🚚 Frete Grátis' : '🚚 Frete ' . htmlspecialchars((string)$stageFmt($cardShippingFee), ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php if ($cardFreeShipping): ?>
+                                    <span style="color: #34d399; font-weight: 700;">• 🚚 Frete Grátis</span>
+                                <?php else: ?>
+                                    <span style="color: #38bdf8; font-weight: 700;" data-price-brl="<?= htmlspecialchars((string)$cardShippingFee, ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="• 🚚 Frete ">• 🚚 Frete <?= htmlspecialchars((string)$stageFmt($cardShippingFee), ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php endif; ?>
                             </div>
                             <?php if (!empty($cardSizes) && is_array($cardSizes)): ?>
                                 <div style="font-size: 10px; color: #facc15; font-weight: 700; margin-top: 3px; display: flex; align-items: center; gap: 4px;">

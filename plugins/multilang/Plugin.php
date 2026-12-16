@@ -67,8 +67,15 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new VisitorLocaleDetector($runtime->make(MultilangConfigStore::class));
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\multilang\Services\LiveExchangeRateProvider::class, static function (): \DomainSystem\Plugins\multilang\Services\LiveExchangeRateProvider {
+            return new \DomainSystem\Plugins\multilang\Services\LiveExchangeRateProvider();
+        });
+
         $runtime->singleton(CurrencyFormatterInterface::class, static function () use ($runtime): CurrencyFormatterInterface {
-            return new CurrencyFormatterService($runtime->make(MultilangConfigStore::class));
+            return new CurrencyFormatterService(
+                $runtime->make(MultilangConfigStore::class),
+                $runtime->make(\DomainSystem\Plugins\multilang\Services\LiveExchangeRateProvider::class)
+            );
         });
 
         $runtime->singleton(TranslatorInterface::class, static function () use ($pluginDir, $runtime): TranslatorInterface {
@@ -164,13 +171,20 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $manager = $runtime->make(MultilangManagerInterface::class);
                 $cfg = $manager->getConfig();
                 $cur = $manager->getCurrentLocale();
+                $ratesFromBrl = [
+                    'BRL' => 1.0,
+                    'EUR' => $manager->convertMoney(1.0, 'BRL', 'EUR'),
+                    'USD' => $manager->convertMoney(1.0, 'BRL', 'USD'),
+                    'GBP' => $manager->convertMoney(1.0, 'BRL', 'GBP'),
+                ];
                 $data['i18n'] = [
                     'locale'             => $cur->locale,
                     'language'           => $cur->language,
                     'country_code'       => $cur->countryCode,
                     'currency'           => $cur->currency,
                     'currency_symbol'    => $manager->getCurrencySymbol($cur->currency),
-                    'rate_from_brl'      => $manager->convertMoney(1.0, 'BRL', $cur->currency),
+                    'rate_from_brl'      => $ratesFromBrl[$cur->currency] ?? $manager->convertMoney(1.0, 'BRL', $cur->currency),
+                    'rates_from_brl'     => $ratesFromBrl,
                     'enabled_locales'    => $cfg->enabledLocales,
                     'enabled_currencies' => $cfg->enabledCurrencies,
                     'switch_url'         => '/i18n/switch',

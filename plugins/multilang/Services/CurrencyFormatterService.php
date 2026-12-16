@@ -25,7 +25,8 @@ final class CurrencyFormatterService implements CurrencyFormatterInterface
     ];
 
     public function __construct(
-        private readonly MultilangConfigStore $configStore
+        private readonly MultilangConfigStore $configStore,
+        private readonly ?LiveExchangeRateProvider $liveRateProvider = null
     ) {
     }
 
@@ -62,7 +63,9 @@ final class CurrencyFormatterService implements CurrencyFormatterInterface
             return round($amount, 2);
         }
 
-        $rates = $cfg->exchangeRates;
+        $rates = $this->liveRateProvider !== null
+            ? $this->liveRateProvider->getRates($cfg->exchangeRates)
+            : $cfg->exchangeRates;
         $fromRate = (float)($rates[$from] ?? 0.0);
         $toRate = (float)($rates[$to] ?? 0.0);
 
