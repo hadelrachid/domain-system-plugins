@@ -23,7 +23,7 @@ final class DropshipProductDto
         public readonly array $images = [],
         public readonly string $category = 'Geral',
         public readonly string $description = '',
-        public readonly float $rating = 4.8,
+        public readonly float $rating = 0.0,
         public readonly int $ordersCount = 0,
         public readonly array $attributes = [],
         public readonly string $status = 'published',

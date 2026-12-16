@@ -28,7 +28,7 @@ final class ScrapedProductDto
         public readonly array $galleryImages = [],
         public readonly float $costPriceUsd = 10.0,
         public readonly string $category = 'Geral',
-        public readonly float $rating = 4.8,
+        public readonly float $rating = 0.0,
         public readonly int $ordersCount = 0,
         public readonly array $attributes = []
     ) {

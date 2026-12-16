@@ -1068,7 +1068,7 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             images: $images,
             category: (string)($row['category'] ?? 'Geral'),
             description: (string)($row['description'] ?? ''),
-            rating: (float)($row['rating'] ?? 4.8),
+            rating: (float)($row['rating'] ?? 0.0),
             ordersCount: (int)($row['orders_count'] ?? 0),
             attributes: $attributes,
             status: (string)($row['status'] ?? 'published'),

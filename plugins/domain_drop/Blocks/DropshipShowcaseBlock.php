@@ -299,6 +299,7 @@ class DropshipShowcaseBlock implements BlockInterface, StylableElementInterface
                                     $salesInformed = (string)($p->attributes['Vendas_Informadas'] ?? '');
                                     $reviewsCount = (int)($p->attributes['reviews_count'] ?? 0);
                                     ?>
+                                    <?php if ($cardRating > 0 || ($ordersCount > 0 && $salesInformed !== 'nao') || $reviewsCount > 0): ?>
                                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; font-size: 11.5px;">
                                         <?php if ($cardRating > 0): ?>
                                             <?php
@@ -309,15 +310,12 @@ class DropshipShowcaseBlock implements BlockInterface, StylableElementInterface
                                             <strong style="color: #fbbf24; font-family: monospace; font-size: 12px;"><?= number_format($cardRating, 1) ?></strong>
                                         <?php endif; ?>
                                         <?php if ($ordersCount > 0 && $salesInformed !== 'nao'): ?>
-                                            <span style="color: #94a3b8; font-size: 11px;">• <strong style="color: #e2e8f0;"><?= number_format($ordersCount, 0, ',', '.') ?></strong> vendidos</span>
+                                            <span style="color: #94a3b8; font-size: 11px;"><?= $cardRating > 0 ? '• ' : '' ?><strong style="color: #e2e8f0;"><?= number_format($ordersCount, 0, ',', '.') ?></strong> vendidos</span>
                                         <?php elseif ($reviewsCount > 0): ?>
-                                            <span style="color: #94a3b8; font-size: 11px;">• <strong style="color: #e2e8f0;"><?= $reviewsCount ?></strong> avaliações</span>
-                                        <?php elseif ($cardRating <= 0): ?>
-                                            <span style="color: #94a3b8; font-size: 11px;">Item Verificado no Fornecedor</span>
-                                        <?php else: ?>
-                                            <span style="color: #94a3b8; font-size: 11px;">• <strong style="color: #e2e8f0;">Destaque</strong> em vendas</span>
+                                            <span style="color: #94a3b8; font-size: 11px;"><?= $cardRating > 0 ? '• ' : '' ?><strong style="color: #e2e8f0;"><?= $reviewsCount ?></strong> avaliações</span>
                                         <?php endif; ?>
                                     </div>
+                                    <?php endif; ?>
 
                                     <?php if ($hasVariants && !empty($axes)): ?>
                                         <?php

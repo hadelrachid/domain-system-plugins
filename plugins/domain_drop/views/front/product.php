@@ -548,7 +548,7 @@ $seoPluginActive = isset($GLOBALS['app'])
     <?php
     $realReviewsArr = is_array($product->attributes['reviews'] ?? null) ? $product->attributes['reviews'] : [];
     $reviewsCountVal = count($realReviewsArr);
-    $ratingScore = (float)($product->rating > 0 ? $product->rating : 4.8);
+    $ratingScore = (float)($product->rating > 0 ? $product->rating : 0.0);
     ?>
 
     <!-- 🧭 BARRA DE GUIAS & ABAS NAVEGÁVEIS OFICIAL ESTILO ALIEXPRESS -->
@@ -748,20 +748,26 @@ $seoPluginActive = isset($GLOBALS['app'])
                     </p>
                 </div>
                 <span style="background: rgba(250,204,21,0.12); color: #facc15; border: 1px solid rgba(250,204,21,0.3); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
-                    <span>★ <?= number_format($displayAvg, 1) ?></span> • <?= $realReviewCount ?> <?= $realReviewCount === 1 ? 'avaliação' : 'avaliações' ?>
+                    <?php if ($displayAvg > 0): ?>
+                        <span>★ <?= number_format($displayAvg, 1) ?></span> • <?= $realReviewCount ?> <?= $realReviewCount === 1 ? 'avaliação' : 'avaliações' ?>
+                    <?php else: ?>
+                        <span>Sem avaliações ainda</span>
+                    <?php endif; ?>
                 </span>
             </div>
 
             <!-- Resumo com Barras Reais de Estrelas -->
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; align-items: center; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 20px; margin-bottom: 24px;">
                 <div style="text-align: center;">
-                    <div style="font-size: 42px; font-weight: 900; color: #F0D060; line-height: 1;"><?= number_format($displayAvg, 1) ?></div>
-                    <div style="color: #facc15; font-size: 18px; margin: 6px 0; letter-spacing: 2px;"><?= str_repeat('★', max(1, min(5, (int)round($displayAvg)))) ?></div>
+                    <div style="font-size: 42px; font-weight: 900; color: #F0D060; line-height: 1;"><?= $displayAvg > 0 ? number_format($displayAvg, 1) : '—' ?></div>
+                    <div style="color: #facc15; font-size: 18px; margin: 6px 0; letter-spacing: 2px;"><?= $displayAvg > 0 ? str_repeat('★', max(1, min(5, (int)round($displayAvg)))) : '☆☆☆☆☆' ?></div>
                     <div style="font-size: 12px; color: #94a3b8;">
                         <?php if ($realReviewCount > 0): ?>
                             Baseado em <?= $realReviewCount ?> <?= $realReviewCount === 1 ? 'avaliação real' : 'avaliações reais' ?>
-                        <?php else: ?>
+                        <?php elseif ($displayAvg > 0): ?>
                             Nota de catálogo (seja o primeiro a comentar abaixo)
+                        <?php else: ?>
+                            Seja o primeiro a avaliar este produto abaixo
                         <?php endif; ?>
                     </div>
                 </div>
