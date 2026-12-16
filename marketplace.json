@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-16T20:53:42+00:00",
+    "updated_at": "2026-12-16T20:53:01+00:00",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -11,7 +11,7 @@
             "description": "LMS Híbrido (HTML/MD + Editor em Blocos + Fábrica Automática de Páginas PHP + 3 Perfis Mobile) para o Domain-System OS.",
             "zip_filename": "academy.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/academy.zip",
-            "sha256": "1f3cacb5b94ba83f3006e082fcd6a98271724e101e855b30f5df3e226c6da6e2",
+            "sha256": "0b5dc06f23de648feea3c629087b84a2dd0cf87aa1b89667f99624dd524ae07d",
             "size_bytes": 168240,
             "author": "Rachid"
         },
@@ -24,7 +24,7 @@
             "description": "Monitora pageviews e cliques em botões e injeta widgets no dashboard.",
             "zip_filename": "analytics.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/analytics.zip",
-            "sha256": "173c0faa5159d1133aecce2b2c9e34e511582c8e958d1650bda86d2daae57165",
+            "sha256": "b05807c5237d76826b521affb875d863b11e597565a5305cbf7466aa602e2426",
             "size_bytes": 5008,
             "author": "Domain-System"
         },
@@ -37,7 +37,7 @@
             "description": "Um widget de relógio simples para provar a injeção de Capabilities no Web OS.",
             "zip_filename": "clock_widget.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/clock_widget.zip",
-            "sha256": "67423f085540e6284916213bd7cdb95f22c01517398b7280f94f926d5f1b08b2",
+            "sha256": "f3735e528e71e75b4579926ceb5e0335aa2ba16368a7bb22631b05aa52dad86f",
             "size_bytes": 3409,
             "author": "Antigravity"
         },
@@ -50,7 +50,7 @@
             "description": "DomainCommerce: Motor de Comércio Eletrônico e Liquidação Financeira Desacoplado (Pix, Cartão e Boleto via Mercado Pago e PayPal) com Webhooks Reativos para o Domain-System OS.",
             "zip_filename": "commerce.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/commerce.zip",
-            "sha256": "82cdc0974fbcf838d0aec74e72d22339aa141583e7ce2a45334f0bb8c64cb5a2",
+            "sha256": "595d9aa21a9a67f10a03ae976fbea5f7647c9e0c3cf63105b81ebf22a6fee630",
             "size_bytes": 218200,
             "author": "Rachid"
         },
@@ -63,8 +63,8 @@
             "description": "Motor de Blog, Reviews e Landing Pages de alta conversão com Editor Visual por Blocos (OCP), Schema.org (Article + FAQPage), Sitemap automático e Cards de Oferta com rastreamento UTM integrado à loja.",
             "zip_filename": "domain_blog.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_blog.zip",
-            "sha256": "02b5419409a820728ddd6f04f6fb6ac2e8ee3eed25cef866720950a483646404",
-            "size_bytes": 147559,
+            "sha256": "19b10f734e3a59de276904328cbdddfd108fc9125b09d27e56a0fb50621770e0",
+            "size_bytes": 151118,
             "author": "Rachid"
         },
         "domain_drop": {
@@ -76,7 +76,7 @@
             "description": "Motor autônomo de dropshipping com Arquitetura SOLID Desacoplada (ProductMiningService desidratado via ProductAssemblyLine, Decomposição SRP em DropshipOAuthAdminController, DropshipMediaAdminController e DropshipOrderAdminController), Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos e diálogo modal assíncrono), Salvamento Instantâneo via AJAX, Abas Oficiais AliExpress e Markdown, Título/Subtítulo Editáveis (SEO) e Reforço Estrito de Criptografia SSL.",
             "zip_filename": "domain_drop.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_drop.zip",
-            "sha256": "338b11b88d52911bdd41ce9f640940f8b0fdfafc5aadebc49340c9073a008a35",
+            "sha256": "3b7c2af9743fbb126b9e90957f175c5e6b3b9a264fad5dd5bf9718b7bc03fc08",
             "size_bytes": 591096,
             "author": "Rachid"
         },
@@ -89,7 +89,7 @@
             "description": "Servidor MCP (Model Context Protocol) oficial do DomainSystem — JSON-RPC 2.0 sobre Streamable HTTP (/api/mcp) com tokens SHA-256 por escopo, rate limit, auditoria JSONL e plugues desacoplados para todo o ecossistema.",
             "zip_filename": "domain_mcp.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_mcp.zip",
-            "sha256": "1dabc2e54c3f09f2ee5743bb58291320e98cff5adf390373e893fa78294007ff",
+            "sha256": "941d754e389ab7263d0d17f97cea3337430b4367e887779b623475191002a5b7",
             "size_bytes": 27137,
             "author": "Rachid"
         },
@@ -102,7 +102,7 @@
             "description": "Plugin paralelo de homologação e simulação ponta a ponta com Disjuntor ON/OFF da API AliExpress (Porteira Fechada/Aberta), geração de códigos de rastreio de teste e avanço progressivo de etapas com envio real de e-mails.",
             "zip_filename": "dropship_sandbox.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/dropship_sandbox.zip",
-            "sha256": "333a71b6246751edbdcd52697bca31f332d95cdba5cc6aabd38fa9ec1ce14539",
+            "sha256": "293e308173df05826ab88c8d8d33d6300efe4cf06849c5c612e4cd52506543d0",
             "size_bytes": 18974,
             "author": "Rachid"
         },
@@ -115,7 +115,7 @@
             "description": "Motor de renderização de vitrines e temas (Frontend CMS)",
             "zip_filename": "flextheme.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/flextheme.zip",
-            "sha256": "42d1108bd35263419e338f3712c27fd91e0fe90a902d2d81fd79a32b0402fba6",
+            "sha256": "dab7a596b7ba514558e1fd2f8898b2c99fc44b5afd11e9f7f76a2c1b6a319465",
             "size_bytes": 4371521,
             "author": "Hadel Rachid"
         },
@@ -128,7 +128,7 @@
             "description": "Loja oficial de Plugins e Temas integrada ao CockPit com instalação em 1 clique, verificação estrita SHA-256, resolução de dependências e suporte a catálogo comunitário.",
             "zip_filename": "marketplace.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/marketplace.zip",
-            "sha256": "0af382acc31cd8ab80d47f745eac123c6e5b63e5627328fd28930f6cf1417cb5",
+            "sha256": "f87465465c33020d7bb552c00bbc1157b03c9e0554d88ab71b7ec435fe798bc4",
             "size_bytes": 26753,
             "author": "Hadel Rachid",
             "repository": "https://github.com/hadelrachid/marketplace"
@@ -142,7 +142,7 @@
             "description": "Plugin oficial Multi-Idioma (PT-BR, ES-ES, EN-US) e Multi-Moeda (BRL, EUR, USD, GBP) para o Domain-System OS — presets 1-clique Brasil/Espanha/EUA, detecção zero-latência, formatação monetária local, conversão cambial e cache de traduções de catálogo.",
             "zip_filename": "multilang.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/multilang.zip",
-            "sha256": "657cd0d63ec3c3908a0cf710acd0447a65206a5801ca0d18ad3e83ca92cd3215",
+            "sha256": "afa16e2e7c7d25bf2a0c0c009c6cc02965ab85922145997fe75f1b8571d22723",
             "size_bytes": 29964,
             "author": "Rachid"
         },
@@ -155,7 +155,7 @@
             "description": "Widget de rádio online com player interativo no Dashboard",
             "zip_filename": "radio_online.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/radio_online.zip",
-            "sha256": "10dbe306b773616c68e436ff5f5e0ad8d6db1c896d81c2c36a9d0e8b5d2a2630",
+            "sha256": "5b333f8e577c488f30cd571d7907e461f6050fedd7039b2f192143f570119586",
             "size_bytes": 6816,
             "author": "Domain System"
         },
@@ -168,7 +168,7 @@
             "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS), gerenciar cache de assets e auditar performance via PageSpeed API v5.",
             "zip_filename": "seo.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/seo.zip",
-            "sha256": "57a6573ed0d642df3c7c7f42bdc383c710dc16093ddfa460ee37bfa34d291209",
+            "sha256": "fae47fea1325431fd3db9f7c7c1a17afe885af4f18e76f756af0ebca50b5ffde",
             "size_bytes": 65842,
             "author": "Rachid",
             "repository": "https://github.com/hadelrachid/seo"
@@ -182,7 +182,7 @@
             "description": "Painel White-Label de Identidade Visual para lojas DomainDrop + FlexTheme: configure nome, logo, cores, modo claro/escuro, menus do header, hero, WhatsApp, redes sociais, GTM e rodapé sem editar código.",
             "zip_filename": "store_customizer.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/store_customizer.zip",
-            "sha256": "3134d8c9f014a7cf7eacd505e0c218e07b12d552657a51ce40c4fe438bc4f093",
+            "sha256": "77ec323a76a7d26b10bbe9a94345c6a9e5c2b0a15846df3cb363dc2f061d01f7",
             "size_bytes": 15809,
             "author": "Rachid"
         }
