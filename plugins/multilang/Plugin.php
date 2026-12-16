@@ -50,6 +50,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
         $os->listenHook('theme.layout.data');
+        $os->listenHook('theme.home.data');
         $os->listenHook('commerce.register_currency_context');
     }
 
@@ -156,8 +157,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/i18n/switch', [LocaleSwitchController::class, 'switchLocale'], 'multilang');
         });
 
-        // Expõe contexto i18n/moeda para qualquer tema via hook theme.layout.data
-        $runtime->onHook('theme.layout.data', static function (array $data) use ($runtime): array {
+        // Expõe contexto i18n/moeda para layouts e para a Home via hooks do tema
+        $injectI18nData = static function (array $data) use ($runtime): array {
             try {
                 /** @var MultilangManagerInterface $manager */
                 $manager = $runtime->make(MultilangManagerInterface::class);
@@ -177,9 +178,11 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                     't'                  => static fn (string $key, array $params = [], ?string $default = null): string => $manager->t($key, $params, $default),
                 ];
             } catch (Throwable $e) {
-                error_log('[DomainMultiLang][theme.layout.data] ' . $e->getMessage());
+                error_log('[DomainMultiLang][theme.i18n.data] ' . $e->getMessage());
             }
             return $data;
-        });
+        };
+        $runtime->onHook('theme.layout.data', $injectI18nData);
+        $runtime->onHook('theme.home.data', $injectI18nData);
     }
 }
