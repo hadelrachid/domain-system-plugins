@@ -150,6 +150,21 @@ final class LocalizedProductPresenter
         return 'pt-BR';
     }
 
+    /**
+     * Formata um valor em BRL (moeda-base) para a moeda ativa do visitante via `core.i18n`.
+     */
+    public function formatMoney(float $brlAmount): string
+    {
+        $ml = $this->resolveMultilangManager();
+        if ($ml !== null && method_exists($ml, 'formatFromBase')) {
+            try {
+                return (string)$ml->formatFromBase($brlAmount);
+            } catch (Throwable) {
+            }
+        }
+        return 'R$ ' . number_format($brlAmount, 2, ',', '.');
+    }
+
     private function resolveMultilangManager(): ?object
     {
         if ($this->multilangManager !== null) {

@@ -169,9 +169,12 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                     'country_code'       => $cur->countryCode,
                     'currency'           => $cur->currency,
                     'currency_symbol'    => $manager->getCurrencySymbol($cur->currency),
+                    'rate_from_brl'      => $manager->convertMoney(1.0, 'BRL', $cur->currency),
                     'enabled_locales'    => $cfg->enabledLocales,
                     'enabled_currencies' => $cfg->enabledCurrencies,
                     'switch_url'         => '/i18n/switch',
+                    'format_money'       => static fn (float $brl): string => $manager->formatFromBase($brl),
+                    't'                  => static fn (string $key, array $params = [], ?string $default = null): string => $manager->t($key, $params, $default),
                 ];
             } catch (Throwable $e) {
                 error_log('[DomainMultiLang][theme.layout.data] ' . $e->getMessage());

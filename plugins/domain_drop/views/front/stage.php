@@ -121,23 +121,28 @@
                         $cardShippingFee = (float)($p->attributes['frete_valor'] ?? 0.0);
                         $cardSizes = $p->attributes['variation_axes']['Tamanho'] ?? ($p->attributes['tamanhos_disponiveis'] ?? []);
                         ?>
+                        <?php
+                        $stageFmt = (isset($formatMoney) && is_callable($formatMoney))
+                            ? $formatMoney
+                            : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
+                        ?>
                         <div style="margin-bottom: 14px;">
                             <?php if ($hasPromo): ?>
                                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                     <span style="font-size: 11px; color: #94a3b8; text-decoration: line-through;">
-                                        De R$ <?= number_format($refPrice, 2, ',', '.') ?>
+                                        De <?= htmlspecialchars((string)$stageFmt($refPrice), ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                     <span style="font-size: 10.5px; font-weight: 800; color: #f43f5e;">
-                                        Poupe R$ <?= number_format($refPrice - $p->salePriceBrl, 2, ',', '.') ?>
+                                        Poupe <?= htmlspecialchars((string)$stageFmt($refPrice - $p->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </div>
                             <?php endif; ?>
                             <div class="store-card-price" style="font-size: 20px; font-weight: 700; color: #5cd67d; font-family: monospace;">
-                                R$ <?= number_format($p->salePriceBrl, 2, ',', '.') ?>
+                                <?= htmlspecialchars((string)$stageFmt($p->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>
                             </div>
                             <div style="font-size: 10px; color: <?= $isNational ? '#4ade80' : '#94a3b8' ?>; margin-top: 2px; font-weight: <?= $isNational ? '600' : 'normal' ?>; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
                                 <span><?= $isNational ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(15, 10) . ' Estoque no Brasil • Envio 3 a 7 dias') : 'em até 12x ou Pix' ?></span>
-                                <span style="color: <?= $cardFreeShipping ? '#34d399' : '#38bdf8' ?>; font-weight: 700;">• <?= $cardFreeShipping ? '🚚 Frete Grátis' : '🚚 Frete R$ ' . number_format($cardShippingFee, 2, ',', '.') ?></span>
+                                <span style="color: <?= $cardFreeShipping ? '#34d399' : '#38bdf8' ?>; font-weight: 700;">• <?= $cardFreeShipping ? '🚚 Frete Grátis' : '🚚 Frete ' . htmlspecialchars((string)$stageFmt($cardShippingFee), ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
                             <?php if (!empty($cardSizes) && is_array($cardSizes)): ?>
                                 <div style="font-size: 10px; color: #facc15; font-weight: 700; margin-top: 3px; display: flex; align-items: center; gap: 4px;">

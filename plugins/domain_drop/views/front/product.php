@@ -171,12 +171,15 @@ $seoPluginActive = isset($GLOBALS['app'])
                         </span>
                     <?php endif; ?>
                     <?php
+                    $prodFmt = (isset($formatMoney) && is_callable($formatMoney))
+                        ? $formatMoney
+                        : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
                     $isFreeShipping = !isset($product->attributes['frete_gratis']) || (bool)$product->attributes['frete_gratis'];
                     $shippingType = (string)($product->attributes['frete_tipo'] ?? ($isFreeShipping ? 'gratis' : 'pago'));
                     $shippingFee = (float)($product->attributes['frete_valor'] ?? 0.0);
                     ?>
                     <span style="background: <?= $isFreeShipping ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)' ?>; border: 1px solid <?= $isFreeShipping ? 'rgba(16,185,129,0.3)' : 'rgba(56,189,248,0.3)' ?>; color: <?= $isFreeShipping ? '#34d399' : '#38bdf8' ?>; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                        <span>🚚 <?= $isFreeShipping ? 'Frete Grátis Disponível • Opção Sedex' : ('Frete R$ ' . number_format($shippingFee, 2, ',', '.') . ' • Opção Sedex') ?></span>
+                        <span>🚚 <?= $isFreeShipping ? 'Frete Grátis Disponível • Opção Sedex' : ('Frete ' . htmlspecialchars((string)$prodFmt($shippingFee), ENT_QUOTES, 'UTF-8') . ' • Opção Sedex') ?></span>
                     </span>
                 </div>
 
@@ -234,13 +237,13 @@ $seoPluginActive = isset($GLOBALS['app'])
                     <?php if ($hasPromoDiscount): ?>
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
                             <div id="product-ref-price" style="font-size: 14px; color: #94a3b8; text-decoration: line-through;">
-                                De: R$ <?= number_format($refPrice, 2, ',', '.') ?>
+                                De: <?= htmlspecialchars((string)$prodFmt($refPrice), ENT_QUOTES, 'UTF-8') ?>
                             </div>
                             <span style="background: linear-gradient(135deg, #F0D060 0%, #D4AF37 100%); color: #0b0f17; font-size: 11.5px; font-weight: 900; padding: 3px 9px; border-radius: 6px;">
                                 -<?= $promoDiscountPct ?>% OFF
                             </span>
                             <span style="font-size: 12px; font-weight: 700; color: #f43f5e;">
-                                Poupe R$ <?= number_format($promoSavingsBrl, 2, ',', '.') ?>
+                                Poupe <?= htmlspecialchars((string)$prodFmt($promoSavingsBrl), ENT_QUOTES, 'UTF-8') ?>
                             </span>
                         </div>
                     <?php else: ?>
@@ -248,7 +251,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                     <?php endif; ?>
                     <div style="display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                         <div id="product-display-price" style="font-size: 32px; font-weight: 800; color: #5cd67d; font-family: monospace;">
-                            R$ <?= number_format($product->salePriceBrl, 2, ',', '.') ?>
+                            <?= htmlspecialchars((string)$prodFmt($product->salePriceBrl), ENT_QUOTES, 'UTF-8') ?>
                         </div>
                         <div id="product-qty-subtotal" style="display: none; font-size: 13px; color: #F0D060; font-weight: 700; background: rgba(212,175,55,0.12); border: 1px solid rgba(212,175,55,0.3); padding: 4px 10px; border-radius: 6px;"></div>
                     </div>
@@ -1663,12 +1666,17 @@ function findAndApplyMatchingVariant() {
         if (matched.price_brl && matched.price_brl > 0) {
             productUnitPriceBrl = parseFloat(matched.price_brl);
             if (priceDisplayEl) {
-                priceDisplayEl.textContent = 'R$ ' + productUnitPriceBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                priceDisplayEl.textContent = typeof window.DS_FORMAT_BRL === 'function'
+                    ? window.DS_FORMAT_BRL(productUnitPriceBrl)
+                    : ('R$ ' + productUnitPriceBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
             }
             var refPriceEl = document.getElementById('product-ref-price');
             var promoRatio = <?= ($hasPromoDiscount && (float)$product->salePriceBrl > 0) ? json_encode(round($refPrice / (float)$product->salePriceBrl, 6)) : '0' ?>;
             if (refPriceEl && promoRatio > 1.001) {
-                refPriceEl.textContent = 'De: R$ ' + (productUnitPriceBrl * promoRatio).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var calcRef = productUnitPriceBrl * promoRatio;
+                refPriceEl.textContent = 'De: ' + (typeof window.DS_FORMAT_BRL === 'function'
+                    ? window.DS_FORMAT_BRL(calcRef)
+                    : ('R$ ' + calcRef.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
             }
         }
 
@@ -1847,8 +1855,10 @@ function syncProductQuantity() {
     }
     if (subtotalEl) {
         if (qty > 1) {
-            var total = (productUnitPriceBrl * qty).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            subtotalEl.textContent = qty + ' unid. • Total: R$ ' + total;
+            var totalFmt = typeof window.DS_FORMAT_BRL === 'function'
+                ? window.DS_FORMAT_BRL(productUnitPriceBrl * qty)
+                : ('R$ ' + (productUnitPriceBrl * qty).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            subtotalEl.textContent = qty + ' unid. • Total: ' + totalFmt;
             subtotalEl.style.display = 'inline-block';
         } else {
             subtotalEl.style.display = 'none';
@@ -1877,7 +1887,10 @@ function syncProductQuantity() {
         } else if (totalGrams > 300 && productUnitWeightInGrams <= 300) {
             extraNote = ' (peso acumulado)';
         }
-        expressBadge.textContent = '+ R$ ' + dynamicExpressPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + extraNote;
+        var expFmt = typeof window.DS_FORMAT_BRL === 'function'
+            ? window.DS_FORMAT_BRL(dynamicExpressPrice)
+            : ('R$ ' + dynamicExpressPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        expressBadge.textContent = '+ ' + expFmt + extraNote;
     }
 }
 

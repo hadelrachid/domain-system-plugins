@@ -390,6 +390,10 @@ class DropshipFrontController
             || (method_exists($request, 'isAjax') && $request->isAjax())
             || (method_exists($request, 'header') && strtolower((string)$request->header('X-Requested-With', '')) === 'xmlhttprequest');
 
+        $formatMoney = $this->productPresenter !== null
+            ? fn (float $brl): string => $this->productPresenter->formatMoney($brl)
+            : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
+
         if ($isAjaxFront) {
             ob_start();
             include dirname(__DIR__) . '/views/front/stage.php';
@@ -476,6 +480,10 @@ class DropshipFrontController
         if ($this->productPresenter !== null) {
             $product = $this->productPresenter->presentDto($product);
         }
+
+        $formatMoney = $this->productPresenter !== null
+            ? fn (float $brl): string => $this->productPresenter->formatMoney($brl)
+            : static fn (float $brl): string => 'R$ ' . number_format($brl, 2, ',', '.');
 
         ob_start();
         include dirname(__DIR__) . '/views/front/product.php';
