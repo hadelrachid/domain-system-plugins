@@ -38,11 +38,23 @@ class SeoMiddleware implements MiddlewareInterface
 
     public function handle(Request $request, Closure $next, array $routeConfig = []): mixed
     {
+        $uri = strtok($request->uri(), '?') ?: '/';
+
+        // 0. Negociação de conteúdo Markdown para agentes de IA na Home (`Accept: text/markdown`)
+        $acceptHeader = strtolower((string)($request->server['HTTP_ACCEPT'] ?? ''));
+        if (
+            $uri === '/'
+            && strtoupper((string)($request->server['REQUEST_METHOD'] ?? 'GET')) === 'GET'
+            && str_contains($acceptHeader, 'text/markdown')
+            && (!str_contains($acceptHeader, 'text/html') || strpos($acceptHeader, 'text/markdown') < strpos($acceptHeader, 'text/html'))
+        ) {
+            return $this->buildAgentMarkdownResponse($request);
+        }
+
         // 1. Executa a rota (Controller)
         $response = $next($request);
 
         // Se for JsonResponse, 3xx Redirect, rota admin/API/webhook/feeds ou resposta não-HTML (JSON/XML/texto puro), ignora minificação/envelopamento
-        $uri = strtok($request->uri(), '?') ?: '/';
         $contentType = strtolower((string)($response instanceof Response ? $response->getHeader('Content-Type') : ''));
         $statusCode = $response instanceof Response ? $response->getStatusCode() : 200;
         if (
@@ -54,12 +66,15 @@ class SeoMiddleware implements MiddlewareInterface
             strpos($uri, '/checkout/process') === 0 ||
             strpos($uri, '/feed/') === 0 ||
             strpos($uri, '/media/') === 0 ||
+            strpos($uri, '/.well-known/') === 0 ||
             $uri === '/sitemap.xml' ||
             $uri === '/robots.txt' ||
+            $uri === '/llms.txt' ||
             str_contains($contentType, 'application/json') ||
             str_contains($contentType, 'application/xml') ||
             str_contains($contentType, 'text/xml') ||
             str_contains($contentType, 'text/plain') ||
+            str_contains($contentType, 'text/markdown') ||
             ($contentType !== '' && !str_contains($contentType, 'text/html'))
         ) {
             return $response;
@@ -67,6 +82,10 @@ class SeoMiddleware implements MiddlewareInterface
 
         // Se retornou uma Response, aplica a mágica
         if ($response instanceof Response) {
+            if ($uri === '/') {
+                $response->setHeader('Link', '</llms.txt>; rel="describedby"; type="text/markdown", </sitemap.xml>; rel="sitemap"; type="application/xml", </.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"');
+                $response->setHeader('Vary', 'Accept');
+            }
             if ($this->isNoIndexRoute($uri, $request)) {
                 $response->setHeader('X-Robots-Tag', 'noindex, nofollow');
             }
@@ -204,5 +223,58 @@ class SeoMiddleware implements MiddlewareInterface
         }
 
         return $html;
+    }
+
+    private function buildAgentMarkdownResponse(Request $request): Response
+    {
+        $baseUrl = '';
+        if (defined('BASE_URL') && trim((string)BASE_URL) !== '' && preg_match('#^https?://#i', trim((string)BASE_URL))) {
+            $baseUrl = rtrim(trim((string)BASE_URL), '/');
+        } else {
+            $host = trim((string)($request->server['HTTP_HOST'] ?? $request->server['SERVER_NAME'] ?? 'localhost'));
+            if (!preg_match('/^[a-z0-9.\-:\[\]]+$/i', $host)) {
+                $host = 'localhost';
+            }
+            $https = (!empty($request->server['HTTPS']) && strtolower((string)$request->server['HTTPS']) !== 'off')
+                || ((string)($request->server['SERVER_PORT'] ?? '') === '443')
+                || (strtolower((string)($request->server['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+            $baseUrl = ($https ? 'https' : 'http') . '://' . $host;
+        }
+
+        $markdown = '';
+        if (defined('DOMAIN_SYSTEM_ROOT')) {
+            $cachedLlms = rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') . '/temp/seo_cache/llms.txt';
+            if (is_file($cachedLlms)) {
+                $raw = @file_get_contents($cachedLlms);
+                if (is_string($raw) && trim($raw) !== '') {
+                    $markdown = $raw;
+                }
+            }
+        }
+
+        if ($markdown === '') {
+            $host = parse_url($baseUrl, PHP_URL_HOST) ?: 'DomainSystem';
+            $markdown = implode("\n", [
+                "# {$host}",
+                '',
+                '> Official storefront, product catalog, and editorial hub powered by DomainSystem OS.',
+                '',
+                '## Core Resources',
+                "- [Full Agent Directory (llms.txt)]({$baseUrl}/llms.txt)",
+                "- [Catalog]({$baseUrl}/loja)",
+                "- [Blog]({$baseUrl}/blog)",
+                "- [About & Contact]({$baseUrl}/sobre)",
+                "- [XML Sitemap]({$baseUrl}/sitemap.xml)",
+                "- [Google Shopping Feed]({$baseUrl}/feed/google-shopping.xml)",
+                "- [MCP Server Card]({$baseUrl}/.well-known/mcp/server-card.json)",
+            ]) . "\n";
+        }
+
+        return new Response($markdown, 200, [
+            'Content-Type'  => 'text/markdown; charset=UTF-8',
+            'Vary'          => 'Accept',
+            'Cache-Control' => 'public, max-age=900',
+            'Link'          => '</llms.txt>; rel="describedby"; type="text/markdown", </sitemap.xml>; rel="sitemap"; type="application/xml", </.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"',
+        ]);
     }
 }

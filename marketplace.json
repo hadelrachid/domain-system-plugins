@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-17T19:31:01+00:00",
+    "updated_at": "2026-12-17T19:45:06Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -176,12 +176,11 @@
             "slug": "seo",
             "name": "SEO & Theme Engine",
             "title": "SEO & Theme Engine",
-            "version": "2.9.25",
+            "version": "2.9.26",
             "os_version": "2.9",
             "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS), gerenciar cache de assets e auditar performance via PageSpeed API v5.",
             "zip_filename": "seo.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/seo.zip",
-            "sha256": "ad640ae5bde5753b9ea3f09811358c659cbb5122e6d7af639c451feb40ef925b",
             "size_bytes": 70486,
             "author": "Rachid",
             "repository": "https://github.com/hadelrachid/seo"
