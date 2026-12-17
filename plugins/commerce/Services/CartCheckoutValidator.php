@@ -158,15 +158,31 @@ final class CartCheckoutValidator implements CartCheckoutValidatorInterface
                 ];
             }
 
-            // Validação de estoque ao vivo via guardas registrados (ex.: LiveStockGuardService do DomainDrop)
+            // Validação de estoque ao vivo via guardas registrados (ex.: LiveStockGuardService do DomainDrop — Fail-Closed)
             foreach ($this->stockGuards as $guard) {
                 if (!$guard->supports($resolved->getItemType())) {
                     continue;
                 }
-                $stockCheck = $guard->checkAvailability($resolved->getId(), $sku !== '' ? $sku : null, $quantity);
-                if (!($stockCheck['available'] ?? true)) {
+                try {
+                    $stockCheck = $guard->checkAvailability($resolved->getId(), $sku !== '' ? $sku : null, $quantity);
+                } catch (\Throwable $e) {
+                    error_log('[Commerce][CartCheckoutValidator] Falha ao consultar guarda de estoque (fail-closed): ' . $e->getMessage());
                     $divergences[] = [
-                        'code'             => 'out_of_stock',
+                        'code'             => 'stock_check_unavailable',
+                        'line_no'          => $lineNo,
+                        'item_type'        => $itemType,
+                        'item_id'          => $itemId,
+                        'sku'              => $sku,
+                        'title'            => $resolved->getTitle(),
+                        'available_stock'  => 0,
+                        'similar_products' => [],
+                        'message'          => 'Não foi possível confirmar a disponibilidade no fornecedor neste momento. Tente novamente em alguns segundos.',
+                    ];
+                    continue;
+                }
+                if (!($stockCheck['available'] ?? false)) {
+                    $divergences[] = [
+                        'code'             => !empty($stockCheck['transient_error']) ? 'stock_check_unavailable' : 'out_of_stock',
                         'line_no'          => $lineNo,
                         'item_type'        => $itemType,
                         'item_id'          => $itemId,

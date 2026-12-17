@@ -15,7 +15,8 @@ class DropshipCustomerNotificationService
     public function __construct(
         private readonly ?EmailSenderInterface $mailer = null,
         private readonly string $storeName = 'RachidD Store',
-        private readonly string $supportEmail = 'contato@rachidd.com'
+        private readonly string $supportEmail = 'contato@rachidd.com',
+        private readonly ?CustomerNotificationOutboxService $outbox = null
     ) {}
 
     /**
@@ -99,13 +100,7 @@ class DropshipCustomerNotificationService
 </html>
 HTML;
 
-        try {
-            $this->mailer->send($to, $subject, $message);
-            return true;
-        } catch (Throwable $e) {
-            error_log("Falha ao enviar e-mail de pedido pago para {$to}: " . $e->getMessage());
-            return false;
-        }
+        return $this->deliverEmail("{$orderRef}:paid", $to, $subject, $message, 'pedido pago');
     }
 
     /**
@@ -186,13 +181,7 @@ HTML;
 </html>
 HTML;
 
-        try {
-            $this->mailer->send($to, $subject, $message);
-            return true;
-        } catch (Throwable $e) {
-            error_log("Falha ao enviar e-mail de despacho para {$to}: " . $e->getMessage());
-            return false;
-        }
+        return $this->deliverEmail("{$orderRef}:shipped:{$trackingCode}", $to, $subject, $message, 'despacho');
     }
 
     /**
@@ -258,17 +247,50 @@ HTML;
 </html>
 HTML;
 
+        return $this->deliverEmail("{$orderRef}:delivered", $to, $subject, $message, 'entrega');
+    }
+
+    /**
+     * Drena notificações pendentes da fila persistente (chamado pelo cronTick).
+     *
+     * @return array{processed: int, sent: int, failed: int, remaining: int}
+     */
+    public function drainPendingOutbox(int $limit = 10): array
+    {
+        if ($this->outbox === null) {
+            return ['processed' => 0, 'sent' => 0, 'failed' => 0, 'remaining' => 0];
+        }
+        return $this->outbox->processPending($this->mailer, $limit);
+    }
+
+    private function deliverEmail(string $idempotencyKey, string $to, string $subject, string $html, string $label): bool
+    {
+        if ($this->outbox !== null) {
+            $ok = $this->outbox->sendOrQueue($idempotencyKey, $to, $subject, $html, $this->mailer);
+            if (!$ok) {
+                error_log("Falha ao enviar e-mail de {$label} para {$to} (enfileirado na outbox para retry automático).");
+            }
+            return $ok;
+        }
+
+        if ($this->mailer === null) {
+            return false;
+        }
+
         try {
-            $this->mailer->send($to, $subject, $message);
+            $this->mailer->send($to, $subject, $html);
             return true;
         } catch (Throwable $e) {
-            error_log("Falha ao enviar e-mail de entrega para {$to}: " . $e->getMessage());
+            error_log("Falha ao enviar e-mail de {$label} para {$to}: " . $e->getMessage());
             return false;
         }
     }
 
     private function canSend(string $email): bool
     {
-        return $this->mailer !== null && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+        return $this->mailer !== null || $this->outbox !== null;
     }
 }

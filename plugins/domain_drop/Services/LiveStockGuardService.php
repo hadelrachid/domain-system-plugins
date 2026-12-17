@@ -113,14 +113,14 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
             ];
         }
 
-        // Consulta API oficial do AliExpress com micro-cache de 3 minutos
+        // Consulta API oficial do AliExpress com micro-cache de 3 minutos (política Fail-Closed: sem confirmação = bloqueia)
         $liveData = $this->fetchLiveProductData($aeProductId);
         if ($liveData === null) {
-            // Falha momentânea de rede/API: fail-open controlado confiando no estoque local já sincronizado
             return [
-                'available'        => true,
-                'available_stock'  => null,
-                'message'          => 'OK (fallback local)',
+                'available'        => false,
+                'available_stock'  => 0,
+                'transient_error'  => true,
+                'message'          => 'Não foi possível confirmar a disponibilidade no fornecedor neste momento. Tente novamente em alguns segundos.',
                 'similar_products' => [],
             ];
         }

@@ -211,10 +211,44 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         $orderList = $this->extractOrderList($result);
 
         if (!$isSuccess || empty($orderList)) {
-            // Recusa explícita da API AliExpress: seguro liberar a trava para permitir correção e nova tentativa.
-            $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
             $errCode = (string)($result['error_code'] ?? ($response['error_response']['code'] ?? 'UNKNOWN'));
             $errMsg = (string)($result['error_msg'] ?? ($response['error_response']['msg'] ?? ($this->apiClient->getLastError() ?: 'Erro desconhecido ao criar pedido no AliExpress.')));
+
+            $isStockRejection = (bool)preg_match(
+                '/INVENTORY_HOLD_ERROR|OUT_OF_STOCK|INSUFFICIENT_STOCK|SKU_NOT_EXIST|ITEM_NOT_FOUND|PRODUCT_OFFLINE|NO_INVENTORY|STOCK/i',
+                $errCode . ' ' . $errMsg
+            );
+
+            if ($isStockRejection) {
+                // Conflito de estoque após pagamento aprovado (ex.: corrida na última unidade):
+                // move para estado explícito `stock_conflict` para intervenção (reembolso ou substituição autorizada) sem retry infinito.
+                $this->orderRepo->releaseDispatchClaim($orderRef, 'stock_conflict');
+                if (method_exists($this->orderRepo, 'updateOrderDossier')) {
+                    try {
+                        $existingDossier = is_array($order['fulfillment_dossier'] ?? null)
+                            ? $order['fulfillment_dossier']
+                            : (is_string($order['fulfillment_dossier'] ?? null) ? (json_decode($order['fulfillment_dossier'], true) ?: []) : []);
+                        $existingDossier['stock_conflict'] = [
+                            'error_code'      => $errCode,
+                            'error_msg'       => $errMsg,
+                            'action_required' => 'refund_or_customer_replacement',
+                            'detected_at'     => gmdate('c'),
+                        ];
+                        $this->orderRepo->updateOrderDossier($orderRef, $existingDossier);
+                    } catch (Throwable) {
+                    }
+                }
+                return [
+                    'success'                      => false,
+                    'stock_conflict'               => true,
+                    'requires_manual_intervention' => true,
+                    'message'                      => "Conflito de estoque no fornecedor ({$errCode}): {$errMsg}. Pedido movido para intervenção (reembolso ou substituição autorizada pelo cliente).",
+                    'error_code'                   => $errCode,
+                ];
+            }
+
+            // Recusa explícita não-estoque da API AliExpress: seguro liberar a trava para permitir correção e nova tentativa.
+            $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
             return [
                 'success'    => false,
                 'message'    => "AliExpress recusou o pedido ({$errCode}): {$errMsg}",

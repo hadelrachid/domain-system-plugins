@@ -1,0 +1,276 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DomainSystem\Plugins\domain_drop\Services;
+
+use DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface;
+use Throwable;
+
+/**
+ * Outbox persistente e idempotente para notificações por e-mail de clientes (SRP / SOLID).
+ *
+ * - Chave idempotente por pedido + evento (`{order_ref}:paid`, `{order_ref}:shipped`, `{order_ref}:delivered`),
+ *   impedindo envio duplicado mesmo após retries ou reprocessamento de webhooks.
+ * - Armazenamento atômico em disco com `flock(LOCK_EX)` (compatível com Hostinger).
+ * - Retry automático com backoff progressivo via `/dropship/cron-tick`.
+ */
+final class CustomerNotificationOutboxService
+{
+    private string $storagePath;
+
+    public function __construct(?string $storagePath = null)
+    {
+        if ($storagePath !== null && trim($storagePath) !== '') {
+            $this->storagePath = $storagePath;
+        } else {
+            $root = defined('DOMAIN_SYSTEM_ROOT') ? rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') : dirname(__DIR__, 4);
+            $this->storagePath = $root . '/storage/cache/domain_drop_notification_outbox.json';
+        }
+    }
+
+    /**
+     * Envia imediatamente com idempotência; se SMTP falhar ou mailer estiver ausente, enfileira para retry.
+     */
+    public function sendOrQueue(
+        string $idempotencyKey,
+        string $to,
+        string $subject,
+        string $html,
+        ?EmailSenderInterface $mailer
+    ): bool {
+        $key = strtolower(trim($idempotencyKey));
+        $cleanTo = trim($to);
+        if ($key === '' || $cleanTo === '' || filter_var($cleanTo, FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+
+        // 1. Verifica idempotência: se já foi enviado com sucesso, nunca envia duplicado
+        $alreadySent = $this->withLockedState(static function (array &$state) use ($key): bool {
+            return isset($state[$key]) && ($state[$key]['status'] ?? '') === 'sent';
+        });
+        if ($alreadySent) {
+            return true;
+        }
+
+        // 2. Tenta envio imediato quando o mailer estiver disponível
+        $error = null;
+        if ($mailer !== null) {
+            try {
+                $mailer->send($cleanTo, $subject, $html);
+                $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject): bool {
+                    $state[$key] = [
+                        'key'           => $key,
+                        'to'            => $cleanTo,
+                        'subject'       => $subject,
+                        'html'          => '', // Não retém corpo HTML após envio confirmado
+                        'status'        => 'sent',
+                        'attempts'      => (int)($state[$key]['attempts'] ?? 0) + 1,
+                        'last_error'    => null,
+                        'next_retry_at' => 0,
+                        'sent_at'       => gmdate('c'),
+                        'updated_at'    => gmdate('c'),
+                    ];
+                    return true;
+                });
+                return true;
+            } catch (Throwable $e) {
+                $error = mb_substr($e->getMessage(), 0, 300, 'UTF-8');
+            }
+        } else {
+            $error = 'Mailer (core.mailer) indisponível no momento.';
+        }
+
+        // 3. Falha SMTP ou mailer ausente: persiste na fila para retry automático sem perder o evento
+        $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $html, $error): bool {
+            $prevAttempts = (int)($state[$key]['attempts'] ?? 0);
+            $attempts = $prevAttempts + 1;
+            $state[$key] = [
+                'key'           => $key,
+                'to'            => $cleanTo,
+                'subject'       => $subject,
+                'html'          => $html,
+                'status'        => 'pending',
+                'attempts'      => $attempts,
+                'last_error'    => $error,
+                'next_retry_at' => time() + min(1800, 60 * $attempts),
+                'sent_at'       => null,
+                'updated_at'    => gmdate('c'),
+            ];
+            return true;
+        });
+
+        return false;
+    }
+
+    /**
+     * Processa até `$limit` notificações pendentes cujo `next_retry_at <= now`.
+     *
+     * @return array{processed: int, sent: int, failed: int, remaining: int}
+     */
+    public function processPending(?EmailSenderInterface $mailer, int $limit = 10, int $maxAttempts = 5, ?int $nowTs = null): array
+    {
+        $now = $nowTs ?? time();
+        $safeLimit = max(1, min(50, $limit));
+        $safeMax = max(1, $maxAttempts);
+
+        $candidates = $this->withLockedState(static function (array &$state) use ($now, $safeLimit): array {
+            $picked = [];
+            foreach ($state as $key => $entry) {
+                if (!is_array($entry) || ($entry['status'] ?? '') !== 'pending') {
+                    continue;
+                }
+                if ((int)($entry['next_retry_at'] ?? 0) > $now) {
+                    continue;
+                }
+                $state[$key]['status'] = 'processing';
+                $state[$key]['updated_at'] = gmdate('c', $now);
+                $picked[] = $entry;
+                if (count($picked) >= $safeLimit) {
+                    break;
+                }
+            }
+            return $picked;
+        });
+
+        $processed = 0;
+        $sent = 0;
+        $failed = 0;
+
+        foreach ($candidates as $job) {
+            $processed++;
+            $key = (string)($job['key'] ?? '');
+            $to = (string)($job['to'] ?? '');
+            $subject = (string)($job['subject'] ?? '');
+            $html = (string)($job['html'] ?? '');
+
+            $err = null;
+            $ok = false;
+            if ($mailer !== null && $to !== '' && $html !== '') {
+                try {
+                    $mailer->send($to, $subject, $html);
+                    $ok = true;
+                } catch (Throwable $e) {
+                    $err = mb_substr($e->getMessage(), 0, 300, 'UTF-8');
+                }
+            } else {
+                $err = 'Mailer indisponível durante retry.';
+            }
+
+            if ($ok) {
+                $sent++;
+                $this->withLockedState(static function (array &$state) use ($key, $now): bool {
+                    if (isset($state[$key])) {
+                        $state[$key]['status'] = 'sent';
+                        $state[$key]['html'] = '';
+                        $state[$key]['last_error'] = null;
+                        $state[$key]['next_retry_at'] = 0;
+                        $state[$key]['sent_at'] = gmdate('c', $now);
+                        $state[$key]['updated_at'] = gmdate('c', $now);
+                    }
+                    return true;
+                });
+            } else {
+                $failed++;
+                $this->withLockedState(static function (array &$state) use ($key, $err, $safeMax, $now): bool {
+                    if (isset($state[$key])) {
+                        $attempts = (int)($state[$key]['attempts'] ?? 0) + 1;
+                        $state[$key]['attempts'] = $attempts;
+                        $state[$key]['last_error'] = $err;
+                        $state[$key]['updated_at'] = gmdate('c', $now);
+                        if ($attempts >= $safeMax) {
+                            $state[$key]['status'] = 'failed';
+                            $state[$key]['next_retry_at'] = 0;
+                        } else {
+                            $state[$key]['status'] = 'pending';
+                            $state[$key]['next_retry_at'] = $now + min(3600, 60 * $attempts);
+                        }
+                    }
+                    return true;
+                });
+            }
+        }
+
+        $remaining = $this->withLockedState(static function (array &$state): int {
+            $cnt = 0;
+            foreach ($state as $entry) {
+                if (is_array($entry) && ($entry['status'] ?? '') === 'pending') {
+                    $cnt++;
+                }
+            }
+            return $cnt;
+        });
+
+        return [
+            'processed' => $processed,
+            'sent'      => $sent,
+            'failed'    => $failed,
+            'remaining' => $remaining,
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public function getSnapshot(): array
+    {
+        return $this->withLockedState(static fn (array &$state): array => $state);
+    }
+
+    /**
+     * @template T
+     * @param callable(array<string, array<string, mixed>>&): T $callback
+     * @return T
+     */
+    private function withLockedState(callable $callback): mixed
+    {
+        $dir = dirname($this->storagePath);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0750, true);
+        }
+
+        $lockFile = $this->storagePath . '.lock';
+        $fp = @fopen($lockFile, 'c+');
+        if ($fp !== false) {
+            @flock($fp, LOCK_EX);
+        }
+
+        try {
+            $state = [];
+            if (is_file($this->storagePath)) {
+                $raw = @file_get_contents($this->storagePath);
+                if (is_string($raw) && trim($raw) !== '') {
+                    $decoded = json_decode($raw, true);
+                    if (is_array($decoded)) {
+                        $state = $decoded;
+                    }
+                }
+            }
+
+            $result = $callback($state);
+
+            // Mantém no máximo 500 registros recentes (evita crescimento infinito em disco)
+            if (count($state) > 500) {
+                $state = array_slice($state, -500, null, true);
+            }
+
+            $encoded = json_encode($state, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if (is_string($encoded)) {
+                $tmp = $this->storagePath . '.tmp.' . bin2hex(random_bytes(4));
+                if (@file_put_contents($tmp, $encoded, LOCK_EX) !== false) {
+                    if (!@rename($tmp, $this->storagePath)) {
+                        @unlink($tmp);
+                        @file_put_contents($this->storagePath, $encoded, LOCK_EX);
+                    }
+                }
+            }
+
+            return $result;
+        } finally {
+            if ($fp !== false) {
+                @flock($fp, LOCK_UN);
+                fclose($fp);
+            }
+        }
+    }
+}

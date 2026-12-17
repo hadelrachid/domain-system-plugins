@@ -442,6 +442,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(\DomainSystem\Plugins\domain_drop\Services\CustomerNotificationOutboxService::class, static function (): \DomainSystem\Plugins\domain_drop\Services\CustomerNotificationOutboxService {
+            return new \DomainSystem\Plugins\domain_drop\Services\CustomerNotificationOutboxService();
+        });
+
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class, function () use ($runtime) {
             $mailer = null;
             try {
@@ -453,7 +457,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             return new \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService(
                 mailer: $mailer instanceof EmailSenderInterface ? $mailer : null,
                 storeName: 'RachidD Store',
-                supportEmail: 'contato@rachidd.com'
+                supportEmail: 'contato@rachidd.com',
+                outbox: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\CustomerNotificationOutboxService::class)
             );
         });
 
@@ -691,6 +696,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     return is_array($res)
                         ? $res
                         : ['processed' => 0, 'ready' => 0, 'skipped' => 0, 'failed' => 0, 'recovered' => 0];
+                },
+                notificationOutboxDrainer: static function (int $limit = 10) use ($runtime): array {
+                    /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifier */
+                    $notifier = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);
+                    return $notifier->drainPendingOutbox($limit);
                 }
             );
         });

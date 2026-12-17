@@ -21,9 +21,12 @@ class DropshipFrontController
 {
     /** @var callable(int): array<string, int>|null */
     private $mediaIngestTicker;
+    /** @var callable(int): array<string, int>|null */
+    private $notificationOutboxDrainer;
 
     /**
      * @param ?callable(int): array<string, int> $mediaIngestTicker
+     * @param ?callable(int): array<string, int> $notificationOutboxDrainer
      */
     public function __construct(
         private readonly DropshipCatalogRepositoryInterface $catalogRepo,
@@ -38,9 +41,11 @@ class DropshipFrontController
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
-        ?callable $mediaIngestTicker = null
+        ?callable $mediaIngestTicker = null,
+        ?callable $notificationOutboxDrainer = null
     ) {
         $this->mediaIngestTicker = $mediaIngestTicker;
+        $this->notificationOutboxDrainer = $notificationOutboxDrainer;
     }
 
     /**
@@ -890,9 +895,30 @@ class DropshipFrontController
             }
         }
 
-        $dispatchQueueStats = ['processed' => 0, 'dispatched' => 0, 'deferred' => 0, 'failed' => 0, 'remaining' => 0];
+        $dispatchQueueStats = ['processed' => 0, 'dispatched' => 0, 'deferred' => 0, 'failed' => 0, 'remaining' => 0, 'reconciled_orphans' => 0];
         if ($this->dispatchQueue !== null && $this->orderDispatcher !== null && $this->acquireCronTickThrottle(15, 'dispatch_queue')) {
             try {
+                // Reconciliação de segurança: em modo automático, garante que nenhum pedido `paid` sem ID AliExpress fique órfão fora da fila
+                $reconciledOrphans = 0;
+                $cfgFile = (defined('DOMAIN_SYSTEM_ROOT') ? rtrim((string)DOMAIN_SYSTEM_ROOT, '/\\') : dirname(__DIR__, 4)) . '/config/plugins/domain_drop.json';
+                $isAutoDispatch = false;
+                if (is_file($cfgFile)) {
+                    $cfgData = @json_decode((string)@file_get_contents($cfgFile), true);
+                    $isAutoDispatch = is_array($cfgData) && strtolower(trim((string)($cfgData['dispatch_mode'] ?? 'manual'))) === 'automatic';
+                }
+                if ($isAutoDispatch && $this->orderRepo !== null && method_exists($this->orderRepo, 'list')) {
+                    $paidOrders = $this->orderRepo->list(['status' => 'paid'], 25);
+                    foreach ($paidOrders as $po) {
+                        $poRef = trim((string)($po['order_ref'] ?? ''));
+                        $poAeOrderId = trim((string)($po['aliexpress_order_id'] ?? ''));
+                        $poProductAeId = trim((string)($po['aliexpress_product_id'] ?? ''));
+                        if ($poRef !== '' && $poAeOrderId === '' && $poProductAeId !== '' && !str_starts_with(strtoupper($poProductAeId), 'OWN_')) {
+                            $this->dispatchQueue->enqueue($poRef, true);
+                            $reconciledOrphans++;
+                        }
+                    }
+                }
+
                 $dispatchQueueStats = $this->dispatchQueue->processPending(
                     $this->orderDispatcher,
                     5,
@@ -902,6 +928,7 @@ class DropshipFrontController
                         error_log("[DomainDrop][DispatchWorker] Atenção em {$cRef} ({$st}): {$msg}");
                     }
                 );
+                $dispatchQueueStats['reconciled_orphans'] = $reconciledOrphans;
             } catch (Throwable $e) {
                 error_log('[DomainDrop][cronTick] Falha ao drenar fila de despacho automático: ' . $e->getMessage());
             }
@@ -919,6 +946,18 @@ class DropshipFrontController
             }
         }
 
+        $notificationOutboxStats = ['processed' => 0, 'sent' => 0, 'failed' => 0, 'remaining' => 0];
+        if ($this->notificationOutboxDrainer !== null && $this->acquireCronTickThrottle(30, 'notification_outbox')) {
+            try {
+                $outboxRes = ($this->notificationOutboxDrainer)(10);
+                if (is_array($outboxRes)) {
+                    $notificationOutboxStats = $outboxRes;
+                }
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][cronTick] Falha ao drenar outbox de notificações: ' . $e->getMessage());
+            }
+        }
+
         return new Response(json_encode([
             'success'               => true,
             'rotated'               => $rotated,
@@ -929,6 +968,7 @@ class DropshipFrontController
             'prices_synced'         => $pricesSynced,
             'price_sync_remaining'  => (int)($priceInfo['seconds_remaining'] ?? 21600),
             'media_ingest'          => $mediaIngestStats,
+            'notification_outbox'   => $notificationOutboxStats,
             'price_sync_formatted'  => (string)($priceInfo['formatted_remaining'] ?? '06:00:00'),
             'last_price_sync_date'  => (string)($priceInfo['last_sync_date'] ?? ''),
             'volatility_applied'    => (float)($priceInfo['volatility_percent'] ?? 12.0),

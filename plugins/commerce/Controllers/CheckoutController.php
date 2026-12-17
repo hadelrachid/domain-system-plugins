@@ -535,8 +535,13 @@ class CheckoutController
                 try {
                     $liveCheck = $guard->checkAvailability($courseId, $selectedSku !== '' ? $selectedSku : null, $quantity);
                 } catch (\Throwable $e) {
-                    error_log('[Commerce][LiveStockGuard] Falha ao consultar guarda de estoque: ' . $e->getMessage());
-                    continue;
+                    error_log('[Commerce][LiveStockGuard] Falha ao consultar guarda de estoque (fail-closed): ' . $e->getMessage());
+                    return new JsonResponse([
+                        'success'                 => false,
+                        'out_of_stock'            => false,
+                        'stock_check_unavailable' => true,
+                        'message'                 => 'Não foi possível confirmar a disponibilidade de estoque neste momento. Tente novamente em alguns segundos.',
+                    ], 503);
                 }
                 if (empty($liveCheck['available'])) {
                     return new JsonResponse([
