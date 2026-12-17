@@ -606,9 +606,28 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 } catch (Throwable) {
                 }
             }
+            $mediaUrlResolver = static function (string $url) use ($runtime): string {
+                $base = rtrim(trim((string)($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')), '/');
+                if ($base === '' && defined('BASE_URL') && is_string(BASE_URL) && preg_match('#^https?://#i', trim(BASE_URL))) {
+                    $base = rtrim(trim(BASE_URL), '/');
+                }
+                if ($base === '' && !empty($_SERVER['HTTP_HOST']) && preg_match('/^[a-z0-9.\-:\[\]]+$/i', (string)$_SERVER['HTTP_HOST'])) {
+                    $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                        || (($_SERVER['SERVER_PORT'] ?? null) == 443)
+                        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+                    $base = ($https ? 'https' : 'http') . '://' . trim((string)$_SERVER['HTTP_HOST']);
+                }
+                if ($base === '') {
+                    return $url;
+                }
+                $resolved = $runtime->applyFilter('media.resolve_url', $url, $base, ['context' => 'storefront']);
+                return (is_string($resolved) && trim($resolved) !== '') ? trim($resolved) : $url;
+            };
+
             return new \DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter(
                 translationRepo: is_object($translationRepo) ? $translationRepo : null,
-                multilangManager: is_object($multilang) ? $multilang : null
+                multilangManager: is_object($multilang) ? $multilang : null,
+                mediaUrlResolver: $mediaUrlResolver
             );
         });
 

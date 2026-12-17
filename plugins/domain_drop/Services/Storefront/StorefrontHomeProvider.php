@@ -179,7 +179,10 @@ final class StorefrontHomeProvider implements StorefrontHomeProviderInterface
             return null;
         }
         $activeLocale = $this->localizedPresenter !== null ? $this->localizedPresenter->getActiveLocale() : 'pt-BR';
-        return $this->cacheDir . '/home_' . md5($baseUrl . '|' . $safeLimit . '|' . $activeLocale) . '.json';
+        $mediaMode = $this->localizedPresenter !== null
+            ? ($this->localizedPresenter->resolveMediaUrl('https://ae01.alicdn.com/_probe.jpg') !== 'https://ae01.alicdn.com/_probe.jpg' ? 'media_on' : 'media_off')
+            : 'media_off';
+        return $this->cacheDir . '/home_' . md5($baseUrl . '|' . $safeLimit . '|' . $activeLocale . '|' . $mediaMode) . '.json';
     }
 
     private function logError(string $event, Throwable $e): void

@@ -15,10 +15,18 @@ use Throwable;
  */
 final class LocalizedProductPresenter
 {
+    /** @var callable(string): string|null */
+    private $mediaUrlResolver;
+
+    /**
+     * @param ?callable(string): string $mediaUrlResolver
+     */
     public function __construct(
         private readonly ?object $translationRepo = null,
-        private readonly ?object $multilangManager = null
+        private readonly ?object $multilangManager = null,
+        ?callable $mediaUrlResolver = null
     ) {
+        $this->mediaUrlResolver = $mediaUrlResolver;
     }
 
     /**
@@ -89,15 +97,48 @@ final class LocalizedProductPresenter
     public function presentDto(DropshipProductDto $product, ?string $locale = null): DropshipProductDto
     {
         $presented = $this->present($product, $locale);
-        if (!$presented['is_translated']) {
-            return $product;
+        $resolvedMain = $this->resolveMediaUrl($product->mainImageUrl);
+        $mediaChanged = ($resolvedMain !== $product->mainImageUrl);
+
+        $resolvedImages = $product->images;
+        if ($this->mediaUrlResolver !== null && $resolvedImages !== []) {
+            $mappedImages = [];
+            foreach ($resolvedImages as $img) {
+                $orig = (string)$img;
+                $res = $this->resolveMediaUrl($orig);
+                if ($res !== $orig) {
+                    $mediaChanged = true;
+                }
+                $mappedImages[] = $res;
+            }
+            $resolvedImages = $mappedImages;
         }
 
         $attrs = $product->attributes;
-        if ($presented['subtitle'] !== '') {
-            $attrs['subtitle'] = $presented['subtitle'];
+        if ($this->mediaUrlResolver !== null && !empty($attrs['variants']) && is_array($attrs['variants'])) {
+            foreach ($attrs['variants'] as &$variant) {
+                if (is_array($variant) && !empty($variant['image']) && is_string($variant['image'])) {
+                    $origVarImg = $variant['image'];
+                    $resVarImg = $this->resolveMediaUrl($origVarImg);
+                    if ($resVarImg !== $origVarImg) {
+                        $variant['image'] = $resVarImg;
+                        $mediaChanged = true;
+                    }
+                }
+            }
+            unset($variant);
         }
-        $attrs['presented_locale'] = $presented['locale'];
+
+        if (!$presented['is_translated'] && !$mediaChanged) {
+            return $product;
+        }
+
+        if ($presented['is_translated']) {
+            if ($presented['subtitle'] !== '') {
+                $attrs['subtitle'] = $presented['subtitle'];
+            }
+            $attrs['presented_locale'] = $presented['locale'];
+        }
 
         return new DropshipProductDto(
             aliexpressId: $product->aliexpressId,
@@ -105,16 +146,34 @@ final class LocalizedProductPresenter
             slug: $product->slug,
             costPriceUsd: $product->costPriceUsd,
             salePriceBrl: $product->salePriceBrl,
-            mainImageUrl: $product->mainImageUrl,
-            images: $product->images,
+            mainImageUrl: $resolvedMain,
+            images: $resolvedImages,
             category: $product->category,
             description: $presented['description'],
             rating: $product->rating,
             ordersCount: $product->ordersCount,
             attributes: $attrs,
             status: $product->status,
-            id: $product->id
+            id: $product->id,
+            updatedAt: $product->updatedAt,
+            createdAt: $product->createdAt
         );
+    }
+
+    public function resolveMediaUrl(string $url): string
+    {
+        $clean = trim($url);
+        if ($clean === '' || $this->mediaUrlResolver === null) {
+            return $url;
+        }
+        try {
+            $resolved = ($this->mediaUrlResolver)($clean);
+            if (is_string($resolved) && trim($resolved) !== '') {
+                return trim($resolved);
+            }
+        } catch (Throwable) {
+        }
+        return $url;
     }
 
     public function getActiveLocale(): string
