@@ -47,21 +47,13 @@ final class MediaAdminController
         }
 
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        $viewFile = dirname(__DIR__) . '/views/admin/index.php';
 
-        return new ViewResponse(
-            dirname(__DIR__) . '/views/admin/index.php',
-            [
-                'baseUrl'      => $baseUrl,
-                'config'       => $config,
-                'stats'        => $stats,
-                'mappedCount'  => $mappedCount,
-                'allowedHosts' => $allowedHosts,
-                'flashSuccess' => $flashSuccess,
-                'flashError'   => $flashError,
-                'csrfToken'    => $csrfToken,
-                'pageTitle'    => 'DomainMedia — Cache de Imagens',
-            ]
-        );
+        ob_start();
+        require $viewFile;
+        $html = (string)ob_get_clean();
+
+        return new ViewResponse($html, true);
     }
 
     public function saveSettings(Request $request): ResponseInterface

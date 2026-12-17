@@ -53,12 +53,14 @@ class SeoMiddleware implements MiddlewareInterface
             strpos($uri, '/webhook') === 0 ||
             strpos($uri, '/checkout/process') === 0 ||
             strpos($uri, '/feed/') === 0 ||
+            strpos($uri, '/media/') === 0 ||
             $uri === '/sitemap.xml' ||
             $uri === '/robots.txt' ||
             str_contains($contentType, 'application/json') ||
             str_contains($contentType, 'application/xml') ||
             str_contains($contentType, 'text/xml') ||
-            str_contains($contentType, 'text/plain')
+            str_contains($contentType, 'text/plain') ||
+            ($contentType !== '' && !str_contains($contentType, 'text/html'))
         ) {
             return $response;
         }

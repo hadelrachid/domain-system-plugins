@@ -1,7 +1,7 @@
 {
     "name": "domain_media",
     "slug": "domain_media",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "Rachid",
     "description": "DomainMedia — Container de Cache de Imagens sob Demanda (/media/cache/...) com proteção anti-SSRF, whitelist de CDNs, GC automático por limite de disco e plugue desacoplado media.resolve_url (desativável sem quebrar imagens).",
     "display_name": "DomainMedia",
