@@ -112,14 +112,14 @@ class SeoPublicFeedController
         $cached = $this->readCache($cacheKey);
 
         if ($cached !== null) {
-            return $this->buildCachedResponse($request, $cached['body'], 'text/markdown; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
+            return $this->buildCachedResponse($request, $cached['body'], 'text/plain; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
         }
 
         $lock = $this->acquireCacheLock($cacheKey);
         try {
             $cached = $this->readCache($cacheKey);
             if ($cached !== null) {
-                return $this->buildCachedResponse($request, $cached['body'], 'text/markdown; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
+                return $this->buildCachedResponse($request, $cached['body'], 'text/plain; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
             }
 
             $entries = [];
@@ -190,7 +190,7 @@ class SeoPublicFeedController
             $this->releaseCacheLock($lock);
         }
 
-        return $this->buildCachedResponse($request, $md, 'text/markdown; charset=UTF-8', $this->cacheTtlSeconds, $mtime);
+        return $this->buildCachedResponse($request, $md, 'text/plain; charset=UTF-8', $this->cacheTtlSeconds, $mtime);
     }
 
     public function googleShoppingFeed(Request $request): ResponseInterface
