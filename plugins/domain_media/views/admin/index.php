@@ -22,6 +22,9 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
 .dmed-label { display: block; font-weight: 700; font-size: .86rem; margin-bottom: 6px; color: #f1f5f9; }
 .dmed-input { width: 100%; box-sizing: border-box; padding: 10px 12px; background: #0c1117 !important; color: #f8fafc !important; border: 1px solid rgba(255,255,255,0.22) !important; border-radius: 8px; font-size: .9rem; }
 .dmed-pill { display: inline-block; background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); padding: 3px 9px; border-radius: 999px; font-size: .76rem; font-weight: 600; margin: 2px; }
+@keyframes dmed-spin { to { transform: rotate(360deg); } }
+.dmed-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #ffffff; border-radius: 50%; animation: dmed-spin 0.75s linear infinite; vertical-align: -2px; margin-right: 6px; }
+.dmed-toast { position: fixed; right: 20px; bottom: 20px; z-index: 9999; display: none; align-items: center; gap: 10px; background: #0f172a; color: #f8fafc; border: 1px solid rgba(56,189,248,0.5); box-shadow: 0 12px 32px rgba(0,0,0,0.45); padding: 12px 16px; border-radius: 10px; font-size: .88rem; font-weight: 700; max-width: 380px; }
 </style>
 
 <div class="dmed-wrap">
@@ -96,24 +99,28 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
             </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/sync-catalog" style="display:inline;">
+            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/sync-catalog" class="dmed-async-form" data-loading-text="Aguarde um momento... enfileirando e processando 20 imagens" style="display:inline;">
                 <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
-                <button type="submit" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
+                <button type="submit" class="dmed-action-btn" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;transition:opacity 0.2s ease;">
                     🔄 Enfileirar Catálogo + Processar 20 Imagens
                 </button>
             </form>
-            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/ingest" style="display:inline;">
+            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/ingest" class="dmed-async-form" data-loading-text="Aguarde um momento... processando próximo lote (20)" style="display:inline;">
                 <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
-                <button type="submit" style="background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
+                <button type="submit" class="dmed-action-btn" style="background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;transition:opacity 0.2s ease;">
                     ⚡ Processar Próximo Lote (20)
                 </button>
             </form>
-            <button type="button" id="dmed-drain-all-btn" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
+            <button type="button" id="dmed-drain-all-btn" class="dmed-action-btn" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;transition:opacity 0.2s ease;">
                 🚀 Processar Toda a Fila Automaticamente
             </button>
             <button type="button" id="dmed-drain-stop-btn" style="display:none;background:#dc2626;color:#fff;border:none;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer;">
                 ⏹️ Parar
             </button>
+        </div>
+        <div id="dmed-toast" class="dmed-toast" role="status" aria-live="polite">
+            <span class="dmed-spinner" aria-hidden="true"></span>
+            <span id="dmed-toast-text">Aguarde um momento... processando imagens.</span>
         </div>
         <div id="dmed-drain-progress" style="display:none;margin-top:14px;background:#0c1117;border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:12px 14px;">
             <div id="dmed-drain-status" style="font-size:.86rem;font-weight:700;color:#7dd3fc;margin-bottom:8px;">Iniciando drenagem automática...</div>
@@ -123,6 +130,61 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
         </div>
         <script>
         (function() {
+            var toastEl = document.getElementById('dmed-toast');
+            var toastTextEl = document.getElementById('dmed-toast-text');
+            var actionBtns = document.querySelectorAll('.dmed-action-btn');
+
+            function showToast(msg) {
+                if (!toastEl || !toastTextEl) return;
+                toastTextEl.textContent = msg;
+                toastEl.style.display = 'flex';
+            }
+            function hideToast() {
+                if (toastEl) toastEl.style.display = 'none';
+            }
+
+            // Feedback visual imediato nos formulários síncronos (Enfileirar Catálogo e Próximo Lote)
+            document.querySelectorAll('.dmed-async-form').forEach(function(form) {
+                var btn = form.querySelector('button[type="submit"]');
+                if (btn && !btn.dataset.originalHtml) {
+                    btn.dataset.originalHtml = btn.innerHTML;
+                }
+                form.addEventListener('submit', function(e) {
+                    if (form.dataset.submitting === '1') {
+                        e.preventDefault();
+                        return;
+                    }
+                    form.dataset.submitting = '1';
+                    var loadingMsg = form.dataset.loadingText || 'Aguarde um momento... processando imagens';
+                    if (btn) {
+                        btn.innerHTML = '<span class="dmed-spinner" aria-hidden="true"></span>Aguarde um momento...';
+                    }
+                    actionBtns.forEach(function(b) {
+                        b.disabled = true;
+                        b.style.opacity = '0.72';
+                        b.style.cursor = 'wait';
+                    });
+                    showToast(loadingMsg + '...');
+                });
+            });
+
+            // Restaura o texto original e reabilita os botões se a página voltar do histórico (bfcache)
+            window.addEventListener('pageshow', function() {
+                hideToast();
+                document.querySelectorAll('.dmed-async-form').forEach(function(form) {
+                    form.dataset.submitting = '0';
+                    var btn = form.querySelector('button[type="submit"]');
+                    if (btn && btn.dataset.originalHtml) {
+                        btn.innerHTML = btn.dataset.originalHtml;
+                    }
+                });
+                actionBtns.forEach(function(b) {
+                    b.disabled = false;
+                    b.style.opacity = '1';
+                    b.style.cursor = 'pointer';
+                });
+            });
+
             var startBtn = document.getElementById('dmed-drain-all-btn');
             var stopBtn = document.getElementById('dmed-drain-stop-btn');
             var box = document.getElementById('dmed-drain-progress');

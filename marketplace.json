@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-17T17:05:18+00:00",
+    "updated_at": "2026-12-17T17:41:33Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -97,12 +97,11 @@
             "slug": "domain_media",
             "name": "domain_media",
             "title": "domain_media",
-            "version": "2.0.1",
+            "version": "2.0.2",
             "os_version": "2.9",
             "description": "DomainMedia v2.0 — Ingestão Antecipada, Variantes WebP (thumb 160x160 / gallery 800x800 / original) e Entrega Estática LiteSpeed (~2 ms, zero PHP) com proteção anti-SSRF IPv4/IPv6 + DNS pinning e fallback instantâneo quando desativado.",
             "zip_filename": "domain_media.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_media.zip",
-            "sha256": "8f0a930d6854c7a1290bed60f43de55bffe6ad0bce4762bc9e7a90b64dc10d8a",
             "size_bytes": 40201,
             "author": "Rachid"
         },
