@@ -614,9 +614,9 @@
                         </div>
                         <div>
                             <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Senha SMTP (ou Senha de App)</label>
-                            <div style="position: relative;">
-                                <input type="password" id="merchant_smtp_pass_input" name="merchant_smtp_pass" value="<?= htmlspecialchars((string)($settings['merchant_smtp_pass'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="••••••••••••" style="width: 100%; box-sizing: border-box; background: #151c28; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 40px 9px 12px; color: #fff; font-family: monospace;">
-                                <button type="button" onclick="commTogglePass('merchant_smtp_pass_input', this)" title="Mostrar/Ocultar senha" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 1rem; padding: 2px;">👁️</button>
+                            <div class="ds-gw-pass-wrap">
+                                <input type="password" id="merchant_smtp_pass_input" name="merchant_smtp_pass" class="ds-gw-input" value="<?= htmlspecialchars((string)($settings['merchant_smtp_pass'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="••••••••••••">
+                                <button type="button" class="ds-gw-eye" onclick="commTogglePass('merchant_smtp_pass_input', this)" title="Mostrar/Ocultar senha" aria-label="Mostrar ou ocultar senha SMTP">👁️</button>
                             </div>
                         </div>
                     </div>
