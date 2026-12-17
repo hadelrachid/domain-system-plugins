@@ -67,6 +67,50 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
         </div>
     </div>
 
+    <?php $ing = is_array($ingestionStats ?? null) ? $ingestionStats : []; ?>
+    <div class="dmed-card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <div>
+                <h2 style="margin:0;font-size:1.05rem;font-weight:800;color:#f8fafc;">⚡ Ingestão Antecipada &amp; Variantes WebP Estáticas (LiteSpeed ~2 ms)</h2>
+                <p style="margin:4px 0 0;font-size:.84rem;color:#cbd5e1;">
+                    Gera <code>thumb</code> (160×160), <code>gallery</code> (800×800) e <code>original</code> em <code>public/assets/media/products/</code>. Nunca são apagados ao limpar o cache temporário.
+                </p>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px;">
+            <div class="dmed-stat">
+                <div style="font-size:.78rem;color:#94a3b8;">Prontas (WebP Estático)</div>
+                <div style="font-size:1.45rem;font-weight:800;color:#6ee7b7;margin-top:3px;"><?= (int)($ing['ready'] ?? 0) ?></div>
+            </div>
+            <div class="dmed-stat">
+                <div style="font-size:.78rem;color:#94a3b8;">Na Fila (Pendentes)</div>
+                <div style="font-size:1.45rem;font-weight:800;color:#fde68a;margin-top:3px;"><?= (int)($ing['pending'] ?? 0) ?></div>
+            </div>
+            <div class="dmed-stat">
+                <div style="font-size:.78rem;color:#94a3b8;">Falhas / Expiradas</div>
+                <div style="font-size:1.45rem;font-weight:800;color:#fca5a5;margin-top:3px;"><?= (int)($ing['failed'] ?? 0) + (int)($ing['source_expired'] ?? 0) ?></div>
+            </div>
+            <div class="dmed-stat">
+                <div style="font-size:.78rem;color:#94a3b8;">Arquivos Permanentes</div>
+                <div style="font-size:1.45rem;font-weight:800;color:#7dd3fc;margin-top:3px;"><?= (int)($ing['permanent_files'] ?? 0) ?> (<?= number_format((float)($ing['permanent_mb'] ?? 0), 2, ',', '.') ?> MB)</div>
+            </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/sync-catalog" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                <button type="submit" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
+                    🔄 Enfileirar Catálogo + Processar 20 Imagens
+                </button>
+            </form>
+            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/ingest" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                <button type="submit" style="background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
+                    ⚡ Processar Próximo Lote (20)
+                </button>
+            </form>
+        </div>
+    </div>
+
     <div class="dmed-card">
         <h2 style="margin:0 0 14px;font-size:1.05rem;font-weight:800;color:#f8fafc;">⚙️ Configurações do Container de Mídia</h2>
         <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/settings">

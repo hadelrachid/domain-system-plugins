@@ -81,6 +81,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('domain_drop.register_tracking_providers');
         $os->provideHook('domain_drop.tracking.updated');
         $os->provideHook('media.resolve_url');
+        $os->provideHook('media.ingest.enqueue');
+        $os->listenHook('domain_media.collect_catalog_urls');
         $os->listenHook('domain_drop.tracking.updated');
         $os->listenHook('payment.approved');
         $os->listenHook('payment.refunded');
@@ -607,7 +609,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 } catch (Throwable) {
                 }
             }
-            $mediaUrlResolver = static function (string $url) use ($runtime): string {
+            $mediaUrlResolver = static function (string $url, string $variant = 'gallery', string $productId = '') use ($runtime): string {
                 $base = rtrim(trim((string)($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')), '/');
                 if ($base === '' && defined('BASE_URL') && is_string(BASE_URL) && preg_match('#^https?://#i', trim(BASE_URL))) {
                     $base = rtrim(trim(BASE_URL), '/');
@@ -621,7 +623,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 if ($base === '') {
                     return $url;
                 }
-                $resolved = $runtime->applyFilter('media.resolve_url', $url, $base, ['context' => 'storefront']);
+                $resolved = $runtime->applyFilter('media.resolve_url', $url, $base, [
+                    'context' => 'storefront',
+                    'variant' => $variant,
+                    'item_id' => $productId,
+                ]);
                 return (is_string($resolved) && trim($resolved) !== '') ? trim($resolved) : $url;
             };
 
@@ -1540,6 +1546,41 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             } catch (Throwable $e) {
                 error_log('[DomainDrop][domain_mcp.register] ' . $e->getMessage());
             }
+        });
+
+        // 11. Plugue desacoplado para ingestão antecipada de imagens do catálogo no DomainMedia v2.0
+        $runtime->onHook('domain_media.collect_catalog_urls', static function (array $items) use ($runtime): array {
+            try {
+                /** @var DropshipCatalogRepositoryInterface $repo */
+                $repo = $runtime->make(DropshipCatalogRepositoryInterface::class);
+                $products = $repo->list(['status' => 'published', 'sort' => 'updated_desc'], 500);
+                foreach ($products as $product) {
+                    $pid = (string)($product->id ?? $product->aliexpressId);
+                    $urls = [];
+                    if (trim((string)$product->mainImageUrl) !== '') {
+                        $urls[] = trim((string)$product->mainImageUrl);
+                    }
+                    foreach ((array)$product->images as $img) {
+                        $u = trim((string)$img);
+                        if ($u !== '' && !in_array($u, $urls, true)) {
+                            $urls[] = $u;
+                        }
+                    }
+                    foreach ((array)($product->attributes['variants'] ?? []) as $var) {
+                        if (is_array($var) && !empty($var['image']) && is_string($var['image'])) {
+                            $u = trim($var['image']);
+                            if ($u !== '' && !in_array($u, $urls, true)) {
+                                $urls[] = $u;
+                            }
+                        }
+                    }
+                    foreach ($urls as $u) {
+                        $items[] = ['url' => $u, 'product_id' => $pid];
+                    }
+                }
+            } catch (Throwable) {
+            }
+            return $items;
         });
     }
 }

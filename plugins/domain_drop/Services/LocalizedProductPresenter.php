@@ -97,31 +97,40 @@ final class LocalizedProductPresenter
     public function presentDto(DropshipProductDto $product, ?string $locale = null): DropshipProductDto
     {
         $presented = $this->present($product, $locale);
-        $resolvedMain = $this->resolveMediaUrl($product->mainImageUrl);
+        $prodIdStr = (string)($product->id ?? $product->aliexpressId);
+        $resolvedMain = $this->resolveMediaUrl($product->mainImageUrl, 'gallery', $prodIdStr);
         $mediaChanged = ($resolvedMain !== $product->mainImageUrl);
 
         $resolvedImages = $product->images;
+        $thumbImages = [];
         if ($this->mediaUrlResolver !== null && $resolvedImages !== []) {
             $mappedImages = [];
             foreach ($resolvedImages as $img) {
                 $orig = (string)$img;
-                $res = $this->resolveMediaUrl($orig);
-                if ($res !== $orig) {
+                $res = $this->resolveMediaUrl($orig, 'gallery', $prodIdStr);
+                $resThumb = $this->resolveMediaUrl($orig, 'thumb', $prodIdStr);
+                if ($res !== $orig || $resThumb !== $orig) {
                     $mediaChanged = true;
                 }
                 $mappedImages[] = $res;
+                $thumbImages[] = $resThumb;
             }
             $resolvedImages = $mappedImages;
         }
 
         $attrs = $product->attributes;
+        if ($thumbImages !== []) {
+            $attrs['thumb_images'] = $thumbImages;
+        }
         if ($this->mediaUrlResolver !== null && !empty($attrs['variants']) && is_array($attrs['variants'])) {
             foreach ($attrs['variants'] as &$variant) {
                 if (is_array($variant) && !empty($variant['image']) && is_string($variant['image'])) {
                     $origVarImg = $variant['image'];
-                    $resVarImg = $this->resolveMediaUrl($origVarImg);
-                    if ($resVarImg !== $origVarImg) {
+                    $resVarImg = $this->resolveMediaUrl($origVarImg, 'gallery', $prodIdStr);
+                    $resVarThumb = $this->resolveMediaUrl($origVarImg, 'thumb', $prodIdStr);
+                    if ($resVarImg !== $origVarImg || $resVarThumb !== $origVarImg) {
                         $variant['image'] = $resVarImg;
+                        $variant['thumb_image'] = $resVarThumb;
                         $mediaChanged = true;
                     }
                 }
@@ -160,14 +169,14 @@ final class LocalizedProductPresenter
         );
     }
 
-    public function resolveMediaUrl(string $url): string
+    public function resolveMediaUrl(string $url, string $variant = 'gallery', string $productId = ''): string
     {
         $clean = trim($url);
         if ($clean === '' || $this->mediaUrlResolver === null) {
             return $url;
         }
         try {
-            $resolved = ($this->mediaUrlResolver)($clean);
+            $resolved = ($this->mediaUrlResolver)($clean, $variant, $productId);
             if (is_string($resolved) && trim($resolved) !== '') {
                 return trim($resolved);
             }

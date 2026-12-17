@@ -1,9 +1,9 @@
 {
     "name": "domain_media",
     "slug": "domain_media",
-    "version": "1.1.2",
+    "version": "2.0.0",
     "author": "Rachid",
-    "description": "DomainMedia — Container de Cache de Imagens sob Demanda (/media/cache/...) com proteção anti-SSRF, whitelist de CDNs, GC automático por limite de disco e plugue desacoplado media.resolve_url (desativável sem quebrar imagens).",
+    "description": "DomainMedia v2.0 — Ingestão Antecipada, Variantes WebP (thumb 160x160 / gallery 800x800 / original) e Entrega Estática LiteSpeed (~2 ms, zero PHP) com proteção anti-SSRF IPv4/IPv6 + DNS pinning e fallback instantâneo quando desativado.",
     "display_name": "DomainMedia",
     "admin_url": "/admin/media",
     "core": false,

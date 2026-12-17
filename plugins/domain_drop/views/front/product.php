@@ -108,7 +108,7 @@ $seoPluginActive = isset($GLOBALS['app'])
             <!-- Main Image Stage with Zoom trigger and Integrated Video Player -->
             <div id="main-product-stage" onclick="handleStageClick(event)" class="main-stage-box" style="background: #0c0f12; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; overflow: hidden; height: 420px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; position: relative; cursor: zoom-in; box-shadow: 0 10px 30px rgba(0,0,0,0.4);">
                 <?php if (!empty($product->mainImageUrl)): ?>
-                    <img id="main-product-img" src="<?= htmlspecialchars($product->mainImageUrl) ?>" alt="<?= htmlspecialchars($product->title) ?>" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=600&auto=format&fit=crop&q=80';" style="max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.25s ease;">
+                    <img id="main-product-img" src="<?= htmlspecialchars($product->mainImageUrl) ?>" alt="<?= htmlspecialchars($product->title) ?>" fetchpriority="high" decoding="async" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=600&auto=format&fit=crop&q=80';" style="max-width: 100%; max-height: 100%; object-fit: contain; transition: opacity 0.2s ease, transform 0.25s ease;">
                     <div id="main-stage-zoom-badge" style="position: absolute; bottom: 12px; right: 12px; background: rgba(11,15,23,0.85); color: #F0D060; border: 1px solid rgba(212,175,55,0.4); padding: 5px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 5px; pointer-events: none; backdrop-filter: blur(4px);">
                         <span>🔍</span> <span>Toque para Ampliar</span>
                     </div>
@@ -136,9 +136,15 @@ $seoPluginActive = isset($GLOBALS['app'])
                             <span style="font-size: 10px; font-weight: 800; color: #e9d5ff; text-transform: uppercase; letter-spacing: 0.5px;">Vídeo</span>
                         </div>
                     <?php endif; ?>
-                    <?php foreach ($allImages as $idx => $thumb): ?>
+                    <?php
+                    $thumbImagesList = is_array($product->attributes['thumb_images'] ?? null) ? $product->attributes['thumb_images'] : [];
+                    foreach ($allImages as $idx => $thumb):
+                        $thumbSrc = (isset($thumbImagesList[$idx]) && is_string($thumbImagesList[$idx]) && $thumbImagesList[$idx] !== '')
+                            ? $thumbImagesList[$idx]
+                            : $thumb;
+                    ?>
                         <div class="product-thumb-item photo-thumb-item <?= ($idx === 0) ? 'active' : '' ?>" data-index="<?= $idx ?>" onclick="selectProductImage(<?= $idx ?>, '<?= htmlspecialchars($thumb, ENT_QUOTES) ?>')" style="width: 72px; height: 72px; background: #0c0f12; border: 2px solid <?= ($idx === 0) ? '#D4AF37' : 'rgba(255,255,255,0.12)' ?>; border-radius: 8px; overflow: hidden; cursor: pointer; flex-shrink: 0; transition: border-color 0.2s ease, transform 0.2s ease;">
-                            <img src="<?= htmlspecialchars($thumb) ?>" alt="<?= htmlspecialchars($product->title) ?> - foto <?= $idx + 1 ?>" width="72" height="72" loading="<?= ($idx < 4) ? 'eager' : 'lazy' ?>" decoding="async" onerror="if(!this.dataset.retried){this.dataset.retried='1';const u=this.src;setTimeout(()=>{this.src=u+(u.includes('?')?'&':'?')+'r=1';},450);}" style="width: 100%; height: 100%; object-fit: cover; display: block;">
+                            <img src="<?= htmlspecialchars($thumbSrc) ?>" alt="<?= htmlspecialchars($product->title) ?> - foto <?= $idx + 1 ?>" width="72" height="72" loading="<?= ($idx < 3) ? 'eager' : 'lazy' ?>" decoding="async" onerror="if(!this.dataset.retried){this.dataset.retried='1';const u=this.src;setTimeout(()=>{this.src=u+(u.includes('?')?'&':'?')+'r=1';},450);}" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -1488,11 +1494,23 @@ function selectProductImage(index, url) {
     if (playBtn) playBtn.style.display = 'inline-flex';
     if (mainImg) {
         mainImg.style.display = 'block';
-        mainImg.style.opacity = '0.3';
-        setTimeout(function() {
-            mainImg.src = url;
-            mainImg.style.opacity = '1';
-        }, 120);
+        if (mainImg.src !== url) {
+            mainImg.style.opacity = '0.45';
+            var preloader = new Image();
+            preloader.onload = function() {
+                if (currentActiveImageIndex === index) {
+                    mainImg.src = url;
+                    mainImg.style.opacity = '1';
+                }
+            };
+            preloader.onerror = function() {
+                if (currentActiveImageIndex === index) {
+                    mainImg.src = url;
+                    mainImg.style.opacity = '1';
+                }
+            };
+            preloader.src = url;
+        }
     }
 
     var videoThumb = document.getElementById('thumb-video-item');
