@@ -95,12 +95,35 @@ final class MediaAdminController
     public function runIngestBatch(Request $request): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        $wantsJson = strtolower(trim((string)$request->input('format', ''))) === 'json';
+        $batchSize = max(1, min(20, (int)$request->input('limit', $wantsJson ? 10 : 20)));
+
         if ($this->ingestionService === null) {
+            if ($wantsJson) {
+                return new Response(
+                    json_encode(['success' => false, 'error' => 'Serviço de ingestão indisponível (banco de dados não conectado).'], JSON_UNESCAPED_UNICODE),
+                    503,
+                    ['Content-Type' => 'application/json; charset=utf-8']
+                );
+            }
             $this->session->set('domain_media_flash_error', 'Serviço de ingestão indisponível (banco de dados não conectado).');
             return new Response('', 302, ['Location' => $baseUrl . '/admin/media']);
         }
 
-        $res = $this->ingestionService->processBatch(20);
+        $res = $this->ingestionService->processBatch($batchSize);
+        if ($wantsJson) {
+            $stats = $this->ingestionService->getIngestionStats();
+            return new Response(
+                json_encode([
+                    'success' => true,
+                    'batch'   => $res,
+                    'stats'   => $stats,
+                ], JSON_UNESCAPED_UNICODE),
+                200,
+                ['Content-Type' => 'application/json; charset=utf-8']
+            );
+        }
+
         $this->session->set(
             'domain_media_flash_success',
             sprintf(

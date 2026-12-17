@@ -82,6 +82,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('domain_drop.tracking.updated');
         $os->provideHook('media.resolve_url');
         $os->provideHook('media.ingest.enqueue');
+        $os->provideHook('media.ingest.tick');
         $os->listenHook('domain_media.collect_catalog_urls');
         $os->listenHook('domain_drop.tracking.updated');
         $os->listenHook('payment.approved');
@@ -279,9 +280,22 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         });
 
         $runtime->singleton(DropshipCatalogRepositoryInterface::class, function () use ($runtime) {
+            $onProductSaved = static function (int $productId, \DomainSystem\Plugins\domain_drop\DTO\DropshipProductDto $product) use ($runtime): void {
+                $urls = PdoDropshipCatalogRepository::extractProductImageUrls($product);
+                if ($urls === []) {
+                    return;
+                }
+                $runtime->dispatchHook('media.ingest.enqueue', [
+                    'product_id' => (string)$productId,
+                    'urls'       => $urls,
+                ]);
+            };
+
             return new PdoDropshipCatalogRepository(
                 $runtime->getLink('core.db'),
-                $runtime->make(CategoryTaxonomyInterface::class)
+                $runtime->make(CategoryTaxonomyInterface::class),
+                null,
+                $onProductSaved
             );
         });
 
@@ -671,7 +685,13 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 dispatchQueue: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class),
                 orderDispatcher: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
                     ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface::class)
-                    : null
+                    : null,
+                mediaIngestTicker: static function (int $limit = 8) use ($runtime): array {
+                    $res = $runtime->applyFilter('media.ingest.tick', $limit);
+                    return is_array($res)
+                        ? $res
+                        : ['processed' => 0, 'ready' => 0, 'skipped' => 0, 'failed' => 0, 'recovered' => 0];
+                }
             );
         });
 
@@ -1556,25 +1576,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $products = $repo->list(['status' => 'published', 'sort' => 'updated_desc'], 500);
                 foreach ($products as $product) {
                     $pid = (string)($product->id ?? $product->aliexpressId);
-                    $urls = [];
-                    if (trim((string)$product->mainImageUrl) !== '') {
-                        $urls[] = trim((string)$product->mainImageUrl);
-                    }
-                    foreach ((array)$product->images as $img) {
-                        $u = trim((string)$img);
-                        if ($u !== '' && !in_array($u, $urls, true)) {
-                            $urls[] = $u;
-                        }
-                    }
-                    foreach ((array)($product->attributes['variants'] ?? []) as $var) {
-                        if (is_array($var) && !empty($var['image']) && is_string($var['image'])) {
-                            $u = trim($var['image']);
-                            if ($u !== '' && !in_array($u, $urls, true)) {
-                                $urls[] = $u;
-                            }
-                        }
-                    }
-                    foreach ($urls as $u) {
+                    foreach (PdoDropshipCatalogRepository::extractProductImageUrls($product) as $u) {
                         $items[] = ['url' => $u, 'product_id' => $pid];
                     }
                 }

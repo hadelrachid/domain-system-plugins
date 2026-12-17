@@ -124,14 +124,19 @@ final class LocalizedProductPresenter
         }
         if ($this->mediaUrlResolver !== null && !empty($attrs['variants']) && is_array($attrs['variants'])) {
             foreach ($attrs['variants'] as &$variant) {
-                if (is_array($variant) && !empty($variant['image']) && is_string($variant['image'])) {
-                    $origVarImg = $variant['image'];
-                    $resVarImg = $this->resolveMediaUrl($origVarImg, 'gallery', $prodIdStr);
-                    $resVarThumb = $this->resolveMediaUrl($origVarImg, 'thumb', $prodIdStr);
-                    if ($resVarImg !== $origVarImg || $resVarThumb !== $origVarImg) {
-                        $variant['image'] = $resVarImg;
-                        $variant['thumb_image'] = $resVarThumb;
-                        $mediaChanged = true;
+                if (!is_array($variant)) {
+                    continue;
+                }
+                foreach (['image', 'image_url'] as $imgKey) {
+                    if (!empty($variant[$imgKey]) && is_string($variant[$imgKey])) {
+                        $origVarImg = $variant[$imgKey];
+                        $resVarImg = $this->resolveMediaUrl($origVarImg, 'gallery', $prodIdStr);
+                        $resVarThumb = $this->resolveMediaUrl($origVarImg, 'thumb', $prodIdStr);
+                        if ($resVarImg !== $origVarImg || $resVarThumb !== $origVarImg) {
+                            $variant[$imgKey] = $resVarImg;
+                            $variant['thumb_image'] = $resVarThumb;
+                            $mediaChanged = true;
+                        }
                     }
                 }
             }

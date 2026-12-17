@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-17T15:44:59+00:00",
+    "updated_at": "2026-12-17T17:05:55Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -71,12 +71,11 @@
             "slug": "domain_drop",
             "name": "domain_drop",
             "title": "domain_drop",
-            "version": "2.21.0",
+            "version": "2.21.1",
             "os_version": "2.9",
             "description": "Motor autônomo de dropshipping com Arquitetura SOLID Desacoplada (ProductMiningService desidratado via ProductAssemblyLine, Decomposição SRP em DropshipOAuthAdminController, DropshipMediaAdminController e DropshipOrderAdminController), Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos e diálogo modal assíncrono), Salvamento Instantâneo via AJAX, Abas Oficiais AliExpress e Markdown, Título/Subtítulo Editáveis (SEO) e Reforço Estrito de Criptografia SSL.",
             "zip_filename": "domain_drop.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_drop.zip",
-            "sha256": "54901a0219de9386f1a1ea9010c8a0b87f4bfadd0f4506b6a6e7590abaeaec15",
             "size_bytes": 603802,
             "author": "Rachid"
         },
@@ -97,12 +96,11 @@
             "slug": "domain_media",
             "name": "domain_media",
             "title": "domain_media",
-            "version": "2.0.0",
+            "version": "2.0.1",
             "os_version": "2.9",
             "description": "DomainMedia v2.0 — Ingestão Antecipada, Variantes WebP (thumb 160x160 / gallery 800x800 / original) e Entrega Estática LiteSpeed (~2 ms, zero PHP) com proteção anti-SSRF IPv4/IPv6 + DNS pinning e fallback instantâneo quando desativado.",
             "zip_filename": "domain_media.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_media.zip",
-            "sha256": "c926267292f06f44a45d7b1ca99ff8d725798a7f44ce1295f6919091435c477b",
             "size_bytes": 36710,
             "author": "Rachid"
         },

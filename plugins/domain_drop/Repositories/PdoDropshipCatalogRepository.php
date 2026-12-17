@@ -22,11 +22,17 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
     private PDO $pdo;
     private CategoryTaxonomyInterface $taxonomy;
     private ?SocratesOfferFilterInterface $socratesFilter;
+    /** @var callable(int, DropshipProductDto): void|null */
+    private $onProductSaved;
 
+    /**
+     * @param ?callable(int, DropshipProductDto): void $onProductSaved
+     */
     public function __construct(
         DatabaseConnectionInterface|PDO $connection,
         ?CategoryTaxonomyInterface $taxonomy = null,
-        ?SocratesOfferFilterInterface $socratesFilter = null
+        ?SocratesOfferFilterInterface $socratesFilter = null,
+        ?callable $onProductSaved = null
     ) {
         $this->connection = $connection;
         $this->pdo = $connection instanceof DatabaseConnectionInterface
@@ -34,7 +40,42 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             : $connection;
         $this->taxonomy = $taxonomy ?? new CategoryTaxonomyService();
         $this->socratesFilter = $socratesFilter;
+        $this->onProductSaved = $onProductSaved;
         DomainDropSchemaEnsurer::ensure($this->getPdo());
+    }
+
+    /**
+     * Extrai todas as URLs de imagens de um produto (principal + galeria + variantes `image_url`/`image`),
+     * deduplicadas e na ordem de apresentação.
+     *
+     * @return list<string>
+     */
+    public static function extractProductImageUrls(DropshipProductDto $product): array
+    {
+        $urls = [];
+        $push = static function (mixed $candidate) use (&$urls): void {
+            if (!is_string($candidate)) {
+                return;
+            }
+            $u = trim($candidate);
+            if ($u !== '' && !in_array($u, $urls, true)) {
+                $urls[] = $u;
+            }
+        };
+
+        $push($product->mainImageUrl);
+        foreach ((array)$product->images as $img) {
+            $push($img);
+        }
+        foreach ((array)($product->attributes['variants'] ?? []) as $var) {
+            if (!is_array($var)) {
+                continue;
+            }
+            $push($var['image_url'] ?? null);
+            $push($var['image'] ?? null);
+        }
+
+        return $urls;
     }
 
     private function getPdo(): PDO
@@ -64,7 +105,8 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
     public function save(DropshipProductDto $product): int
     {
-        return $this->executeWithRetry(function (PDO $pdo) use ($product) {
+        $savedProduct = $product;
+        $savedId = $this->executeWithRetry(function (PDO $pdo) use ($product, &$savedProduct) {
             $now = date('Y-m-d H:i:s');
             $targetId = $product->id;
             $existing = null;
@@ -120,6 +162,7 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
                     $targetId,
                 ]);
 
+                $savedProduct = $effectiveProduct;
                 return $targetId;
             }
 
@@ -161,6 +204,16 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
             return (int)$pdo->lastInsertId();
         });
+
+        if ($savedId > 0 && $this->onProductSaved !== null) {
+            try {
+                ($this->onProductSaved)($savedId, $savedProduct);
+            } catch (\Throwable) {
+                // Falha em listener pós-save (ex.: enfileiramento de mídia) nunca pode quebrar a persistência do catálogo
+            }
+        }
+
+        return $savedId;
     }
 
     /**

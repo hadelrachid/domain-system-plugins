@@ -19,6 +19,12 @@ use Throwable;
  */
 class DropshipFrontController
 {
+    /** @var callable(int): array<string, int>|null */
+    private $mediaIngestTicker;
+
+    /**
+     * @param ?callable(int): array<string, int> $mediaIngestTicker
+     */
     public function __construct(
         private readonly DropshipCatalogRepositoryInterface $catalogRepo,
         private readonly ?ThemeManagerInterface $themeManager = null,
@@ -31,8 +37,10 @@ class DropshipFrontController
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\LocalizedProductPresenter $productPresenter = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
+        ?callable $mediaIngestTicker = null
     ) {
+        $this->mediaIngestTicker = $mediaIngestTicker;
     }
 
     /**
@@ -899,6 +907,18 @@ class DropshipFrontController
             }
         }
 
+        $mediaIngestStats = ['processed' => 0, 'ready' => 0, 'skipped' => 0, 'failed' => 0, 'recovered' => 0];
+        if ($this->mediaIngestTicker !== null && $this->acquireCronTickThrottle(30, 'media_ingest')) {
+            try {
+                $res = ($this->mediaIngestTicker)(8);
+                if (is_array($res)) {
+                    $mediaIngestStats = $res;
+                }
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][cronTick] Falha ao drenar fila de ingestão de mídia: ' . $e->getMessage());
+            }
+        }
+
         return new Response(json_encode([
             'success'               => true,
             'rotated'               => $rotated,
@@ -908,6 +928,7 @@ class DropshipFrontController
             'last_cycle_date'       => (string)($info['last_cycle_date'] ?? ''),
             'prices_synced'         => $pricesSynced,
             'price_sync_remaining'  => (int)($priceInfo['seconds_remaining'] ?? 21600),
+            'media_ingest'          => $mediaIngestStats,
             'price_sync_formatted'  => (string)($priceInfo['formatted_remaining'] ?? '06:00:00'),
             'last_price_sync_date'  => (string)($priceInfo['last_sync_date'] ?? ''),
             'volatility_applied'    => (float)($priceInfo['volatility_percent'] ?? 12.0),

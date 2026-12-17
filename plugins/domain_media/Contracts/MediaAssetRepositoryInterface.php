@@ -46,4 +46,11 @@ interface MediaAssetRepositoryInterface
      * @return array{total: int, ready: int, pending: int, processing: int, failed: int, source_expired: int}
      */
     public function getStatusCounts(): array;
+
+    /**
+     * Retorna todos os product_ids vinculados a um mesmo `source_hash` (relação N:N deduplicada).
+     *
+     * @return list<string>
+     */
+    public function getLinkedProductIds(string $sourceHash): array;
 }

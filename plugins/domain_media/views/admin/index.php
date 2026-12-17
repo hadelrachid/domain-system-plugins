@@ -27,9 +27,9 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
 <div class="dmed-wrap">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px;">
         <div>
-            <h1 style="margin:0;font-size:1.55rem;font-weight:800;color:#f8fafc;">🖼️ DomainMedia — Container de Cache de Imagens</h1>
+            <h1 style="margin:0;font-size:1.55rem;font-weight:800;color:#f8fafc;">🖼️ DomainMedia v2.0 — Ingestão Antecipada &amp; Variantes WebP</h1>
             <p style="margin:6px 0 0;color:#cbd5e1;font-size:.92rem;">
-                Reescreve imagens de CDNs externas confiáveis para <code>/media/cache/...</code> sob o domínio da sua loja, com proteção anti-SSRF e GC automático. Se desativado, o site volta instantaneamente às URLs originais.
+                Baixa e converte imagens do catálogo para <code>/assets/media/products/</code> (WebP estático via LiteSpeed, ~2 ms, zero PHP), com proteção anti-SSRF. Se desativado, o site volta instantaneamente às URLs originais.
             </p>
         </div>
         <span style="background:<?= !empty($config['enabled']) ? 'rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45)' : 'rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.45)' ?>;padding:6px 13px;border-radius:999px;font-size:.82rem;font-weight:700;">
@@ -80,22 +80,22 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px;">
             <div class="dmed-stat">
                 <div style="font-size:.78rem;color:#94a3b8;">Prontas (WebP Estático)</div>
-                <div style="font-size:1.45rem;font-weight:800;color:#6ee7b7;margin-top:3px;"><?= (int)($ing['ready'] ?? 0) ?></div>
+                <div id="dmed-stat-ready" style="font-size:1.45rem;font-weight:800;color:#6ee7b7;margin-top:3px;"><?= (int)($ing['ready'] ?? 0) ?></div>
             </div>
             <div class="dmed-stat">
                 <div style="font-size:.78rem;color:#94a3b8;">Na Fila (Pendentes)</div>
-                <div style="font-size:1.45rem;font-weight:800;color:#fde68a;margin-top:3px;"><?= (int)($ing['pending'] ?? 0) ?></div>
+                <div id="dmed-stat-pending" style="font-size:1.45rem;font-weight:800;color:#fde68a;margin-top:3px;"><?= (int)($ing['pending'] ?? 0) ?></div>
             </div>
             <div class="dmed-stat">
                 <div style="font-size:.78rem;color:#94a3b8;">Falhas / Expiradas</div>
-                <div style="font-size:1.45rem;font-weight:800;color:#fca5a5;margin-top:3px;"><?= (int)($ing['failed'] ?? 0) + (int)($ing['source_expired'] ?? 0) ?></div>
+                <div id="dmed-stat-failed" style="font-size:1.45rem;font-weight:800;color:#fca5a5;margin-top:3px;"><?= (int)($ing['failed'] ?? 0) + (int)($ing['source_expired'] ?? 0) ?></div>
             </div>
             <div class="dmed-stat">
                 <div style="font-size:.78rem;color:#94a3b8;">Arquivos Permanentes</div>
-                <div style="font-size:1.45rem;font-weight:800;color:#7dd3fc;margin-top:3px;"><?= (int)($ing['permanent_files'] ?? 0) ?> (<?= number_format((float)($ing['permanent_mb'] ?? 0), 2, ',', '.') ?> MB)</div>
+                <div id="dmed-stat-files" style="font-size:1.45rem;font-weight:800;color:#7dd3fc;margin-top:3px;"><?= (int)($ing['permanent_files'] ?? 0) ?> (<?= number_format((float)($ing['permanent_mb'] ?? 0), 2, ',', '.') ?> MB)</div>
             </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
             <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/sync-catalog" style="display:inline;">
                 <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
                 <button type="submit" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
@@ -108,7 +108,105 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
                     ⚡ Processar Próximo Lote (20)
                 </button>
             </form>
+            <button type="button" id="dmed-drain-all-btn" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;">
+                🚀 Processar Toda a Fila Automaticamente
+            </button>
+            <button type="button" id="dmed-drain-stop-btn" style="display:none;background:#dc2626;color:#fff;border:none;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer;">
+                ⏹️ Parar
+            </button>
         </div>
+        <div id="dmed-drain-progress" style="display:none;margin-top:14px;background:#0c1117;border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:12px 14px;">
+            <div id="dmed-drain-status" style="font-size:.86rem;font-weight:700;color:#7dd3fc;margin-bottom:8px;">Iniciando drenagem automática...</div>
+            <div style="width:100%;height:10px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
+                <div id="dmed-drain-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#10b981,#38bdf8);transition:width 0.3s ease;"></div>
+            </div>
+        </div>
+        <script>
+        (function() {
+            var startBtn = document.getElementById('dmed-drain-all-btn');
+            var stopBtn = document.getElementById('dmed-drain-stop-btn');
+            var box = document.getElementById('dmed-drain-progress');
+            var statusEl = document.getElementById('dmed-drain-status');
+            var barEl = document.getElementById('dmed-drain-bar');
+            if (!startBtn) return;
+
+            var running = false;
+            var stopRequested = false;
+            var endpoint = <?= json_encode($baseUrl . '/admin/media/ingest', JSON_UNESCAPED_SLASHES) ?>;
+            var csrf = <?= json_encode($csrfToken) ?>;
+
+            stopBtn.addEventListener('click', function() {
+                stopRequested = true;
+                statusEl.textContent = 'Parando após o lote atual...';
+            });
+
+            startBtn.addEventListener('click', async function() {
+                if (running) return;
+                running = true;
+                stopRequested = false;
+                startBtn.disabled = true;
+                stopBtn.style.display = 'inline-block';
+                box.style.display = 'block';
+                statusEl.textContent = 'Processando lotes de 10 imagens...';
+
+                var totalReadySession = 0;
+                var totalFailedSession = 0;
+                var rounds = 0;
+
+                try {
+                    while (!stopRequested && rounds < 200) {
+                        rounds++;
+                        var fd = new FormData();
+                        fd.append('csrf_token', csrf);
+                        fd.append('format', 'json');
+                        fd.append('limit', '10');
+
+                        var resp = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'same-origin' });
+                        if (!resp.ok) {
+                            throw new Error('HTTP ' + resp.status);
+                        }
+                        var data = await resp.json();
+                        if (!data || !data.success) {
+                            throw new Error((data && data.error) ? data.error : 'Erro ao processar lote');
+                        }
+
+                        var b = data.batch || {};
+                        var s = data.stats || {};
+                        totalReadySession += (b.ready || 0);
+                        totalFailedSession += (b.failed || 0);
+
+                        var ready = s.ready || 0;
+                        var pending = s.pending || 0;
+                        var failed = (s.failed || 0) + (s.source_expired || 0);
+                        var total = Math.max(1, s.total || (ready + pending + failed));
+                        var pct = Math.min(100, Math.round(((total - pending) / total) * 100));
+
+                        document.getElementById('dmed-stat-ready').textContent = ready;
+                        document.getElementById('dmed-stat-pending').textContent = pending;
+                        document.getElementById('dmed-stat-failed').textContent = failed;
+                        document.getElementById('dmed-stat-files').textContent = (s.permanent_files || 0) + ' (' + Number(s.permanent_mb || 0).toFixed(2).replace('.', ',') + ' MB)';
+                        barEl.style.width = pct + '%';
+                        statusEl.textContent = 'Lote #' + rounds + ' concluído • ' + ready + ' prontas, ' + pending + ' pendentes (' + totalReadySession + ' convertidas agora, ' + totalFailedSession + ' falhas).';
+
+                        if (pending <= 0 || (b.processed || 0) === 0) {
+                            barEl.style.width = '100%';
+                            statusEl.textContent = '✅ Fila concluída! ' + ready + ' imagens prontas em WebP estático (LiteSpeed).';
+                            break;
+                        }
+                    }
+                    if (stopRequested) {
+                        statusEl.textContent = '⏹️ Drenagem pausada pelo administrador (' + totalReadySession + ' imagens convertidas nesta sessão).';
+                    }
+                } catch (err) {
+                    statusEl.textContent = '❌ Interrompido: ' + (err && err.message ? err.message : 'erro de rede');
+                } finally {
+                    running = false;
+                    startBtn.disabled = false;
+                    stopBtn.style.display = 'none';
+                }
+            });
+        })();
+        </script>
     </div>
 
     <div class="dmed-card">

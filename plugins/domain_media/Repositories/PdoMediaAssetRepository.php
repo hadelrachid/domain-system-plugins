@@ -61,6 +61,16 @@ final class PdoMediaAssetRepository implements MediaAssetRepositoryInterface
             SQL);
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_dma_status_attempts ON domain_media_assets (status, attempts, updated_at)');
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_dma_product_id ON domain_media_assets (product_id)');
+            $this->pdo->exec(<<<'SQL'
+                CREATE TABLE IF NOT EXISTS domain_media_asset_links (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source_hash VARCHAR(32) NOT NULL,
+                    product_id VARCHAR(64) NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    UNIQUE (source_hash, product_id)
+                )
+            SQL);
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_dmal_product_id ON domain_media_asset_links (product_id)');
         } else {
             $this->pdo->exec(<<<'SQL'
                 CREATE TABLE IF NOT EXISTS domain_media_assets (
@@ -83,6 +93,16 @@ final class PdoMediaAssetRepository implements MediaAssetRepositoryInterface
                     KEY idx_dma_product_id (product_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             SQL);
+            $this->pdo->exec(<<<'SQL'
+                CREATE TABLE IF NOT EXISTS domain_media_asset_links (
+                    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    source_hash VARCHAR(32) NOT NULL,
+                    product_id VARCHAR(64) NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    UNIQUE KEY uq_dmal_hash_product (source_hash, product_id),
+                    KEY idx_dmal_product_id (product_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            SQL);
         }
 
         self::$ensuredConnections[$this->pdo] = true;
@@ -99,19 +119,28 @@ final class PdoMediaAssetRepository implements MediaAssetRepositoryInterface
     public function upsertPending(string $sourceHash, string $sourceUrl, string $productId = ''): MediaAssetDto
     {
         $cleanHash = strtolower(trim($sourceHash));
+        $cleanProductId = mb_substr(trim($productId), 0, 64);
+        $now = gmdate('Y-m-d H:i:s');
+
         $existing = $this->findBySourceHash($cleanHash);
         if ($existing !== null) {
+            if ($cleanProductId !== '') {
+                $this->linkProduct($cleanHash, $cleanProductId, $now);
+            }
             return $existing;
         }
 
-        $now = gmdate('Y-m-d H:i:s');
         try {
             $stmt = $this->pdo->prepare(
                 'INSERT INTO domain_media_assets (source_hash, source_url, product_id, status, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)'
             );
-            $stmt->execute([$cleanHash, trim($sourceUrl), mb_substr(trim($productId), 0, 64), 'pending', $now, $now]);
+            $stmt->execute([$cleanHash, trim($sourceUrl), $cleanProductId, 'pending', $now, $now]);
         } catch (\PDOException) {
             // Corrida concorrente de inserção no mesmo source_hash: lê o registro já inserido
+        }
+
+        if ($cleanProductId !== '') {
+            $this->linkProduct($cleanHash, $cleanProductId, $now);
         }
 
         return $this->findBySourceHash($cleanHash) ?? new MediaAssetDto(
@@ -229,6 +258,49 @@ final class PdoMediaAssetRepository implements MediaAssetRepositoryInterface
         }
 
         return $counts;
+    }
+
+    public function getLinkedProductIds(string $sourceHash): array
+    {
+        $cleanHash = strtolower(trim($sourceHash));
+        if ($cleanHash === '') {
+            return [];
+        }
+
+        $ids = [];
+        $stmt = $this->pdo->prepare('SELECT product_id FROM domain_media_asset_links WHERE source_hash = ? ORDER BY id ASC');
+        $stmt->execute([$cleanHash]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) ?: [] as $pid) {
+            $v = trim((string)$pid);
+            if ($v !== '' && !in_array($v, $ids, true)) {
+                $ids[] = $v;
+            }
+        }
+
+        // Compatibilidade retroativa com registros legados anteriores à tabela pivot
+        if ($ids === []) {
+            $asset = $this->findBySourceHash($cleanHash);
+            if ($asset !== null && trim($asset->productId) !== '') {
+                $ids[] = trim($asset->productId);
+            }
+        }
+
+        return $ids;
+    }
+
+    private function linkProduct(string $sourceHash, string $productId, string $now): void
+    {
+        if ($sourceHash === '' || $productId === '') {
+            return;
+        }
+        try {
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO domain_media_asset_links (source_hash, product_id, created_at) VALUES (?, ?, ?)'
+            );
+            $stmt->execute([$sourceHash, $productId, $now]);
+        } catch (\PDOException) {
+            // Vínculo (source_hash, product_id) já registrado (idempotente)
+        }
     }
 
     /**

@@ -1,37 +1,44 @@
-# DomainMedia 🖼️
+# DomainMedia v2.0 🖼️
 
-> Container de **Cache de Imagens sob Demanda** (`/media/cache/{hash}.{ext}`) para o **[Domain-System OS (CockPit)](https://github.com/hadelrachid/domain-system)**.
+> Motor de **Ingestão Antecipada, Variantes WebP (`thumb`, `gallery`, `original`) e Entrega Estática pelo LiteSpeed** (`/assets/media/products/`) para o **[Domain-System OS (CockPit)](https://github.com/hadelrachid/domain-system)**.
 
-O **DomainMedia** intercepta URLs de imagens hospedadas em CDNs externos confiáveis (AliExpress, CJDropshipping e CDNs extras configuráveis) através do hook desacoplado `media.resolve_url` e as entrega sob o **domínio próprio da sua loja**, melhorando performance, SEO de Imagens e estabilidade para o **Google Merchant Center**.
+O **DomainMedia** recebe solicitações de ingestão de imagens externas (AliExpress, CJDropshipping e CDNs extras autorizadas) durante a mineração do `DomainDrop`, baixa com validação rigorosa anti-SSRF, gera variantes WebP leves via GD e grava arquivos permanentes entregues diretamente pelo servidor web (**~2 ms, zero PHP por imagem**).
 
 ---
 
-## ✨ Principais Recursos
+## ✨ Principais Recursos (v2.0)
 
-- **URL Própria da Loja:** reescreve links externos para `https://seudominio.com/media/cache/{hash24}.{ext}` sem query strings.
-- **Isolamento Total (Zero Downtime):** se você pausar no painel `/admin/media` ou desativar o plugin, o site e o Feed Google Shopping voltam **instantaneamente** às URLs HTTPS originais — nenhuma imagem sai do ar.
-- **Proteção Anti-SSRF & Zero Open Proxy:**
-  - Só resolve hashes previamente registrados pelo próprio servidor em `storage/cache/domain_media_map.json`.
-  - Whitelist estrita de hosts HTTPS (AliExpress, CJDropshipping e domínios extras autorizados).
-  - Validação DNS contra IPs privados, loopback e link-local (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`).
-  - Desativa redirecionamentos HTTP inseguros e valida magic bytes reais via `finfo` (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) com teto de **5 MB por imagem**.
-- **Cache Rápido & GC Automático:**
-  - Entrega com `Cache-Control: public, max-age=2592000, immutable`, `ETag` e suporte a `304 Not Modified`.
-  - Garbage Collector automático por teto de disco (padrão **80 MB**, configurável entre 20 e 500 MB) para nunca lotar hospedagens compartilhadas.
-- **Painel Dark Cockpit (`/admin/media`):** estatísticas em tempo real (imagens em cache, uso de disco, URLs mapeadas), configuração de limite/TTL/CDNs extras e botão **Limpar Cache em Disco**.
+- **Entrega Estática Direta (Zero PHP na Vitrine):**
+  - Gera e armazena permanentemente em `public/assets/media/products/{hash}_{variant}.webp`:
+    - `thumb` (160×160 WebP, ~1,8 KB) para miniaturas do carrossel;
+    - `gallery` (800×800 WebP, ~22 KB) para cards da vitrine e imagem principal;
+    - `original` (binário original validado) para zoom e Feed Google Shopping.
+  - `resolveReadyStaticUrl()` usa fast-path puro em disco com cache em memória (**0 queries SQL por imagem**).
+- **Ingestão Antecipada & Fluxo Contínuo:**
+  - Enfileiramento automático no salvamento de produtos minerados (`media.ingest.enqueue`), coletando imagem principal, galeria e variantes (`image` e `image_url`).
+  - Drenagem automática em segundo plano via `media.ingest.tick` (`cronTick` do `DomainDrop`) e botão **🚀 Processar Toda a Fila Automaticamente** em `/admin/media`.
+  - Deduplicação por `source_hash` com tabela pivot N:N (`domain_media_asset_links`) preservando associações quando vários produtos compartilham a mesma imagem.
+- **Isolamento Total (Zero Downtime):**
+  - Se você pausar no painel `/admin/media` ou desativar o plugin, o site volta **instantaneamente** às URLs HTTPS originais — nenhuma imagem sai do ar.
+  - Arquivos permanentes (`public/assets/media/products/`) são totalmente isolados do cache temporário (`public/assets/cache/media/`); limpar o cache temporário nunca apaga imagens do catálogo.
+- **Proteção Anti-SSRF & Concorrência:**
+  - Whitelist estrita de hosts HTTPS, resolução IPv4 + IPv6 com bloqueio de IPs privados/loopback/link-local e DNS pinning (`CURLOPT_RESOLVE`).
+  - Redirecionamentos HTTP desativados (`CURLOPT_FOLLOWLOCATION => false`), limite de **5 MB** em streaming e validação de *magic bytes* via `finfo`.
+  - Lock exclusivo por hash (`flock`) + gravação atômica (`.tmp.` + `rename()`) + recuperação automática de jobs travados (`recoverStaleProcessing`).
 
 ---
 
 ## 🔌 Arquitetura (Ring 3 / SOLID)
 
-- `Contracts/MediaHostPolicyInterface.php` — política anti-SSRF e whitelist de CDNs.
-- `Contracts/MediaUrlIndexInterface.php` — índice determinístico `hash24 → url` com `flock` exclusivo.
-- `Contracts/MediaCacheServiceInterface.php` — download seguro sob demanda, cache atômico em `public/assets/cache/media/` e GC por teto de disco.
-- `Controllers/MediaProxyController.php` — endpoint público `GET /media/cache/{file}`.
-- `Controllers/MediaAdminController.php` — painel administrativo `/admin/media`.
+- `Contracts/MediaAssetRepositoryInterface.php` & `Repositories/PdoMediaAssetRepository.php` — persistência MySQL/SQLite (`domain_media_assets` + `domain_media_asset_links`).
+- `Contracts/MediaVariantGeneratorInterface.php` & `Services/GdMediaVariantGenerator.php` — geração WebP (`thumb`, `gallery`, `original`) preservando proporção, transparência e GIFs animados.
+- `Contracts/MediaIngestionServiceInterface.php` & `Services/MediaIngestionService.php` — fila de ingestão, lock por hash, SSRF + DNS pinning e entrega estática.
+- `Contracts/MediaCacheServiceInterface.php` & `Controllers/MediaProxyController.php` — proxy `/api/media/{file}` usado apenas como fallback sob domínio próprio para o Feed Google Shopping enquanto a imagem ainda está `pending`.
+- `Controllers/MediaAdminController.php` — painel Dark Cockpit `/admin/media` com suporte a drenagem em lote via AJAX (`format=json`).
 
-### Hook Consumido
-- **`media.resolve_url`**: filtro aberto fornecido pelo plugin `seo` (e consumível por qualquer plugin ou tema).
+### Hooks
+- **Consumidos:** `media.resolve_url`, `media.ingest.enqueue`, `media.ingest.tick`.
+- **Fornecidos:** `domain_media.collect_catalog_urls`.
 
 ---
 
@@ -39,7 +46,7 @@ O **DomainMedia** intercepta URLs de imagens hospedadas em CDNs externos confiá
 
 1. No painel do **Domain-System (CockPit)**, acesse **Plugins → Loja (Marketplace)**.
 2. Instale e ative o **DomainMedia**.
-3. Acesse `/admin/media` para acompanhar o uso de disco ou ajustar o limite de cache e CDNs extras.
+3. Acesse `/admin/media` para enfileirar o catálogo existente ou clicar em **🚀 Processar Toda a Fila Automaticamente**. Novos produtos minerados no `DomainDrop` entram e drenam automaticamente.
 
 ---
 
