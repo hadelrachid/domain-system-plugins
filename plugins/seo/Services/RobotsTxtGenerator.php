@@ -56,6 +56,7 @@ class RobotsTxtGenerator implements RobotsTxtGeneratorInterface
         $lines = [
             'User-agent: *',
             'Allow: /',
+            'Allow: /api/media/',
         ];
 
         foreach (array_keys($normalized) as $path) {
