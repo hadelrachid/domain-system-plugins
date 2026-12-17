@@ -22,14 +22,14 @@ final class MediaProxyController
     public function serve(Request $request, string $file = ''): ResponseInterface
     {
         $cleanFile = trim($file);
-        if (!preg_match('/^([a-f0-9]{24})\.(jpg|jpeg|png|webp|gif)$/i', $cleanFile, $m)) {
+        if (!preg_match('/^([a-f0-9]{24})(?:\.(jpg|jpeg|png|webp|gif))?$/i', $cleanFile, $m)) {
             return new Response('Mídia inválida.', 400, [
                 'Content-Type'  => 'text/plain; charset=UTF-8',
                 'Cache-Control' => 'no-store',
             ]);
         }
 
-        $result = $this->cacheService->fetchOrCache(strtolower($m[1]), strtolower($m[2]));
+        $result = $this->cacheService->fetchOrCache(strtolower($m[1]), strtolower((string)($m[2] ?? '')));
         if (($result['status'] ?? 500) !== 200) {
             return new Response((string)($result['error'] ?? 'Mídia indisponível.'), (int)$result['status'], [
                 'Content-Type'       => 'text/plain; charset=UTF-8',

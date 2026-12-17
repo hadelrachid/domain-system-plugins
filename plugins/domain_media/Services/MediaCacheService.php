@@ -65,15 +65,15 @@ final class MediaCacheService implements MediaCacheServiceInterface
         $this->httpFetcher = $httpFetcher;
     }
 
-    public function fetchOrCache(string $hash, string $ext): array
+    public function fetchOrCache(string $hash, string $ext = ''): array
     {
         $cleanHash = strtolower(trim($hash));
         $cleanExt = strtolower(trim($ext));
-        if (!preg_match('/^[a-f0-9]{24}$/', $cleanHash) || !isset(self::MIME_BY_EXT[$cleanExt])) {
+        if (!preg_match('/^[a-f0-9]{24}$/', $cleanHash) || ($cleanExt !== '' && !isset(self::MIME_BY_EXT[$cleanExt]))) {
             return $this->errorResult(400, 'Parâmetros de mídia inválidos.');
         }
 
-        $filePath = $this->cacheDir . '/' . $cleanHash . '.' . $cleanExt;
+        $filePath = $this->cacheDir . '/' . $cleanHash . '.img';
 
         // 1. Cache HIT em disco
         if (is_file($filePath)) {
@@ -81,7 +81,7 @@ final class MediaCacheService implements MediaCacheServiceInterface
             if ($mtime > 0 && (time() - $mtime) <= $this->ttlSeconds) {
                 $body = @file_get_contents($filePath);
                 if (is_string($body) && $body !== '') {
-                    $mime = $this->detectMime($body) ?? self::MIME_BY_EXT[$cleanExt];
+                    $mime = $this->detectMime($body) ?? (self::MIME_BY_EXT[$cleanExt] ?? 'image/jpeg');
                     return [
                         'status' => 200,
                         'body'   => $body,

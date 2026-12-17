@@ -22,7 +22,7 @@ interface MediaCacheServiceInterface
      *   error?: string
      * }
      */
-    public function fetchOrCache(string $hash, string $ext): array;
+    public function fetchOrCache(string $hash, string $ext = ''): array;
 
     /**
      * @return array{files: int, total_bytes: int, total_mb: float, max_mb: int, ttl_days: int}

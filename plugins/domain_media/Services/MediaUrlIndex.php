@@ -39,7 +39,7 @@ final class MediaUrlIndex implements MediaUrlIndexInterface
             $this->memoryMap = $this->readMapUnsafe();
         }
         if (isset($this->memoryMap[$hash]) && $this->memoryMap[$hash] === $cleanUrl) {
-            return ['hash' => $hash, 'ext' => $ext, 'filename' => $hash . '.' . $ext];
+            return ['hash' => $hash, 'ext' => $ext, 'filename' => $hash];
         }
 
         $this->withLock(function () use ($hash, $cleanUrl): void {
@@ -56,7 +56,7 @@ final class MediaUrlIndex implements MediaUrlIndexInterface
             $this->memoryMap = $map;
         });
 
-        return ['hash' => $hash, 'ext' => $ext, 'filename' => $hash . '.' . $ext];
+        return ['hash' => $hash, 'ext' => $ext, 'filename' => $hash];
     }
 
     public function resolveHash(string $hash): ?string
