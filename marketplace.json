@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-17T18:58:42+00:00",
+    "updated_at": "2026-12-17T19:31:37Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -84,12 +84,11 @@
             "slug": "domain_mcp",
             "name": "domain_mcp",
             "title": "domain_mcp",
-            "version": "1.1.1",
+            "version": "1.1.2",
             "os_version": "2.9",
             "description": "Servidor MCP (Model Context Protocol) oficial do DomainSystem — JSON-RPC 2.0 sobre Streamable HTTP (/api/mcp) com tokens SHA-256 por escopo, rate limit, auditoria JSONL e plugues desacoplados para todo o ecossistema.",
             "zip_filename": "domain_mcp.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_mcp.zip",
-            "sha256": "98de9162233d871add16d652ef5eb87cdac92270cc17fc646ffb0b42980e0db9",
             "size_bytes": 30142,
             "author": "Rachid"
         },
@@ -176,12 +175,11 @@
             "slug": "seo",
             "name": "SEO & Theme Engine",
             "title": "SEO & Theme Engine",
-            "version": "2.9.24",
+            "version": "2.9.25",
             "os_version": "2.9",
             "description": "Middleware Global responsável por injetar o Tema Ativo, minificar os assets (HTML/CSS), gerenciar cache de assets e auditar performance via PageSpeed API v5.",
             "zip_filename": "seo.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/seo.zip",
-            "sha256": "c8c75c10752f85fad63e9c420d3937f131539b07fece66b80d7493f753159b0d",
             "size_bytes": 69680,
             "author": "Rachid",
             "repository": "https://github.com/hadelrachid/seo"

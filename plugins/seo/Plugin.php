@@ -248,6 +248,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $cleanPath === '/'
                 || $cleanPath === '/robots.txt'
                 || $cleanPath === '/sitemap.xml'
+                || $cleanPath === '/llms.txt'
+                || str_starts_with($cleanPath, '/.well-known/')
                 || str_starts_with($cleanPath, '/admin')
                 || str_starts_with($cleanPath, '/api')
                 || str_starts_with($cleanPath, '/webhook')
@@ -275,9 +277,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->onHook('router.register', function (Router $router) use ($runtime) {
             $router->addGlobalMiddleware(SeoMiddleware::class);
 
-            // Rotas públicas consumidas por Googlebot, crawlers e Google Merchant Center
+            // Rotas públicas consumidas por Googlebot, crawlers, agentes de IA e Google Merchant Center
             $router->addRoute('GET', '/sitemap.xml', [SeoPublicFeedController::class, 'sitemap'], 'seo');
             $router->addRoute('GET', '/robots.txt', [SeoPublicFeedController::class, 'robots'], 'seo');
+            $router->addRoute('GET', '/llms.txt', [SeoPublicFeedController::class, 'llmsTxt'], 'seo');
             $router->addRoute('GET', '/feed/google-shopping.xml', [SeoPublicFeedController::class, 'googleShoppingFeed'], 'seo');
 
             $router->addRoute('GET', '/admin/seo', [SeoAdminController::class, 'index'], 'seo', ['admin']);

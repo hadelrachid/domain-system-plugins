@@ -102,6 +102,97 @@ class SeoPublicFeedController
         return $this->buildCachedResponse($request, $txt, 'text/plain; charset=UTF-8', 3600, time());
     }
 
+    /**
+     * Serve `/llms.txt` dinâmico no padrão llmstxt.org para descoberta por agentes de IA.
+     */
+    public function llmsTxt(Request $request): ResponseInterface
+    {
+        $baseUrl = $this->resolveBaseUrl($request);
+        $cacheKey = 'llms.txt';
+        $cached = $this->readCache($cacheKey);
+
+        if ($cached !== null) {
+            return $this->buildCachedResponse($request, $cached['body'], 'text/markdown; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
+        }
+
+        $lock = $this->acquireCacheLock($cacheKey);
+        try {
+            $cached = $this->readCache($cacheKey);
+            if ($cached !== null) {
+                return $this->buildCachedResponse($request, $cached['body'], 'text/markdown; charset=UTF-8', $this->cacheTtlSeconds, $cached['mtime']);
+            }
+
+            $entries = [];
+            if ($this->runtime !== null) {
+                $collected = $this->runtime->applyFilter('seo.sitemap.collect', [], $baseUrl);
+                if (is_array($collected)) {
+                    $entries = $collected;
+                }
+            }
+
+            $host = parse_url($baseUrl, PHP_URL_HOST) ?: 'DomainSystem';
+            $products = [];
+            $articles = [];
+            $otherPages = [];
+
+            foreach ($entries as $entry) {
+                $loc = is_array($entry) ? trim((string)($entry['loc'] ?? '')) : '';
+                if ($loc === '' || !preg_match('#^https?://#i', $loc)) {
+                    continue;
+                }
+                $path = (string)(parse_url($loc, PHP_URL_PATH) ?? '/');
+                $label = trim(str_replace(['-', '_'], ' ', basename(rtrim($path, '/'))));
+                $label = $label !== '' ? ucfirst($label) : $path;
+
+                if (str_contains($path, '/produto/') && count($products) < 30) {
+                    $products[] = "- [{$label}]({$loc})";
+                } elseif (str_contains($path, '/blog/') && $path !== '/blog' && count($articles) < 20) {
+                    $articles[] = "- [{$label}]({$loc})";
+                } elseif ($path !== '/' && count($otherPages) < 15) {
+                    $otherPages[] = "- [{$label}]({$loc})";
+                }
+            }
+
+            $lines = [
+                "# {$host}",
+                '',
+                "> Official storefront, product catalog, and editorial hub powered by DomainSystem OS.",
+                '',
+                '## Core Endpoints',
+                "- [Home]({$baseUrl}/)",
+                "- [XML Sitemap]({$baseUrl}/sitemap.xml)",
+                "- [Google Shopping Feed]({$baseUrl}/feed/google-shopping.xml)",
+                "- [Robots Policy]({$baseUrl}/robots.txt)",
+                "- [MCP Server Card]({$baseUrl}/.well-known/mcp/server-card.json)",
+            ];
+
+            if ($otherPages !== []) {
+                $lines[] = '';
+                $lines[] = '## Storefront & Navigation';
+                $lines = array_merge($lines, $otherPages);
+            }
+
+            if ($products !== []) {
+                $lines[] = '';
+                $lines[] = '## Featured Products';
+                $lines = array_merge($lines, $products);
+            }
+
+            if ($articles !== []) {
+                $lines[] = '';
+                $lines[] = '## Blog & Guides';
+                $lines = array_merge($lines, $articles);
+            }
+
+            $md = implode("\n", $lines) . "\n";
+            $mtime = $this->writeCache($cacheKey, $md);
+        } finally {
+            $this->releaseCacheLock($lock);
+        }
+
+        return $this->buildCachedResponse($request, $md, 'text/markdown; charset=UTF-8', $this->cacheTtlSeconds, $mtime);
+    }
+
     public function googleShoppingFeed(Request $request): ResponseInterface
     {
         $baseUrl = $this->resolveBaseUrl($request);

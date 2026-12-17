@@ -44,6 +44,51 @@ final class McpEndpointController
         ], 405, ['Allow' => 'POST']);
     }
 
+    /**
+     * Cartão público de descoberta MCP (`GET /.well-known/mcp/server-card.json`).
+     * Não expõe segredos, tokens ou dados privados; anuncia endpoint, protocolo e capacidades.
+     */
+    public function serverCard(Request $request): ResponseInterface
+    {
+        $baseUrl = '';
+        if (defined('BASE_URL') && trim((string)BASE_URL) !== '' && preg_match('#^https?://#i', trim((string)BASE_URL))) {
+            $baseUrl = rtrim(trim((string)BASE_URL), '/');
+        } else {
+            $host = trim((string)($request->server['HTTP_HOST'] ?? $request->server['SERVER_NAME'] ?? 'localhost'));
+            if (!preg_match('/^[a-z0-9.\-:\[\]]+$/i', $host)) {
+                $host = 'localhost';
+            }
+            $https = (!empty($request->server['HTTPS']) && strtolower((string)$request->server['HTTPS']) !== 'off')
+                || ((string)($request->server['SERVER_PORT'] ?? '') === '443')
+                || (strtolower((string)($request->server['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+            $baseUrl = ($https ? 'https' : 'http') . '://' . $host;
+        }
+
+        return new JsonResponse([
+            'serverInfo' => [
+                'name'    => 'DomainSystem MCP Server',
+                'version' => '1.1.2',
+            ],
+            'protocolVersion' => '2025-03-26',
+            'transport' => [
+                'type'     => 'streamable-http',
+                'endpoint' => $baseUrl . '/api/mcp',
+            ],
+            'authentication' => [
+                'type'        => 'bearer',
+                'description' => 'Scoped SHA-256 Bearer tokens issued via DomainSystem CockPit (/admin/mcp).',
+            ],
+            'capabilities' => [
+                'tools'     => true,
+                'resources' => true,
+                'prompts'   => false,
+            ],
+            'documentation' => $baseUrl . '/llms.txt',
+        ], 200, [
+            'Cache-Control' => 'public, max-age=3600',
+        ]);
+    }
+
     public function handle(Request $request): ResponseInterface
     {
         $started = microtime(true);

@@ -57,6 +57,7 @@ class RobotsTxtGenerator implements RobotsTxtGeneratorInterface
             'User-agent: *',
             'Allow: /',
             'Allow: /api/media/',
+            'Content-Signal: search=yes, ai-input=yes, ai-train=no',
         ];
 
         foreach (array_keys($normalized) as $path) {
