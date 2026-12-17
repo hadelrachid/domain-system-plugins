@@ -185,6 +185,17 @@
             "sha256": "ec0065b58e1b3b6117da037f976eaf18d16ac2221a5f34235c3f36839025893b",
             "size_bytes": 15809,
             "author": "Rachid"
+        },
+        "0": {
+            "slug": "domain_media",
+            "name": "DomainMedia",
+            "version": "1.0.0",
+            "description": "Container de Cache de Imagens sob Demanda (/media/cache/...) com proteção anti-SSRF, whitelist de CDNs, GC automático por limite de disco e plugue desacoplado media.resolve_url.",
+            "author": "Rachid",
+            "category": "Performance & Mídia",
+            "repository": "https://github.com/hadelrachid/domain_media",
+            "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_media.zip",
+            "os_version": "2.9"
         }
     }
 }
