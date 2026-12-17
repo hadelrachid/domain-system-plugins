@@ -88,33 +88,72 @@ final class MediaHostPolicy implements MediaHostPolicyInterface
 
     public function isPublicHost(string $host): bool
     {
+        return $this->resolvePublicIps($host) !== [];
+    }
+
+    public function resolvePublicIps(string $host): array
+    {
         $clean = strtolower(trim($host));
         if ($clean === '' || $clean === 'localhost' || str_ends_with($clean, '.local') || str_ends_with($clean, '.internal')) {
-            return false;
+            return [];
         }
 
         if ($this->dnsResolver !== null) {
             $ips = ($this->dnsResolver)($clean);
         } else {
-            $resolved = @gethostbynamel($clean);
-            $ips = is_array($resolved) ? $resolved : [];
+            $ips = $this->resolveSystemDns($clean);
         }
 
         if ($ips === []) {
-            return false;
+            return [];
         }
 
+        $publicIps = [];
         foreach ($ips as $ip) {
+            $ipStr = trim((string)$ip);
             $valid = filter_var(
-                (string)$ip,
+                $ipStr,
                 FILTER_VALIDATE_IP,
                 FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
             );
+            // Fail-closed: se QUALQUER registro A ou AAAA resolver para IP privado/loopback/link-local, bloqueia o host inteiro
             if ($valid === false) {
-                return false;
+                return [];
+            }
+            if (!in_array($ipStr, $publicIps, true)) {
+                $publicIps[] = $ipStr;
             }
         }
 
-        return true;
+        return $publicIps;
+    }
+
+    /**
+     * Consulta registros DNS A (IPv4) e AAAA (IPv6) para proteção SSRF completa.
+     *
+     * @return list<string>
+     */
+    private function resolveSystemDns(string $host): array
+    {
+        $ips = [];
+        if (function_exists('dns_get_record')) {
+            $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+            if (is_array($records)) {
+                foreach ($records as $rec) {
+                    if (!empty($rec['ip']) && is_string($rec['ip'])) {
+                        $ips[] = $rec['ip'];
+                    } elseif (!empty($rec['ipv6']) && is_string($rec['ipv6'])) {
+                        $ips[] = $rec['ipv6'];
+                    }
+                }
+            }
+        }
+        if ($ips === []) {
+            $fallback = @gethostbynamel($host);
+            if (is_array($fallback)) {
+                $ips = array_values(array_map('strval', $fallback));
+            }
+        }
+        return $ips;
     }
 }

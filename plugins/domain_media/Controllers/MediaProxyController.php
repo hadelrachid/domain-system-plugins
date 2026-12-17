@@ -30,23 +30,23 @@ final class MediaProxyController
         }
 
         $result = $this->cacheService->fetchOrCache(strtolower($m[1]), strtolower((string)($m[2] ?? '')));
-        if (($result['status'] ?? 500) !== 200) {
-            return new Response((string)($result['error'] ?? 'Mídia indisponível.'), (int)$result['status'], [
-                'Content-Type'       => 'text/plain; charset=UTF-8',
-                'Cache-Control'      => 'no-store',
-                'X-DomainMedia-Cache' => (string)($result['cache'] ?? 'BYPASS'),
+        if (!$result->isOk()) {
+            return new Response((string)($result->error ?? 'Mídia indisponível.'), $result->status, [
+                'Content-Type'        => 'text/plain; charset=UTF-8',
+                'Cache-Control'       => 'no-store',
+                'X-DomainMedia-Cache' => $result->cache,
             ]);
         }
 
-        $etag = (string)$result['etag'];
-        $mtime = (int)$result['mtime'];
+        $etag = $result->etag;
+        $mtime = $result->mtime;
         $headers = [
-            'Content-Type'           => (string)$result['mime'],
+            'Content-Type'           => $result->mime,
             'Cache-Control'          => 'public, max-age=2592000, immutable',
             'ETag'                   => $etag,
             'Last-Modified'          => gmdate('D, d M Y H:i:s', $mtime) . ' GMT',
             'X-Content-Type-Options' => 'nosniff',
-            'X-DomainMedia-Cache'    => (string)$result['cache'],
+            'X-DomainMedia-Cache'    => $result->cache,
         ];
 
         $ifNoneMatch = trim((string)$request->header('If-None-Match'));
@@ -57,6 +57,6 @@ final class MediaProxyController
             return new Response('', 304, $headers);
         }
 
-        return new Response((string)$result['body'], 200, $headers);
+        return new Response($result->body, 200, $headers);
     }
 }

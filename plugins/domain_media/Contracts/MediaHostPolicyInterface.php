@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_media\Contracts;
 
 /**
- * Contrato de política anti-SSRF e whitelist de CDNs autorizados para cache local.
+ * Contrato de política anti-SSRF (IPv4 + IPv6 + DNS pinning) e whitelist de CDNs autorizados.
  */
 interface MediaHostPolicyInterface
 {
@@ -15,9 +15,16 @@ interface MediaHostPolicyInterface
     public function isAllowedUrl(string $url): bool;
 
     /**
-     * Verifica se o host resolve exclusivamente para IPs públicos (bloqueia loopback/privado/link-local).
+     * Verifica se o host resolve exclusivamente para IPs públicos (IPv4 e IPv6).
      */
     public function isPublicHost(string $host): bool;
+
+    /**
+     * Resolve e valida todos os IPs (IPv4 e IPv6) do host; retorna lista vazia se houver qualquer IP privado/reservado.
+     *
+     * @return list<string>
+     */
+    public function resolvePublicIps(string $host): array;
 
     /**
      * @return list<string>

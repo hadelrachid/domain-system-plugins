@@ -10,6 +10,7 @@ use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
 use DomainSystem\Plugins\domain_media\Contracts\MediaCacheServiceInterface;
+use DomainSystem\Plugins\domain_media\Contracts\MediaConfigStoreInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaHostPolicyInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaUrlIndexInterface;
 use DomainSystem\Plugins\domain_media\Controllers\MediaAdminController;
@@ -40,11 +41,12 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
     public function osBoot(OsRuntimeInterface $runtime): void
     {
-        $runtime->singleton(MediaConfigStore::class, static fn () => new MediaConfigStore());
+        $runtime->singleton(MediaConfigStoreInterface::class, static fn () => new MediaConfigStore());
+        $runtime->singleton(MediaConfigStore::class, static fn () => $runtime->make(MediaConfigStoreInterface::class));
 
         $runtime->singleton(MediaHostPolicyInterface::class, static function () use ($runtime): MediaHostPolicy {
-            /** @var MediaConfigStore $store */
-            $store = $runtime->make(MediaConfigStore::class);
+            /** @var MediaConfigStoreInterface $store */
+            $store = $runtime->make(MediaConfigStoreInterface::class);
             $cfg = $store->load();
             return new MediaHostPolicy($cfg['extra_hosts']);
         });
@@ -52,8 +54,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->singleton(MediaUrlIndexInterface::class, static fn () => new MediaUrlIndex());
 
         $runtime->singleton(MediaCacheServiceInterface::class, static function () use ($runtime): MediaCacheService {
-            /** @var MediaConfigStore $store */
-            $store = $runtime->make(MediaConfigStore::class);
+            /** @var MediaConfigStoreInterface $store */
+            $store = $runtime->make(MediaConfigStoreInterface::class);
             $cfg = $store->load();
             return new MediaCacheService(
                 urlIndex: $runtime->make(MediaUrlIndexInterface::class),
@@ -71,7 +73,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
         $runtime->singleton(MediaAdminController::class, static function () use ($runtime): MediaAdminController {
             return new MediaAdminController(
-                configStore: $runtime->make(MediaConfigStore::class),
+                configStore: $runtime->make(MediaConfigStoreInterface::class),
                 cacheService: $runtime->make(MediaCacheServiceInterface::class),
                 urlIndex: $runtime->make(MediaUrlIndexInterface::class),
                 hostPolicy: $runtime->make(MediaHostPolicyInterface::class),
@@ -79,7 +81,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
-        // 1. Plugue `media.resolve_url`: transforma URLs de CDNs confiáveis em `/media/cache/{hash}.{ext}`
+        // 1. Plugue `media.resolve_url`: transforma URLs de CDNs confiáveis em `/media/cache/{hash}`
         $runtime->onHook('media.resolve_url', static function (mixed $url, string $baseUrl = '', array $meta = []) use ($runtime): mixed {
             if (!is_string($url)) {
                 return $url;
@@ -91,8 +93,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             }
 
             try {
-                /** @var MediaConfigStore $store */
-                $store = $runtime->make(MediaConfigStore::class);
+                /** @var MediaConfigStoreInterface $store */
+                $store = $runtime->make(MediaConfigStoreInterface::class);
                 $cfg = $store->load();
                 if (empty($cfg['enabled'])) {
                     return $url;

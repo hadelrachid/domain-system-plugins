@@ -10,17 +10,19 @@ use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\domain_media\Contracts\MediaCacheServiceInterface;
+use DomainSystem\Plugins\domain_media\Contracts\MediaConfigStoreInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaHostPolicyInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaUrlIndexInterface;
 use DomainSystem\Plugins\domain_media\Services\MediaConfigStore;
 
 /**
  * Controlador Administrativo do DomainMedia (`/admin/media`).
+ * Proteção CSRF exercida globalmente pelo CsrfMiddleware do Core OS; token obtido via SessionManagerInterface::getCsrfToken().
  */
 final class MediaAdminController
 {
     public function __construct(
-        private readonly MediaConfigStore $configStore,
+        private readonly MediaConfigStoreInterface $configStore,
         private readonly MediaCacheServiceInterface $cacheService,
         private readonly MediaUrlIndexInterface $urlIndex,
         private readonly MediaHostPolicyInterface $hostPolicy,
@@ -40,11 +42,7 @@ final class MediaAdminController
         $this->session->remove('domain_media_flash_success');
         $this->session->remove('domain_media_flash_error');
 
-        $csrfToken = (string)($this->session->get('csrf_token') ?? '');
-        if ($csrfToken === '') {
-            $csrfToken = bin2hex(random_bytes(32));
-            $this->session->set('csrf_token', $csrfToken);
-        }
+        $csrfToken = $this->session->getCsrfToken();
 
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
         $viewFile = dirname(__DIR__) . '/views/admin/index.php';

@@ -7,13 +7,15 @@ namespace DomainSystem\Plugins\domain_media\Services;
 use DomainSystem\Plugins\domain_media\Contracts\MediaCacheServiceInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaHostPolicyInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaUrlIndexInterface;
+use DomainSystem\Plugins\domain_media\DTO\MediaCacheResult;
 
 /**
  * Container de Cache de Imagens sob Demanda (DomainMedia).
  *
- * - Valida hash registrado (zero open proxy), whitelist de CDN e IP público (anti-SSRF).
+ * - Valida hash registrado (zero open proxy), whitelist de CDN e IPs públicos IPv4/IPv6 (anti-SSRF).
+ * - Fixa (pin) o IP validado no cURL via `CURLOPT_RESOLVE` (mitigação de DNS rebinding).
  * - Valida magic bytes reais via finfo (aceita somente JPEG, PNG, WebP e GIF).
- * - Aplica GC automático por teto de disco (MB) para nunca lotar hospedagem compartilhada.
+ * - Sincroniza gravação, GC e `purgeAll()` via `flock(LOCK_EX)` + marcador `.purged_at` (evita ressuscitar arquivos limpos).
  */
 final class MediaCacheService implements MediaCacheServiceInterface
 {
@@ -40,11 +42,11 @@ final class MediaCacheService implements MediaCacheServiceInterface
     private int $maxBytes;
     private int $ttlSeconds;
 
-    /** @var callable(string): array{status: int, body: string, error?: string}|null */
+    /** @var callable(string, ?string): array{status: int, body: string, error?: string}|null */
     private $httpFetcher;
 
     /**
-     * @param ?callable(string): array{status: int, body: string, error?: string} $httpFetcher
+     * @param ?callable(string, ?string): array{status: int, body: string, error?: string} $httpFetcher
      */
     public function __construct(
         private readonly MediaUrlIndexInterface $urlIndex,
@@ -65,7 +67,7 @@ final class MediaCacheService implements MediaCacheServiceInterface
         $this->httpFetcher = $httpFetcher;
     }
 
-    public function fetchOrCache(string $hash, string $ext = ''): array
+    public function fetchOrCache(string $hash, string $ext = ''): MediaCacheResult
     {
         $cleanHash = strtolower(trim($hash));
         $cleanExt = strtolower(trim($ext));
@@ -82,14 +84,14 @@ final class MediaCacheService implements MediaCacheServiceInterface
                 $body = @file_get_contents($filePath);
                 if (is_string($body) && $body !== '') {
                     $mime = $this->detectMime($body) ?? (self::MIME_BY_EXT[$cleanExt] ?? 'image/jpeg');
-                    return [
-                        'status' => 200,
-                        'body'   => $body,
-                        'mime'   => $mime,
-                        'etag'   => '"' . md5($body) . '"',
-                        'mtime'  => $mtime,
-                        'cache'  => 'HIT',
-                    ];
+                    return new MediaCacheResult(
+                        status: 200,
+                        body: $body,
+                        mime: $mime,
+                        etag: '"' . md5($body) . '"',
+                        mtime: $mtime,
+                        cache: 'HIT'
+                    );
                 }
             }
         }
@@ -105,11 +107,15 @@ final class MediaCacheService implements MediaCacheServiceInterface
         }
 
         $host = strtolower((string)(parse_url($sourceUrl, PHP_URL_HOST) ?? ''));
-        if ($host === '' || !$this->hostPolicy->isPublicHost($host)) {
+        $publicIps = $host !== '' ? $this->hostPolicy->resolvePublicIps($host) : [];
+        if ($publicIps === []) {
             return $this->errorResult(403, 'Destino de mídia bloqueado pela proteção anti-SSRF.');
         }
 
-        $fetched = $this->downloadRemote($sourceUrl);
+        $pinnedIp = $publicIps[0];
+        $startedAt = microtime(true);
+
+        $fetched = $this->downloadRemote($sourceUrl, $host, $pinnedIp);
         if (($fetched['status'] ?? 0) !== 200 || ($fetched['body'] ?? '') === '') {
             return $this->errorResult(502, (string)($fetched['error'] ?? 'Falha ao obter mídia do CDN remoto.'));
         }
@@ -124,18 +130,25 @@ final class MediaCacheService implements MediaCacheServiceInterface
             return $this->errorResult(415, 'Conteúdo remoto não é uma imagem válida.');
         }
 
-        // 3. Salva atomicamente em disco e aplica GC se ultrapassar teto de MB
-        $this->saveAtomic($filePath, $binary);
-        $this->enforceDiskCap();
+        // 3. Salva atomicamente sob lock exclusivo e aplica GC se nenhum purge ocorreu durante o download
+        $this->withCacheLock(function () use ($filePath, $binary, $startedAt): void {
+            $lastPurge = $this->readLastPurgeTimestamp();
+            if ($lastPurge > $startedAt) {
+                // Um purgeAll() ocorreu enquanto este download rodava: entrega ao cliente sem ressuscitar em disco
+                return;
+            }
+            $this->saveAtomicUnlocked($filePath, $binary);
+            $this->enforceDiskCapUnlocked();
+        });
 
-        return [
-            'status' => 200,
-            'body'   => $binary,
-            'mime'   => $detectedMime,
-            'etag'   => '"' . md5($binary) . '"',
-            'mtime'  => time(),
-            'cache'  => 'MISS',
-        ];
+        return new MediaCacheResult(
+            status: 200,
+            body: $binary,
+            mime: $detectedMime,
+            etag: '"' . md5($binary) . '"',
+            mtime: time(),
+            cache: 'MISS'
+        );
     }
 
     public function getStats(): array
@@ -144,7 +157,7 @@ final class MediaCacheService implements MediaCacheServiceInterface
         $totalBytes = 0;
         if (is_dir($this->cacheDir)) {
             foreach (glob($this->cacheDir . '/*') ?: [] as $f) {
-                if (is_file($f) && !str_ends_with($f, '.lock') && !str_contains(basename($f), '.tmp.')) {
+                if (is_file($f) && $this->isCacheAssetFile($f)) {
                     $files++;
                     $totalBytes += (int)@filesize($f);
                 }
@@ -161,27 +174,31 @@ final class MediaCacheService implements MediaCacheServiceInterface
 
     public function purgeAll(): int
     {
-        if (!is_dir($this->cacheDir)) {
-            return 0;
-        }
-        $removed = 0;
-        foreach (glob($this->cacheDir . '/*') ?: [] as $f) {
-            if (is_file($f) && basename($f) !== '.gitkeep' && !str_ends_with($f, '.lock')) {
-                if (@unlink($f)) {
-                    $removed++;
+        return $this->withCacheLock(function (): int {
+            if (!is_dir($this->cacheDir)) {
+                @mkdir($this->cacheDir, 0775, true);
+            }
+            $removed = 0;
+            foreach (glob($this->cacheDir . '/*') ?: [] as $f) {
+                if (is_file($f) && $this->isCacheAssetFile($f)) {
+                    if (@unlink($f)) {
+                        $removed++;
+                    }
                 }
             }
-        }
-        return $removed;
+            // Registra instante exato do purge para impedir gravação tardia de downloads em voo
+            @file_put_contents($this->cacheDir . '/.purged_at', sprintf('%.6f', microtime(true)), LOCK_EX);
+            return $removed;
+        });
     }
 
     /**
      * @return array{status: int, body: string, error?: string}
      */
-    private function downloadRemote(string $url): array
+    private function downloadRemote(string $url, string $host, string $pinnedIp): array
     {
         if ($this->httpFetcher !== null) {
-            return ($this->httpFetcher)($url);
+            return ($this->httpFetcher)($url, $pinnedIp);
         }
 
         if (!function_exists('curl_init')) {
@@ -197,6 +214,9 @@ final class MediaCacheService implements MediaCacheServiceInterface
         $overflow = false;
         $maxBytes = self::MAX_IMAGE_BYTES;
 
+        // Formata IPv6 com colchetes para CURLOPT_RESOLVE quando necessário
+        $formattedIp = str_contains($pinnedIp, ':') ? "[{$pinnedIp}]" : $pinnedIp;
+
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_FOLLOWLOCATION => false, // Bloqueia redirect SSRF
@@ -204,7 +224,8 @@ final class MediaCacheService implements MediaCacheServiceInterface
             CURLOPT_TIMEOUT        => 12,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_USERAGENT      => 'DomainMediaCache/1.0 (+https://rachidd.com)',
+            CURLOPT_RESOLVE        => ["{$host}:443:{$formattedIp}"], // Pinning DNS contra DNS Rebinding
+            CURLOPT_USERAGENT      => 'DomainMediaCache/1.1 (+https://rachidd.com)',
             CURLOPT_WRITEFUNCTION  => static function ($chHandle, string $chunk) use (&$buffer, &$overflow, $maxBytes): int {
                 if (strlen($buffer) + strlen($chunk) > $maxBytes) {
                     $overflow = true;
@@ -239,7 +260,6 @@ final class MediaCacheService implements MediaCacheServiceInterface
                 return strtolower(trim($mime));
             }
         }
-        // Fallback por assinatura binária (magic bytes)
         if (str_starts_with($binary, "\xFF\xD8\xFF")) {
             return 'image/jpeg';
         }
@@ -255,7 +275,7 @@ final class MediaCacheService implements MediaCacheServiceInterface
         return null;
     }
 
-    private function saveAtomic(string $filePath, string $binary): void
+    private function saveAtomicUnlocked(string $filePath, string $binary): void
     {
         if (!is_dir($this->cacheDir)) {
             @mkdir($this->cacheDir, 0775, true);
@@ -269,7 +289,7 @@ final class MediaCacheService implements MediaCacheServiceInterface
         }
     }
 
-    private function enforceDiskCap(): void
+    private function enforceDiskCapUnlocked(): void
     {
         if (!is_dir($this->cacheDir)) {
             return;
@@ -277,7 +297,7 @@ final class MediaCacheService implements MediaCacheServiceInterface
         $entries = [];
         $total = 0;
         foreach (glob($this->cacheDir . '/*') ?: [] as $f) {
-            if (!is_file($f) || basename($f) === '.gitkeep' || str_ends_with($f, '.lock') || str_contains(basename($f), '.tmp.')) {
+            if (!is_file($f) || !$this->isCacheAssetFile($f)) {
                 continue;
             }
             $size = (int)@filesize($f);
@@ -290,7 +310,6 @@ final class MediaCacheService implements MediaCacheServiceInterface
             return;
         }
 
-        // Remove arquivos mais antigos até voltar para 80% do limite configurado
         $targetBytes = (int)floor($this->maxBytes * 0.8);
         usort($entries, static fn (array $a, array $b): int => $a['mtime'] <=> $b['mtime']);
         foreach ($entries as $e) {
@@ -303,19 +322,57 @@ final class MediaCacheService implements MediaCacheServiceInterface
         }
     }
 
-    /**
-     * @return array{status: int, body: string, mime: string, etag: string, mtime: int, cache: string, error: string}
-     */
-    private function errorResult(int $status, string $error): array
+    private function isCacheAssetFile(string $path): bool
     {
-        return [
-            'status' => $status,
-            'body'   => '',
-            'mime'   => 'text/plain; charset=UTF-8',
-            'etag'   => '',
-            'mtime'  => 0,
-            'cache'  => 'BYPASS',
-            'error'  => $error,
-        ];
+        $base = basename($path);
+        return !str_starts_with($base, '.')
+            && !str_ends_with($base, '.lock')
+            && !str_contains($base, '.tmp.');
+    }
+
+    private function readLastPurgeTimestamp(): float
+    {
+        $marker = $this->cacheDir . '/.purged_at';
+        if (!is_file($marker)) {
+            return 0.0;
+        }
+        $raw = trim((string)@file_get_contents($marker));
+        return is_numeric($raw) ? (float)$raw : 0.0;
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withCacheLock(callable $callback): mixed
+    {
+        if (!is_dir($this->cacheDir)) {
+            @mkdir($this->cacheDir, 0775, true);
+        }
+        $fp = @fopen($this->cacheDir . '/.cache.lock', 'c+');
+        if ($fp === false) {
+            return $callback();
+        }
+        try {
+            @flock($fp, LOCK_EX);
+            return $callback();
+        } finally {
+            @flock($fp, LOCK_UN);
+            fclose($fp);
+        }
+    }
+
+    private function errorResult(int $status, string $error): MediaCacheResult
+    {
+        return new MediaCacheResult(
+            status: $status,
+            body: '',
+            mime: 'text/plain; charset=UTF-8',
+            etag: '',
+            mtime: 0,
+            cache: 'BYPASS',
+            error: $error
+        );
     }
 }

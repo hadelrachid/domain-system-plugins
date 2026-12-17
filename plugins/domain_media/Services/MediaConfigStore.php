@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_media\Services;
 
+use DomainSystem\Plugins\domain_media\Contracts\MediaConfigStoreInterface;
+
 /**
  * Armazenamento leve de configurações do DomainMedia (`config/plugins/domain_media.json`).
  */
-final class MediaConfigStore
+final class MediaConfigStore implements MediaConfigStoreInterface
 {
     public const DEFAULT_MAX_CACHE_MB = 80;
     public const DEFAULT_TTL_DAYS = 30;
