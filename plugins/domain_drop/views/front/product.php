@@ -138,7 +138,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                     <?php endif; ?>
                     <?php foreach ($allImages as $idx => $thumb): ?>
                         <div class="product-thumb-item photo-thumb-item <?= ($idx === 0) ? 'active' : '' ?>" data-index="<?= $idx ?>" onclick="selectProductImage(<?= $idx ?>, '<?= htmlspecialchars($thumb, ENT_QUOTES) ?>')" style="width: 72px; height: 72px; background: #0c0f12; border: 2px solid <?= ($idx === 0) ? '#D4AF37' : 'rgba(255,255,255,0.12)' ?>; border-radius: 8px; overflow: hidden; cursor: pointer; flex-shrink: 0; transition: border-color 0.2s ease, transform 0.2s ease;">
-                            <img src="<?= htmlspecialchars($thumb) ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                            <img src="<?= htmlspecialchars($thumb) ?>" alt="<?= htmlspecialchars($product->title) ?> - foto <?= $idx + 1 ?>" width="72" height="72" loading="<?= ($idx < 4) ? 'eager' : 'lazy' ?>" decoding="async" onerror="if(!this.dataset.retried){this.dataset.retried='1';const u=this.src;setTimeout(()=>{this.src=u+(u.includes('?')?'&':'?')+'r=1';},450);}" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
                     <?php endforeach; ?>
                 </div>

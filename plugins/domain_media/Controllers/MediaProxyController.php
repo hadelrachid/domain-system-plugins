@@ -21,6 +21,14 @@ final class MediaProxyController
 
     public function serve(Request $request, string $file = ''): ResponseInterface
     {
+        // Libera imediatamente o lock de arquivo da sessão PHP para permitir download/entrega 100% paralela de galerias/thumbnails (mobile)
+        if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
+        if (function_exists('header_remove') && !headers_sent()) {
+            @header_remove('Set-Cookie');
+        }
+
         $cleanFile = trim($file);
         if (!preg_match('/^([a-f0-9]{24})(?:\.(jpg|jpeg|png|webp|gif))?$/i', $cleanFile, $m)) {
             return new Response('Mídia inválida.', 400, [
