@@ -97,7 +97,7 @@
             "slug": "domain_media",
             "name": "domain_media",
             "title": "domain_media",
-            "version": "1.1.0",
+            "version": "1.1.1",
             "os_version": "2.9",
             "description": "DomainMedia — Container de Cache de Imagens sob Demanda (/media/cache/...) com proteção anti-SSRF, whitelist de CDNs, GC automático por limite de disco e plugue desacoplado media.resolve_url (desativável sem quebrar imagens).",
             "zip_filename": "domain_media.zip",

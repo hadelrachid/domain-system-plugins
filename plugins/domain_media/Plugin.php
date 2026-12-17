@@ -109,7 +109,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 /** @var MediaUrlIndexInterface $index */
                 $index = $runtime->make(MediaUrlIndexInterface::class);
                 $entry = $index->registerUrl($cleanUrl);
-                return $cleanBase . '/media/cache/' . $entry['filename'];
+                // Usa /api/media/{hash} para bypass garantido de wrappers HTML (SeoMiddleware / SeoFallbackLayoutGuard) em qualquer versão do Core OS
+                return $cleanBase . '/api/media/' . $entry['filename'];
             } catch (Throwable) {
                 return $url; // Fallback gracioso para URL original
             }
@@ -117,6 +118,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
         // 2. Rotas públicas e administrativas
         $runtime->onHook('router.register', static function (Router $router): void {
+            $router->addRoute('GET', '/api/media/{file}', [MediaProxyController::class, 'serve'], 'domain_media');
             $router->addRoute('GET', '/media/cache/{file}', [MediaProxyController::class, 'serve'], 'domain_media');
             $router->addRoute('GET', '/admin/media', [MediaAdminController::class, 'index'], 'domain_media', ['admin']);
             $router->addRoute('POST', '/admin/media/settings', [MediaAdminController::class, 'saveSettings'], 'domain_media', ['admin']);
