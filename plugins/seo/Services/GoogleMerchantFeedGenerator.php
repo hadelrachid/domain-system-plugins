@@ -50,10 +50,13 @@ class GoogleMerchantFeedGenerator implements MerchantFeedGeneratorInterface
             $seenIds[$id] = true;
 
             $description = trim(strip_tags((string)($item['description'] ?? $title)));
+            // Defesa em profundidade: remove URLs externas brutas que o Google Merchant Center reprova
+            $description = trim((string)preg_replace('#https?://\S+#i', '', $description));
+            $description = trim((string)preg_replace('/\s+/', ' ', $description));
             if ($description === '') {
                 $description = $title;
             }
-            $description = mb_substr(preg_replace('/\s+/', ' ', $description) ?: $title, 0, 5000);
+            $description = mb_substr($description, 0, 5000);
 
             $currency = strtoupper(trim((string)($item['currency'] ?? 'BRL')));
             if (!preg_match('/^[A-Z]{3}$/', $currency)) {
@@ -78,14 +81,65 @@ class GoogleMerchantFeedGenerator implements MerchantFeedGeneratorInterface
                 '      <g:description>' . $this->escapeXml($description) . '</g:description>',
                 '      <g:link>' . $this->escapeXml($link) . '</g:link>',
                 '      <g:image_link>' . $this->escapeXml($image) . '</g:image_link>',
-                '      <g:availability>' . $availability . '</g:availability>',
-                '      <g:price>' . $formattedPrice . '</g:price>',
-                '      <g:condition>' . $condition . '</g:condition>',
             ];
+
+            // Fotos adicionais da galeria (até 10 permitidas pelo Google; limitamos a 5 para XML enxuto)
+            $extras = is_array($item['additional_image_links'] ?? null) ? $item['additional_image_links'] : [];
+            $seenExtras = [$image => true];
+            $extraCount = 0;
+            foreach ($extras as $extraUrl) {
+                $cleanExtra = trim((string)$extraUrl);
+                if ($cleanExtra === '' || isset($seenExtras[$cleanExtra]) || !preg_match('#^https://#i', $cleanExtra)) {
+                    continue;
+                }
+                $seenExtras[$cleanExtra] = true;
+                $block[] = '      <g:additional_image_link>' . $this->escapeXml($cleanExtra) . '</g:additional_image_link>';
+                $extraCount++;
+                if ($extraCount >= 5) {
+                    break;
+                }
+            }
+
+            $block[] = '      <g:availability>' . $availability . '</g:availability>';
+            $block[] = '      <g:price>' . $formattedPrice . '</g:price>';
+            $block[] = '      <g:condition>' . $condition . '</g:condition>';
 
             $brand = trim((string)($item['brand'] ?? ''));
             if ($brand !== '') {
                 $block[] = '      <g:brand>' . $this->escapeXml(mb_substr($brand, 0, 70)) . '</g:brand>';
+            }
+
+            $gtin = trim((string)($item['gtin'] ?? ''));
+            $mpn = trim((string)($item['mpn'] ?? ''));
+            if ($gtin !== '') {
+                $block[] = '      <g:gtin>' . $this->escapeXml(mb_substr($gtin, 0, 50)) . '</g:gtin>';
+            }
+            if ($mpn !== '') {
+                $block[] = '      <g:mpn>' . $this->escapeXml(mb_substr($mpn, 0, 70)) . '</g:mpn>';
+            }
+
+            $identifierExists = strtolower(trim((string)($item['identifier_exists'] ?? '')));
+            if ($identifierExists === '' && $gtin === '' && $mpn === '') {
+                $identifierExists = 'no';
+            }
+            if (in_array($identifierExists, ['yes', 'no'], true)) {
+                $block[] = '      <g:identifier_exists>' . $identifierExists . '</g:identifier_exists>';
+            }
+
+            if (isset($item['shipping_price']) && is_numeric($item['shipping_price']) && (float)$item['shipping_price'] >= 0.0) {
+                $shipCountry = strtoupper(trim((string)($item['shipping_country'] ?? 'BR')));
+                if (!preg_match('/^[A-Z]{2}$/', $shipCountry)) {
+                    $shipCountry = 'BR';
+                }
+                $shipFormatted = number_format((float)$item['shipping_price'], 2, '.', '') . ' ' . $currency;
+                $shipService = trim((string)($item['shipping_service'] ?? 'Envio Padrão'));
+                $block[] = '      <g:shipping>';
+                $block[] = '        <g:country>' . $shipCountry . '</g:country>';
+                if ($shipService !== '') {
+                    $block[] = '        <g:service>' . $this->escapeXml(mb_substr($shipService, 0, 70)) . '</g:service>';
+                }
+                $block[] = '        <g:price>' . $shipFormatted . '</g:price>';
+                $block[] = '      </g:shipping>';
             }
 
             $productType = trim((string)($item['product_type'] ?? ''));

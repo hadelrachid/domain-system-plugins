@@ -1405,41 +1405,13 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 }
                 $repo = $runtime->make(DropshipCatalogRepositoryInterface::class);
                 $products = $repo->list(['status' => 'published', 'sort' => 'updated_desc'], 5000);
+                $builder = new \DomainSystem\Plugins\domain_drop\Services\Storefront\MerchantFeedItemBuilder();
 
                 foreach ($products as $product) {
-                    $price = (float)($product->salePriceBrl ?? 0.0);
-                    $slug = trim((string)($product->slug ?? ''), '/');
-                    $images = is_array($product->images ?? null) ? array_values(array_filter(array_map('strval', $product->images))) : [];
-                    $image = trim((string)($images[0] ?? ($product->mainImageUrl ?? '')));
-
-                    if ($price <= 0 || $slug === '' || !preg_match('#^https://#i', $image)) {
-                        continue;
+                    $built = $builder->build($product, $base);
+                    if ($built !== null) {
+                        $items[] = $built;
                     }
-
-                    $productId = trim((string)($product->aliexpressId ?? ''));
-                    if ($productId === '') {
-                        $productId = (string)($product->id ?? '');
-                    }
-
-                    $attrs = is_array($product->attributes ?? null) ? $product->attributes : [];
-                    $feedBrand = trim((string)($attrs['brand'] ?? ($attrs['real_store_name'] ?? '')));
-                    if ($feedBrand === '') {
-                        $feedBrand = 'RachidD';
-                    }
-
-                    $items[] = [
-                        'id'           => $productId,
-                        'title'        => (string)($product->title ?? ''),
-                        'description'  => strip_tags((string)($product->description ?? '')),
-                        'link'         => $base . '/produto/' . rawurlencode($slug),
-                        'image_link'   => $image,
-                        'availability' => 'in_stock',
-                        'price'        => $price,
-                        'currency'     => 'BRL',
-                        'condition'    => 'new',
-                        'brand'        => $feedBrand,
-                        'product_type' => (string)($product->category ?? ''),
-                    ];
                 }
             } catch (Throwable $e) {
                 // Isolamento gracioso

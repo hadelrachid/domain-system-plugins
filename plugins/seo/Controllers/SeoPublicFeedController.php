@@ -119,6 +119,42 @@ class SeoPublicFeedController
             if (is_array($collected)) {
                 $items = $collected;
             }
+
+            // Plugue opcional de mídia (`media.resolve_url`): permite plugins como `domain_media`
+            // reescreverem URLs externas para cache local sob o domínio da loja sem acoplamento.
+            foreach ($items as &$item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                if (!empty($item['image_link']) && is_string($item['image_link'])) {
+                    $resolved = $this->runtime->applyFilter(
+                        'media.resolve_url',
+                        $item['image_link'],
+                        $baseUrl,
+                        ['context' => 'google_merchant_feed', 'item_id' => (string)($item['id'] ?? '')]
+                    );
+                    if (is_string($resolved) && trim($resolved) !== '') {
+                        $item['image_link'] = trim($resolved);
+                    }
+                }
+                if (!empty($item['additional_image_links']) && is_array($item['additional_image_links'])) {
+                    $resolvedExtras = [];
+                    foreach ($item['additional_image_links'] as $extraImg) {
+                        if (!is_string($extraImg) || trim($extraImg) === '') {
+                            continue;
+                        }
+                        $resExtra = $this->runtime->applyFilter(
+                            'media.resolve_url',
+                            trim($extraImg),
+                            $baseUrl,
+                            ['context' => 'google_merchant_feed', 'item_id' => (string)($item['id'] ?? '')]
+                        );
+                        $resolvedExtras[] = (is_string($resExtra) && trim($resExtra) !== '') ? trim($resExtra) : trim($extraImg);
+                    }
+                    $item['additional_image_links'] = $resolvedExtras;
+                }
+            }
+            unset($item);
         }
 
         $xml = $this->merchantFeedGenerator->generateGoogleShoppingXml($items, [

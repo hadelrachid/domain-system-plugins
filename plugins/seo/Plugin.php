@@ -57,6 +57,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('seo.sitemap.collect');
         $os->provideHook('seo.robots.disallow');
         $os->provideHook('seo.merchant_feed.collect');
+        $os->provideHook('media.resolve_url');
         $os->provideHook('theme.layout.data');
         $os->listenHook('router.before_dispatch');
         $os->listenHook('router.register');
