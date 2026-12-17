@@ -296,8 +296,11 @@ class MarkdownRendererService implements MarkdownRendererInterface
      */
     protected function renderInline(string $text): string
     {
-        // Sanitiza caracteres especiais primeiro
+        // Sanitiza caracteres especiais primeiro (protege XSS e preserva operadores matemáticos como "<")
         $text = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
+
+        // Converte apenas quebras de linha HTML explícitas (<br>, <br/>, <br />) em <br> real (comum em tabelas e textos colados)
+        $text = preg_replace('/&lt;br\s*\/?&gt;/i', '<br>', $text) ?? $text;
 
         // Código inline (`código`)
         $text = preg_replace('/`([^`]+)`/', '<code style="background: rgba(255,255,255,0.08); color: #facc15; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 0.9em;">$1</code>', $text) ?? $text;
