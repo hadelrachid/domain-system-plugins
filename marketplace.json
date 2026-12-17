@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-17T17:41:01+00:00",
+    "updated_at": "2026-12-17T18:59:17Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -84,12 +84,11 @@
             "slug": "domain_mcp",
             "name": "domain_mcp",
             "title": "domain_mcp",
-            "version": "1.1.0",
+            "version": "1.1.1",
             "os_version": "2.9",
             "description": "Servidor MCP (Model Context Protocol) oficial do DomainSystem — JSON-RPC 2.0 sobre Streamable HTTP (/api/mcp) com tokens SHA-256 por escopo, rate limit, auditoria JSONL e plugues desacoplados para todo o ecossistema.",
             "zip_filename": "domain_mcp.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_mcp.zip",
-            "sha256": "1f4db183c2b5a4d8b2f5f462fad131639af1dd0f98933f1d12860d3d71c9da97",
             "size_bytes": 29904,
             "author": "Rachid"
         },

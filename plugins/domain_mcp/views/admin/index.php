@@ -239,11 +239,26 @@ $mcpSnippet = json_encode([
         <?php if ($auditEntries === []): ?>
             <p style="color:#94a3b8;margin:0;">Nenhuma requisição MCP registrada ainda.</p>
         <?php else: ?>
+            <?php
+            $brTz = new \DateTimeZone('America/Sao_Paulo');
+            $formatBrasilia = static function (mixed $rawTs) use ($brTz): string {
+                $ts = trim((string)$rawTs);
+                if ($ts === '') {
+                    return '—';
+                }
+                try {
+                    return (new \DateTimeImmutable($ts))->setTimezone($brTz)->format('d/m/Y H:i:s');
+                } catch (\Throwable) {
+                    return '—';
+                }
+            };
+            ?>
             <div style="overflow-x:auto;">
                 <table class="dmcp-table" style="font-size:.82rem;">
                     <thead>
                         <tr>
                             <th>Data (UTC)</th>
+                            <th>Horário (Brasília)</th>
                             <th>Token</th>
                             <th>Método / Alvo</th>
                             <th>Status</th>
@@ -253,7 +268,8 @@ $mcpSnippet = json_encode([
                     <tbody>
                         <?php foreach ($auditEntries as $ev): ?>
                             <tr>
-                                <td style="color:#cbd5e1;"><?= $esc($ev['timestamp'] ?? '') ?></td>
+                                <td style="color:#94a3b8;font-family:monospace;font-size:.78rem;"><?= $esc($ev['timestamp'] ?? '') ?></td>
+                                <td style="color:#f8fafc;font-weight:700;white-space:nowrap;"><?= $esc($formatBrasilia($ev['timestamp'] ?? '')) ?></td>
                                 <td><code style="color:#7dd3fc;"><?= $esc($ev['token_id'] ?? '') ?></code></td>
                                 <td>
                                     <strong style="color:#f8fafc;"><?= $esc($ev['method'] ?? '') ?></strong>
