@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-17T23:45:43+00:00",
+    "updated_at": "2026-12-18T22:42:32Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -45,12 +45,11 @@
             "slug": "commerce",
             "name": "DomainCommerce",
             "title": "DomainCommerce",
-            "version": "2.11.2",
+            "version": "2.11.3",
             "os_version": "2.9",
             "description": "DomainCommerce: Motor de Comércio Eletrônico e Liquidação Financeira Desacoplado (Pix, Cartão e Boleto via Mercado Pago e PayPal) com Webhooks Reativos para o Domain-System OS.",
             "zip_filename": "commerce.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/commerce.zip",
-            "sha256": "99499e49ecd37df127d90a3a8369b963763a4c94674bc729cc5689adc473d238",
             "size_bytes": 221062,
             "author": "Rachid"
         },

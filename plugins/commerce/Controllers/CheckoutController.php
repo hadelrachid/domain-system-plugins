@@ -1316,14 +1316,23 @@ class CheckoutController
             }
         }
 
+        $googleMerchantId = $this->settings !== null
+            ? (int)(preg_replace('/\D+/', '', (string)$this->settings->get('google_merchant_id', '')) ?: '0')
+            : 0;
+        $googleReviewsDeliveryDays = $this->settings !== null
+            ? max(1, min(60, (int)$this->settings->get('google_reviews_delivery_days', 12)))
+            : 12;
+
         $html = $this->renderView('front/success', [
-            'baseUrl'        => $baseUrl,
-            'order'          => $order,
-            'item'           => $itemData,
-            'orderItems'     => $orderItems,
-            'dropshipOrder'  => $dropshipOrder,
-            'pendingPayment' => $pendingPayment,
-            'csrfToken'      => (string)$this->session->getCsrfToken(),
+            'baseUrl'                   => $baseUrl,
+            'order'                     => $order,
+            'item'                      => $itemData,
+            'orderItems'                => $orderItems,
+            'dropshipOrder'             => $dropshipOrder,
+            'pendingPayment'            => $pendingPayment,
+            'csrfToken'                 => (string)$this->session->getCsrfToken(),
+            'googleMerchantId'          => $googleMerchantId,
+            'googleReviewsDeliveryDays' => $googleReviewsDeliveryDays,
         ]);
 
         return new ViewResponse($html);

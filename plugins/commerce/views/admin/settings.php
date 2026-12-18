@@ -640,6 +640,27 @@
             </div>
         </div>
 
+        <!-- Google Avaliações do Consumidor (Google Merchant Center) -->
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 24px; margin-bottom: 24px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+                <h2 style="margin: 0; font-size: 1.05rem; color: #f8fafc; font-weight: 700;">⭐ Google Avaliações do Consumidor (Merchant Center)</h2>
+                <span style="font-size: 0.78rem; color: #94a3b8;">Opcional • Injeta pesquisa oficial na página de pedido confirmado</span>
+            </div>
+            <p style="font-size: 0.82rem; color: #94a3b8; margin: 0 0 16px 0; line-height: 1.5;">
+                Informe o seu <strong>Merchant ID</strong> numérico do Google Merchant Center (ex.: <code style="color:#38bdf8;">5936638236</code>) para ativar automaticamente o snippet oficial de permissão de avaliação em <code>/checkout/sucesso/{pedido}</code>. Deixe em branco para desativar.
+            </p>
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px;">
+                <div>
+                    <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Google Merchant ID (apenas números)</label>
+                    <input type="text" name="google_merchant_id" inputmode="numeric" pattern="[0-9]*" value="<?= htmlspecialchars((string)($settings['google_merchant_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="ex.: 5936638236" class="ds-gw-input">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;">Prazo estimado p/ pesquisa (dias)</label>
+                    <input type="number" name="google_reviews_delivery_days" min="1" max="60" value="<?= max(1, min(60, (int)($settings['google_reviews_delivery_days'] ?? 12))) ?>" class="ds-gw-input">
+                </div>
+            </div>
+        </div>
+
         <div style="text-align: right; margin-top: 8px;">
             <button type="submit" style="background: linear-gradient(135deg, #00d284, #00b370); color: #000; border: none; padding: 13px 32px; border-radius: 8px; font-weight: 800; font-size: 1rem; cursor: pointer; box-shadow: 0 4px 18px rgba(0,210,132,0.3);">
                 💾 Salvar Configurações

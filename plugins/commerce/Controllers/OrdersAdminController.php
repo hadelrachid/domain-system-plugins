@@ -185,6 +185,8 @@ class OrdersAdminController
                 'merchant_smtp_user'        => trim((string)$request->input('merchant_smtp_user', '')),
                 'merchant_smtp_pass'        => trim((string)$request->input('merchant_smtp_pass', '')),
                 'merchant_smtp_from_name'   => trim((string)($request->input('merchant_smtp_from_name') ?: 'RachidD Store')),
+                'google_merchant_id'        => preg_replace('/\D+/', '', trim((string)$request->input('google_merchant_id', ''))) ?: '',
+                'google_reviews_delivery_days' => max(1, min(60, (int)($request->input('google_reviews_delivery_days') ?: 12))),
             ];
 
             $this->settings->save($data);

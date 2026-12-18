@@ -291,3 +291,32 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
     </div>
 </section>
 <script>document.title = <?= json_encode('Pedido Confirmado | ' . html_entity_decode($orderRef, ENT_QUOTES, 'UTF-8') . ' — RachidD.com', JSON_UNESCAPED_UNICODE) ?>;</script>
+<?php
+$gcrMerchantId = isset($googleMerchantId) ? (int)$googleMerchantId : 0;
+$gcrDeliveryDays = isset($googleReviewsDeliveryDays) ? max(1, min(60, (int)$googleReviewsDeliveryDays)) : 12;
+$gcrEmail = trim((string)($order['customer_email'] ?? ($dropshipOrder['customer_email'] ?? '')));
+$gcrOrderId = trim((string)($order['order_ref'] ?? ''));
+$gcrCountry = strtoupper(trim((string)($shipping['country'] ?? 'BR')));
+if (!preg_match('/^[A-Z]{2}$/', $gcrCountry)) {
+    $gcrCountry = 'BR';
+}
+$gcrEstimatedDate = gmdate('Y-m-d', time() + ($gcrDeliveryDays * 86400));
+if ($gcrMerchantId > 0 && !$isFailed && $gcrOrderId !== '' && filter_var($gcrEmail, FILTER_VALIDATE_EMAIL) !== false):
+    $gcrPayload = [
+        'merchant_id'             => $gcrMerchantId,
+        'order_id'                => $gcrOrderId,
+        'email'                   => $gcrEmail,
+        'delivery_country'        => $gcrCountry,
+        'estimated_delivery_date' => $gcrEstimatedDate,
+    ];
+?>
+<script src="https://apis.google.com/js/platform.js?onload=renderOptIn" async defer></script>
+<script>
+window.renderOptIn = function() {
+    if (!window.gapi || typeof window.gapi.load !== 'function') return;
+    window.gapi.load('surveyoptin', function() {
+        window.gapi.surveyoptin.render(<?= json_encode($gcrPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+    });
+};
+</script>
+<?php endif; ?>
