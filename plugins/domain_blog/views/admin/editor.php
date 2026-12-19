@@ -256,6 +256,12 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('table')" style="background: rgba(212,175,55,0.16); border-color: rgba(212,175,55,0.45); color: #fde68a;">📊 Tabela (Medidas / Comparativo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛍️ Card de Oferta (UTM)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('affiliate_offer')" style="background: rgba(236,72,153,0.18); border-color: rgba(236,72,153,0.45); color: #f9a8d4;">🤝 Card Afiliado (Parceiro)</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('review_verdict')" style="background: rgba(212,175,55,0.2); border-color: rgba(240,208,96,0.5); color: #fde68a;">🏆 Veredito &amp; Nota</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('comparison_grid')" style="background: rgba(99,102,241,0.18); border-color: rgba(129,140,248,0.45); color: #c7d2fe;">⚔️ Comparativo Lado a Lado</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('coupon_box')" style="background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.45); color: #fcd34d;">🎟️ Cupom (1 Clique)</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('callout')" style="background: rgba(59,130,246,0.18); border-color: rgba(96,165,250,0.45); color: #bfdbfe;">💡 Caixa de Destaque</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('steps')" style="background: rgba(20,184,166,0.18); border-color: rgba(45,212,191,0.45); color: #99f6e4;">📋 Passo a Passo</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('toc')" style="background: rgba(148,163,184,0.16); border-color: rgba(148,163,184,0.4); color: #e2e8f0;">📑 Sumário Automático</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('pros_cons')">⚖️ Prós &amp; Contras</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('faq')" style="background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: #7dd3fc;">❓ FAQ (Schema.org)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('cta_banner')" style="background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.45); color: #fcd34d;">⚡ Banner CTA</button>
@@ -535,6 +541,70 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     + '<span class="dblog-offer-cta">' + esc(d.cta_label || ('Ver Oferta em ' + partner + ' ↗')) + '</span>'
                     + ((d.disclosure || '').trim() ? '<p style="margin:8px 0 0;font-size:11px;opacity:.75;">ℹ️ ' + esc(d.disclosure.trim()) + '</p>' : '')
                     + '</div></div>';
+            } else if (b.type === 'review_verdict') {
+                const scoreNum = Math.max(0, Math.min(10, parseFloat(String(d.score || '8.5').replace(',', '.')) || 8.5));
+                const critLines = (Array.isArray(d.criteria) ? d.criteria.map(c => (c.label || '') + ' | ' + (c.score || 8)) : String(d.criteria || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                const critHtml = critLines.map(ln => {
+                    const p = ln.split('|');
+                    const lbl = (p[0] || '').trim();
+                    const sc = Math.max(0, Math.min(10, parseFloat(String(p[1] || '8').replace(',', '.')) || 8));
+                    return '<div class="dblog-verdict-crit"><div class="dblog-verdict-crit-head"><span>' + esc(lbl) + '</span><strong>' + sc.toFixed(1).replace('.', ',') + '/10</strong></div><div class="dblog-verdict-bar"><span style="width:' + Math.round(sc * 10) + '%"></span></div></div>';
+                }).join('');
+                out += '<section class="dblog-verdict"><div class="dblog-verdict-top"><div class="dblog-verdict-score"><span class="dblog-verdict-num">' + scoreNum.toFixed(1).replace('.', ',') + '</span><span class="dblog-verdict-max">/ 10</span></div><div class="dblog-verdict-meta">'
+                    + ((d.badge || '').trim() ? '<span class="dblog-verdict-badge">🏆 ' + esc(d.badge.trim()) + '</span>' : '')
+                    + '<h3 class="dblog-verdict-title">' + esc(d.title || 'Veredito Final') + '</h3>'
+                    + ((d.summary || '').trim() ? '<p class="dblog-verdict-summary">' + esc(d.summary.trim()) + '</p>' : '')
+                    + '</div></div>' + (critHtml ? '<div class="dblog-verdict-criteria">' + critHtml + '</div>' : '') + '</section>';
+            } else if (b.type === 'comparison_grid' && Array.isArray(d.items)) {
+                const validCards = d.items.filter(it => it && (it.name || '').trim());
+                if (validCards.length) {
+                    out += '<section class="dblog-compare-wrap">'
+                        + ((d.title || '').trim() ? '<h3 class="dblog-compare-title">⚔️ ' + esc(d.title.trim()) + '</h3>' : '')
+                        + '<div class="dblog-compare-grid">' + validCards.map(it => {
+                            const hls = (Array.isArray(it.highlights) ? it.highlights : String(it.highlights || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                            return '<article class="dblog-compare-card">'
+                                + ((it.badge || '').trim() ? '<span class="dblog-compare-badge">' + esc(it.badge.trim()) + '</span>' : '')
+                                + (it.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(it.image_url.trim()) ? '<div class="dblog-compare-media"><img src="' + esc(it.image_url.trim()) + '" alt=""></div>' : '')
+                                + '<h4 class="dblog-compare-name">' + esc(it.name) + '</h4>'
+                                + ((it.price_label || '').trim() ? '<div class="dblog-compare-price">' + esc(it.price_label.trim()) + '</div>' : '')
+                                + (hls.length ? '<ul class="dblog-compare-list">' + hls.map(h => '<li>✓ ' + esc(h) + '</li>').join('') + '</ul>' : '')
+                                + '<span class="dblog-compare-cta">' + esc(it.cta_label || 'Ver Oferta') + ' →</span></article>';
+                        }).join('') + '</div></section>';
+                }
+            } else if (b.type === 'coupon_box' && ((d.code || '').trim() || (d.title || '').trim())) {
+                out += '<div class="dblog-coupon-box"><div class="dblog-coupon-info"><span class="dblog-coupon-tag">🎟️ Cupom</span>'
+                    + '<h4 class="dblog-coupon-title">' + esc(d.title || 'Cupom de Desconto') + '</h4>'
+                    + ((d.description || '').trim() ? '<p class="dblog-coupon-desc">' + esc(d.description.trim()) + '</p>' : '')
+                    + ((d.expires_label || '').trim() ? '<span class="dblog-coupon-exp">⏳ ' + esc(d.expires_label.trim()) + '</span>' : '')
+                    + '</div><div class="dblog-coupon-actions">'
+                    + ((d.code || '').trim() ? '<div class="dblog-coupon-code-wrap"><code class="dblog-coupon-code">' + esc(d.code.trim()) + '</code><span class="dblog-coupon-copy">📋 Copiar</span></div>' : '')
+                    + ((d.cta_url || '').trim() ? '<span class="dblog-coupon-cta">' + esc(d.cta_label || 'Usar Cupom') + ' →</span>' : '')
+                    + '</div></div>';
+            } else if (b.type === 'callout' && ((d.text || '').trim() || (d.title || '').trim())) {
+                const cv = ['tip', 'warning', 'summary', 'danger'].includes(d.variant) ? d.variant : 'tip';
+                const cIcons = { tip: '💡', warning: '⚠️', summary: '✅', danger: '🚫' };
+                const cDefs = { tip: 'Dica', warning: 'Atenção', summary: 'Resumo Rápido', danger: 'Cuidado' };
+                out += '<aside class="dblog-callout dblog-callout--' + cv + '"><div class="dblog-callout-head"><span>' + cIcons[cv] + '</span><strong class="dblog-callout-title">' + esc((d.title || '').trim() || cDefs[cv]) + '</strong></div>'
+                    + ((d.text || '').trim() ? '<div class="dblog-callout-body"><p class="dblog-paragraph">' + esc(d.text.trim()).replace(/\n/g, '<br>') + '</p></div>' : '') + '</aside>';
+            } else if (b.type === 'steps') {
+                const stLines = (Array.isArray(d.items) ? d.items.map(s => (s.title || '') + ' | ' + (s.description || '')) : String(d.items || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                if (stLines.length) {
+                    out += '<section class="dblog-steps">'
+                        + ((d.title || '').trim() ? '<h3 class="dblog-steps-heading">📋 ' + esc(d.title.trim()) + '</h3>' : '')
+                        + '<ol class="dblog-steps-list">' + stLines.map((ln, si) => {
+                            const p = ln.split('|');
+                            return '<li class="dblog-step-item"><span class="dblog-step-num">' + (si + 1) + '</span><div class="dblog-step-body">'
+                                + ((p[0] || '').trim() ? '<strong class="dblog-step-title">' + esc(p[0].trim()) + '</strong>' : '')
+                                + ((p[1] || '').trim() ? '<p class="dblog-step-desc">' + esc(p[1].trim()) + '</p>' : '')
+                                + '</div></li>';
+                        }).join('') + '</ol></section>';
+                }
+            } else if (b.type === 'toc') {
+                const maxL = parseInt(d.max_level || 3, 10) || 3;
+                const heads = blocks.filter(hb => hb.type === 'heading' && ((hb.data && hb.data.text) || '').trim() && (parseInt((hb.data && hb.data.level) || 2, 10) || 2) <= maxL);
+                out += '<nav class="dblog-toc"><div class="dblog-toc-title">📑 ' + esc((d.title || '').trim() || 'Neste artigo') + '</div>'
+                    + (heads.length ? '<ol class="dblog-toc-list">' + heads.map(hb => '<li class="dblog-toc-lvl-' + (parseInt(hb.data.level || 2, 10) || 2) + '"><a href="#preview">' + esc(hb.data.text) + '</a></li>').join('') + '</ol>' : '<p style="margin:0;font-size:13px;opacity:.7;">Adicione blocos de Subtítulo (H2/H3) para preencher o sumário automaticamente.</p>')
+                    + '</nav>';
             } else if (b.type === 'pros_cons') {
                 const pros = (Array.isArray(d.pros) ? d.pros : String(d.pros || '').split('\n')).map(x => x.trim()).filter(Boolean);
                 const cons = (Array.isArray(d.cons) ? d.cons : String(d.cons || '').split('\n')).map(x => x.trim()).filter(Boolean);
@@ -756,6 +826,71 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <div><label class="dblog-field-lbl">Texto do Botão</label><input type="text" placeholder="Ex: Ver Oferta na Shopee ↗" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div><label class="dblog-field-lbl">Aviso de Transparência (SEO / Google)</label><input type="text" value="${esc(d.disclosure)}" oninput="updBlock(${i},'disclosure',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#cbd5e1;padding:8px;border-radius:6px;font-size:12px;"></div>
                 </div>`;
+            } else if (b.type === 'review_verdict') {
+                const critText = Array.isArray(d.criteria) ? d.criteria.map(c => (c.label || '') + ' | ' + (c.score ?? 8)).join('\n') : (d.criteria || '');
+                fields = `<div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
+                    <div><label class="dblog-field-lbl">Título do Veredito</label><input type="text" placeholder="Veredito Final" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(212,175,55,0.45);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Nota Geral (0 a 10)</label><input type="number" step="0.1" min="0" max="10" placeholder="8.8" value="${esc(d.score)}" oninput="updBlock(${i},'score',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(212,175,55,0.45);color:#fde68a;font-weight:800;padding:8px;border-radius:6px;"></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Selo de Conclusão</label><input type="text" placeholder="Ex: Vale muito a pena • Melhor Custo-Benefício" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Resumo Final</label><textarea rows="2" placeholder="Conclusão direta em 2 ou 3 frases..." oninput="updBlock(${i},'summary',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(d.summary)}</textarea></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Critérios (um por linha no formato: Critério | Nota)</label><textarea rows="3" placeholder="Custo-Benefício | 9.5&#10;Desempenho | 8.5&#10;Acabamento | 8.0" oninput="updBlock(${i},'criteria',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(critText)}</textarea></div>
+                </div>`;
+            } else if (b.type === 'comparison_grid') {
+                const cItems = (Array.isArray(d.items) && d.items.length) ? d.items : [{ name: '', badge: '', image_url: '', price_label: '', highlights: '', cta_label: 'Ver Oferta', cta_url: '' }];
+                fields = `<div style="margin-bottom:8px;"><label class="dblog-field-lbl">Título do Comparativo (opcional)</label><input type="text" placeholder="Ex: Qual escolher? Comparativo Rápido" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(129,140,248,0.45);color:#fff;padding:8px;border-radius:6px;"></div>`
+                    + cItems.map((it, ci) => `<div style="margin-bottom:8px;padding:10px;background:rgba(99,102,241,0.08);border:1px solid rgba(129,140,248,0.25);border-radius:8px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                            <strong style="font-size:11.5px;color:#c7d2fe;">Produto #${ci+1}</strong>
+                            ${cItems.length > 1 ? `<button type="button" onclick="removeCompareItem(${i},${ci})" style="background:rgba(239,68,68,0.2);border:none;color:#fca5a5;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:11px;">✕ Remover</button>` : ''}
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                            <input type="text" placeholder="Nome do produto *" value="${esc(it.name)}" oninput="updCompareItem(${i},${ci},'name',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">
+                            <input type="text" placeholder="Selo (ex: 🏆 Melhor Geral)" value="${esc(it.badge)}" oninput="updCompareItem(${i},${ci},'badge',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">
+                            <input type="text" placeholder="Preço (ex: R$ 189,90)" value="${esc(it.price_label)}" oninput="updCompareItem(${i},${ci},'price_label',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">
+                            <input type="text" placeholder="URL da foto (opcional)" value="${esc(it.image_url)}" oninput="updCompareItem(${i},${ci},'image_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">
+                            <input type="text" placeholder="Texto do botão (Ver Oferta)" value="${esc(it.cta_label)}" oninput="updCompareItem(${i},${ci},'cta_label',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">
+                            <input type="text" placeholder="URL da oferta (/produto/... ou https://...)" value="${esc(it.cta_url)}" oninput="updCompareItem(${i},${ci},'cta_url',this.value)" style="background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">
+                            <textarea rows="2" placeholder="Destaques (um por linha)" oninput="updCompareItem(${i},${ci},'highlights',this.value)" style="grid-column:span 2;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:7px;border-radius:6px;">${esc(Array.isArray(it.highlights)?it.highlights.join('\n'):it.highlights)}</textarea>
+                        </div>
+                    </div>`).join('')
+                    + (cItems.length < 4 ? `<button type="button" onclick="addCompareItem(${i})" style="background:rgba(99,102,241,0.18);border:1px solid rgba(129,140,248,0.45);color:#c7d2fe;padding:5px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;">+ Adicionar Produto (máx. 4)</button>` : '');
+            } else if (b.type === 'coupon_box') {
+                fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div><label class="dblog-field-lbl">Código do Cupom *</label><input type="text" placeholder="Ex: RACHID10" value="${esc(d.code)}" oninput="updBlock(${i},'code',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(245,158,11,0.55);color:#fcd34d;font-weight:800;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Título do Cupom</label><input type="text" placeholder="Ex: 10% OFF no AliExpress" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Regra / Descrição</label><input type="text" placeholder="Ex: Válido em compras acima de R$ 100" value="${esc(d.description)}" oninput="updBlock(${i},'description',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Validade (opcional)</label><input type="text" placeholder="Ex: Por tempo limitado" value="${esc(d.expires_label)}" oninput="updBlock(${i},'expires_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Texto do Botão</label><input type="text" placeholder="Usar Cupom" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Link de Destino (loja ou afiliado - opcional)</label><input type="text" placeholder="https://... ou /produto/..." value="${esc(d.cta_url)}" oninput="updBlock(${i},'cta_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                </div>`;
+            } else if (b.type === 'callout') {
+                const cv = d.variant || 'tip';
+                fields = `<div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;">
+                    <div><label class="dblog-field-lbl">Tipo de Destaque</label><select onchange="updBlock(${i},'variant',this.value);renderBlocks();" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(96,165,250,0.45);color:#bfdbfe;padding:8px;border-radius:6px;font-weight:700;">
+                        <option value="tip" ${cv==='tip'?'selected':''}>💡 Dica (Azul)</option>
+                        <option value="warning" ${cv==='warning'?'selected':''}>⚠️ Atenção (Amarelo)</option>
+                        <option value="summary" ${cv==='summary'?'selected':''}>✅ Resumo Rápido (Verde)</option>
+                        <option value="danger" ${cv==='danger'?'selected':''}>🚫 Cuidado (Vermelho)</option>
+                    </select></div>
+                    <div><label class="dblog-field-lbl">Título (opcional)</label><input type="text" placeholder="Ex: Atenção sobre a voltagem" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div style="grid-column:span 2;"><label class="dblog-field-lbl">Texto do Destaque (aceita **negrito** e listas)</label><textarea rows="3" placeholder="Escreva a dica, aviso ou resumo rápido..." oninput="updBlock(${i},'text',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(d.text)}</textarea></div>
+                </div>`;
+            } else if (b.type === 'steps') {
+                const stText = Array.isArray(d.items) ? d.items.map(s => (s.title || '') + (s.description ? ' | ' + s.description : '')).join('\n') : (d.items || '');
+                fields = `<div style="display:grid;gap:8px;">
+                    <div><label class="dblog-field-lbl">Título do Tutorial (opcional)</label><input type="text" placeholder="Ex: Como configurar em 3 passos" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(45,212,191,0.45);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Passos (um por linha no formato: Título do Passo | Descrição)</label><textarea rows="4" placeholder="Conecte na energia | Use o adaptador incluso na caixa.&#10;Ligue o cabo HDMI | Conecte no monitor ou TV.&#10;Configure o Wi-Fi | Escolha sua rede 5GHz para máxima velocidade." oninput="updBlock(${i},'items',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(stText)}</textarea></div>
+                </div>`;
+            } else if (b.type === 'toc') {
+                const ml = String(d.max_level || 3);
+                fields = `<div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;align-items:end;">
+                    <div><label class="dblog-field-lbl">Título do Sumário</label><input type="text" placeholder="Neste artigo" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(148,163,184,0.4);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Incluir títulos até</label><select onchange="updBlock(${i},'max_level',parseInt(this.value,10))" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(148,163,184,0.4);color:#e2e8f0;padding:8px;border-radius:6px;">
+                        <option value="2" ${ml==='2'?'selected':''}>Apenas H2</option>
+                        <option value="3" ${ml==='3'?'selected':''}>H2 e H3 (Recomendado)</option>
+                        <option value="4" ${ml==='4'?'selected':''}>H2, H3 e H4</option>
+                    </select></div>
+                </div>`;
             } else if (b.type === 'pros_cons') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                     <textarea rows="3" placeholder="Prós (um por linha)" oninput="updBlock(${i},'pros',this.value)" style="background:#0c1117;border:1px solid rgba(16,185,129,0.4);color:#fff;padding:8px;border-radius:6px;">${esc(Array.isArray(d.pros)?d.pros.join('\n'):d.pros)}</textarea>
@@ -925,6 +1060,37 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 cta_label: 'Ver Oferta no AliExpress ↗',
                 disclosure: 'Link de afiliado: podemos receber uma pequena comissão sem nenhum custo extra para você.'
             };
+        } else if (type === 'review_verdict') {
+            initialData = {
+                title: 'Veredito Final',
+                score: '8.8',
+                badge: 'Vale muito a pena',
+                summary: '',
+                criteria: 'Custo-Benefício | 9.5\nDesempenho | 8.5\nAcabamento | 8.5'
+            };
+        } else if (type === 'comparison_grid') {
+            initialData = {
+                title: 'Qual escolher? Comparativo Rápido',
+                items: [
+                    { name: 'Opção 1', badge: '🏆 Melhor Geral', image_url: '', price_label: '', highlights: 'Destaque 1\nDestaque 2', cta_label: 'Ver Oferta', cta_url: '' },
+                    { name: 'Opção 2', badge: '💰 Mais Barato', image_url: '', price_label: '', highlights: 'Destaque 1\nDestaque 2', cta_label: 'Ver Oferta', cta_url: '' }
+                ]
+            };
+        } else if (type === 'coupon_box') {
+            initialData = {
+                code: '',
+                title: 'Cupom de Desconto',
+                description: '',
+                expires_label: 'Por tempo limitado',
+                cta_label: 'Usar Cupom',
+                cta_url: ''
+            };
+        } else if (type === 'callout') {
+            initialData = { variant: 'tip', title: '', text: '' };
+        } else if (type === 'steps') {
+            initialData = { title: 'Passo a Passo', items: 'Passo 1 | Descreva a primeira etapa.\nPasso 2 | Descreva a segunda etapa.' };
+        } else if (type === 'toc') {
+            initialData = { title: 'Neste artigo', max_level: 3 };
         } else if (type === 'table') {
             initialData = {
                 caption: 'Guia de Medidas Reais (em cm)',
@@ -1005,6 +1171,23 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     window.removeFaqItem = function (i, qi) {
         if (!Array.isArray(blocks[i].data.items) || blocks[i].data.items.length <= 1) return;
         blocks[i].data.items.splice(qi, 1);
+        renderBlocks();
+    };
+    window.updCompareItem = function (i, ci, k, v) {
+        if (!Array.isArray(blocks[i].data.items)) blocks[i].data.items = [];
+        if (!blocks[i].data.items[ci]) blocks[i].data.items[ci] = { name: '', badge: '', image_url: '', price_label: '', highlights: '', cta_label: 'Ver Oferta', cta_url: '' };
+        blocks[i].data.items[ci][k] = v;
+        syncJson();
+    };
+    window.addCompareItem = function (i) {
+        if (!Array.isArray(blocks[i].data.items)) blocks[i].data.items = [];
+        if (blocks[i].data.items.length >= 4) return;
+        blocks[i].data.items.push({ name: '', badge: '', image_url: '', price_label: '', highlights: '', cta_label: 'Ver Oferta', cta_url: '' });
+        renderBlocks();
+    };
+    window.removeCompareItem = function (i, ci) {
+        if (!Array.isArray(blocks[i].data.items) || blocks[i].data.items.length <= 1) return;
+        blocks[i].data.items.splice(ci, 1);
         renderBlocks();
     };
     window.moveBlock = function (i, dir) {

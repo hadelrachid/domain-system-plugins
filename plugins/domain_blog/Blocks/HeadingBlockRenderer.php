@@ -37,8 +37,29 @@ final class HeadingBlockRenderer implements ContentBlockRendererInterface
             ? $this->styler->buildInlineStyle($block->data['style'])
             : '';
         $styleAttr = $inlineStyle !== '' ? ' style="' . htmlspecialchars($inlineStyle, ENT_QUOTES, 'UTF-8') . '"' : '';
+        $anchor = trim((string)($context['_heading_anchor'] ?? ''));
+        $idAttr = $anchor !== '' ? ' id="' . htmlspecialchars($anchor, ENT_QUOTES, 'UTF-8') . '"' : '';
         $safe = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
-        return "<h{$level} class=\"dblog-heading dblog-h{$level}\"{$styleAttr}>{$safe}</h{$level}>";
+        return "<h{$level}{$idAttr} class=\"dblog-heading dblog-h{$level}\"{$styleAttr}>{$safe}</h{$level}>";
+    }
+
+    public static function slugifyAnchor(string $text): string
+    {
+        $lower = mb_strtolower(trim($text), 'UTF-8');
+        $map = [
+            'á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a',
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+            'ç' => 'c', 'ñ' => 'n',
+        ];
+        $base = strtr($lower, $map);
+        $slug = trim((string)preg_replace('/[^a-z0-9]+/', '-', $base), '-');
+        if ($slug === '') {
+            $slug = 'secao';
+        }
+        return 'sec-' . substr($slug, 0, 48);
     }
 
     public function extractStructuredData(ContentBlockDto $block): ?array

@@ -49,6 +49,12 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
             new FaqBlockRenderer(),
             new ProductOfferCardBlockRenderer($catalogProvider, $moneyFormatter),
             new AffiliateOfferBlockRenderer(),
+            new ReviewVerdictBlockRenderer(),
+            new ComparisonGridBlockRenderer(),
+            new CouponBoxBlockRenderer(),
+            new CalloutBlockRenderer($styler),
+            new StepsBlockRenderer(),
+            new TocBlockRenderer(),
             new CtaBannerBlockRenderer($styler),
             new DividerBlockRenderer(),
         ]);
@@ -67,11 +73,53 @@ final class BlockRendererRegistry implements BlockRendererRegistryInterface
     {
         usort($blocks, static fn (ContentBlockDto $a, ContentBlockDto $b): int => $a->position <=> $b->position);
 
+        $hasToc = false;
+        foreach ($blocks as $b) {
+            if ($b->type === 'toc') {
+                $hasToc = true;
+                break;
+            }
+        }
+
+        $headingAnchors = [];
+        if ($hasToc) {
+            $tocEntries = [];
+            $usedIds = [];
+            foreach ($blocks as $idx => $b) {
+                if ($b->type !== 'heading') {
+                    continue;
+                }
+                $text = trim((string)($b->data['text'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+                $level = (int)($b->data['level'] ?? 2);
+                if ($level < 2 || $level > 4) {
+                    $level = 2;
+                }
+                $baseId = HeadingBlockRenderer::slugifyAnchor($text);
+                $anchorId = $baseId;
+                $n = 2;
+                while (isset($usedIds[$anchorId])) {
+                    $anchorId = $baseId . '-' . $n;
+                    $n++;
+                }
+                $usedIds[$anchorId] = true;
+                $headingAnchors[$idx] = $anchorId;
+                $tocEntries[] = ['id' => $anchorId, 'level' => $level, 'text' => $text];
+            }
+            $context['_toc_entries'] = $tocEntries;
+        }
+
         $html = '';
-        foreach ($blocks as $block) {
+        foreach ($blocks as $idx => $block) {
+            $blockContext = $context;
+            if (isset($headingAnchors[$idx])) {
+                $blockContext['_heading_anchor'] = $headingAnchors[$idx];
+            }
             foreach ($this->renderers as $renderer) {
                 if ($renderer->supports($block->type)) {
-                    $html .= $renderer->render($block, $context) . "\n";
+                    $html .= $renderer->render($block, $blockContext) . "\n";
                     break;
                 }
             }

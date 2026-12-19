@@ -164,5 +164,31 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
     try {
         apply(localStorage.getItem('dblog_reader_theme') || 'light', localStorage.getItem('dblog_reader_font') || 'md');
     } catch(e){}
+    root.addEventListener('click', function(ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-dblog-copy]') : null;
+        if (!btn) return;
+        var code = btn.getAttribute('data-dblog-copy') || '';
+        if (!code) return;
+        var orig = btn.textContent;
+        var done = function() {
+            btn.textContent = '✅ Copiado!';
+            setTimeout(function(){ btn.textContent = orig; }, 2000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(done).catch(done);
+        } else {
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = code;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            } catch(e){}
+            done();
+        }
+    });
 })();
 </script>

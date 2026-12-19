@@ -221,6 +221,67 @@ final class ContentBlockValidator
                     }
                 }
                 break;
+
+            case 'callout':
+                $cVariant = strtolower(trim((string)($data['variant'] ?? 'tip')));
+                if ($cVariant !== '' && !in_array($cVariant, \DomainSystem\Plugins\domain_blog\Blocks\CalloutBlockRenderer::ALLOWED_VARIANTS, true)) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (callout): variante inválida (use tip, warning, summary ou danger).");
+                }
+                $cText = (string)($data['text'] ?? '');
+                if (mb_strlen($cText, 'UTF-8') > self::MAX_TEXT_LENGTH) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (callout) excede o limite de caracteres.");
+                }
+                break;
+
+            case 'review_verdict':
+                if (isset($data['score']) && trim((string)$data['score']) !== '') {
+                    $sNorm = str_replace(',', '.', trim((string)$data['score']));
+                    if (!is_numeric($sNorm) || (float)$sNorm < 0.0 || (float)$sNorm > 10.0) {
+                        throw new InvalidArgumentException("Bloco #{$pos} (review_verdict): nota deve estar entre 0 e 10.");
+                    }
+                }
+                break;
+
+            case 'comparison_grid':
+                if (isset($data['items']) && !is_array($data['items'])) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (comparison_grid): campo 'items' deve ser uma lista.");
+                }
+                if (is_array($data['items'] ?? null)) {
+                    foreach ($data['items'] as $ci => $cItem) {
+                        if (!is_array($cItem)) {
+                            $cNum = (int)$ci + 1;
+                            throw new InvalidArgumentException("Bloco #{$pos} (comparison_grid): item #{$cNum} malformado.");
+                        }
+                        foreach (['image_url', 'cta_url'] as $uKey) {
+                            $uVal = trim((string)($cItem[$uKey] ?? ''));
+                            if ($uVal !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($uVal) === '') {
+                                $cNum = (int)$ci + 1;
+                                throw new InvalidArgumentException("Bloco #{$pos} (comparison_grid): URL '{$uKey}' inválida no item #{$cNum}.");
+                            }
+                        }
+                    }
+                }
+                break;
+
+            case 'coupon_box':
+                $cpUrl = trim((string)($data['cta_url'] ?? ''));
+                if ($cpUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($cpUrl) === '') {
+                    throw new InvalidArgumentException("Bloco #{$pos} (coupon_box): URL de destino inválida ou insegura.");
+                }
+                break;
+
+            case 'steps':
+                $stepItems = \DomainSystem\Plugins\domain_blog\Blocks\StepsBlockRenderer::parseSteps($data['items'] ?? []);
+                if (count($stepItems) > 30) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (steps): limite máximo de 30 passos excedido.");
+                }
+                break;
+
+            case 'toc':
+                if (isset($data['max_level']) && !is_numeric($data['max_level'])) {
+                    throw new InvalidArgumentException("Bloco #{$pos} (toc): max_level inválido.");
+                }
+                break;
         }
     }
 }
