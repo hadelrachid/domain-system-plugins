@@ -27,6 +27,7 @@ final class BlogBlueprintImporterService implements BlogBlueprintImporterInterfa
         'video',
         'table',
         'product_offer',
+        'affiliate_offer',
         'pros_cons',
         'faq',
         'cta_banner',

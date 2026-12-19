@@ -255,6 +255,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('video')">🎬 Vídeo (YouTube / Vimeo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('table')" style="background: rgba(212,175,55,0.16); border-color: rgba(212,175,55,0.45); color: #fde68a;">📊 Tabela (Medidas / Comparativo)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('product_offer')" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛍️ Card de Oferta (UTM)</button>
+                <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('affiliate_offer')" style="background: rgba(236,72,153,0.18); border-color: rgba(236,72,153,0.45); color: #f9a8d4;">🤝 Card Afiliado (Parceiro)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('pros_cons')">⚖️ Prós &amp; Contras</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('faq')" style="background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: #7dd3fc;">❓ FAQ (Schema.org)</button>
                 <button type="button" class="dblog-tool-btn" onclick="addBlogBlock('cta_banner')" style="background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.45); color: #fcd34d;">⚡ Banner CTA</button>
@@ -524,6 +525,16 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     + '<h3 class="dblog-offer-title">' + esc(d.title) + '</h3>'
                     + (Number(d.price_brl) > 0 ? '<div class="dblog-offer-prices"><span class="dblog-offer-now">R$ ' + Number(d.price_brl).toFixed(2).replace('.', ',') + '</span></div>' : '')
                     + '<span class="dblog-offer-cta">' + esc(d.cta_label || 'Comprar na Loja Oficial →') + '</span></div></div>';
+            } else if (b.type === 'affiliate_offer' && (d.title || '').trim()) {
+                const partner = (d.partner_name || 'Parceiro Oficial').trim();
+                out += '<div class="dblog-offer-card dblog-affiliate-card">'
+                    + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<div class="dblog-offer-media"><img src="' + esc(d.image_url.trim()) + '" alt=""></div>' : '')
+                    + '<div class="dblog-offer-body"><span class="dblog-offer-badge">' + esc(d.badge || ('Parceiro • ' + partner)) + '</span>'
+                    + '<h3 class="dblog-offer-title">' + esc(d.title) + '</h3>'
+                    + ((d.price_label || '').trim() ? '<div class="dblog-offer-prices"><span class="dblog-offer-now">' + esc(d.price_label.trim()) + '</span></div>' : '')
+                    + '<span class="dblog-offer-cta">' + esc(d.cta_label || ('Ver Oferta em ' + partner + ' ↗')) + '</span>'
+                    + ((d.disclosure || '').trim() ? '<p style="margin:8px 0 0;font-size:11px;opacity:.75;">ℹ️ ' + esc(d.disclosure.trim()) + '</p>' : '')
+                    + '</div></div>';
             } else if (b.type === 'pros_cons') {
                 const pros = (Array.isArray(d.pros) ? d.pros : String(d.pros || '').split('\n')).map(x => x.trim()).filter(Boolean);
                 const cons = (Array.isArray(d.cons) ? d.cons : String(d.cons || '').split('\n')).map(x => x.trim()).filter(Boolean);
@@ -722,6 +733,17 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <div><label class="dblog-field-lbl">Preço Por (R$ atual da loja)</label><input type="number" step="0.01" placeholder="92.99" value="${esc(d.price_brl)}" oninput="updBlock(${i},'price_brl',parseFloat(this.value)||0)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div style="grid-column:span 2;"><label class="dblog-field-lbl">Texto do Botão de Compra</label><input type="text" placeholder="Ex: Ver Tamanhos e Comprar Agora →" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                 </div>`;
+            } else if (b.type === 'affiliate_offer') {
+                fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div><label class="dblog-field-lbl">Nome do Produto *</label><input type="text" placeholder="Ex: Fone Bluetooth ANC..." value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Link de Afiliado (https://...) *</label><input type="text" placeholder="https://s.click.aliexpress.com/... ou amzn.to/..." value="${esc(d.affiliate_url)}" oninput="updBlock(${i},'affiliate_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(236,72,153,0.45);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Parceiro / Loja</label><input type="text" placeholder="AliExpress, Amazon Brasil, Mercado Livre..." value="${esc(d.partner_name)}" oninput="updBlock(${i},'partner_name',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">URL da Foto (opcional)</label><input type="text" placeholder="https://... ou /uploads/..." value="${esc(d.image_url)}" oninput="updBlock(${i},'image_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Selo de Destaque</label><input type="text" placeholder="Ex: Parceiro Oficial • AliExpress" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Preço Estimado (texto opcional)</label><input type="text" placeholder="Ex: A partir de R$ 189,90" value="${esc(d.price_label)}" oninput="updBlock(${i},'price_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Texto do Botão</label><input type="text" placeholder="Ex: Ver Oferta no AliExpress ↗" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Aviso de Transparência (SEO / Google)</label><input type="text" value="${esc(d.disclosure)}" oninput="updBlock(${i},'disclosure',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#cbd5e1;padding:8px;border-radius:6px;font-size:12px;"></div>
+                </div>`;
             } else if (b.type === 'pros_cons') {
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                     <textarea rows="3" placeholder="Prós (um por linha)" oninput="updBlock(${i},'pros',this.value)" style="background:#0c1117;border:1px solid rgba(16,185,129,0.4);color:#fff;padding:8px;border-radius:6px;">${esc(Array.isArray(d.pros)?d.pros.join('\n'):d.pros)}</textarea>
@@ -880,6 +902,17 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             initialData = { title: 'Galeria de Fotos (Deslize para ver)', items: '' };
         } else if (type === 'divider') {
             initialData = { variant: 'gold' };
+        } else if (type === 'affiliate_offer') {
+            initialData = {
+                title: '',
+                affiliate_url: '',
+                partner_name: 'AliExpress',
+                image_url: '',
+                badge: 'Link Parceiro • Afiliado',
+                price_label: '',
+                cta_label: 'Ver Oferta no AliExpress ↗',
+                disclosure: 'Link de afiliado: podemos receber uma pequena comissão sem nenhum custo extra para você.'
+            };
         } else if (type === 'table') {
             initialData = {
                 caption: 'Guia de Medidas Reais (em cm)',

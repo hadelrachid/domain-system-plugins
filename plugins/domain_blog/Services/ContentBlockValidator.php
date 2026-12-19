@@ -172,6 +172,21 @@ final class ContentBlockValidator
                 }
                 break;
 
+            case 'affiliate_offer':
+                $aUrl = trim((string)($data['affiliate_url'] ?? ''));
+                if ($aUrl !== '') {
+                    $cleanAff = BlogUrlSanitizer::sanitizeHttpOrLocalPath($aUrl);
+                    if ($cleanAff === '' || preg_match('#^https?://#i', $cleanAff) !== 1) {
+                        $preview = mb_substr(preg_replace('/\s+/', ' ', $aUrl) ?? $aUrl, 0, 60, 'UTF-8');
+                        throw new InvalidArgumentException("Bloco #{$pos} (affiliate_offer): URL de afiliado inválida ou insegura (recebido: \"{$preview}\") — use https://...");
+                    }
+                }
+                $aImg = trim((string)($data['image_url'] ?? ''));
+                if ($aImg !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($aImg) === '') {
+                    throw new InvalidArgumentException("Bloco #{$pos} (affiliate_offer): URL da foto inválida ou insegura.");
+                }
+                break;
+
             case 'cta_banner':
                 $cUrl = trim((string)($data['cta_url'] ?? ''));
                 if ($cUrl !== '' && BlogUrlSanitizer::sanitizeHttpOrLocalPath($cUrl) === '') {
