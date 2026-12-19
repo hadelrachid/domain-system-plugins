@@ -59,7 +59,8 @@ final class HeadingBlockRenderer implements ContentBlockRendererInterface
         if ($slug === '') {
             $slug = 'secao';
         }
-        return 'sec-' . substr($slug, 0, 48);
+        $trimmed = rtrim(substr($slug, 0, 48), '-');
+        return 'sec-' . ($trimmed !== '' ? $trimmed : 'secao');
     }
 
     public function extractStructuredData(ContentBlockDto $block): ?array

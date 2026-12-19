@@ -80,7 +80,7 @@ final class BlogBlockStyleRenderer implements BlockStyleRendererInterface
                 }
                 $escUrl = htmlspecialchars($cleanUrl, ENT_QUOTES, 'UTF-8');
                 $token = "\x00DBLOGLINK" . count($linkTokens) . "\x00";
-                $linkTokens[$token] = '<a href="' . $escUrl . '" rel="noopener" style="color:#059669;font-weight:700;text-decoration:underline;">' . $label . '</a>';
+                $linkTokens[$token] = '<a href="' . $escUrl . '" rel="noopener" class="dblog-inline-link">' . $label . '</a>';
                 return $token;
             },
             $safe

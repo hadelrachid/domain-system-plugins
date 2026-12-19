@@ -53,7 +53,10 @@ final class CtaBannerBlockRenderer implements ContentBlockRendererInterface
         if ($subtitle !== '') {
             $html .= '<p>' . $esc($subtitle) . '</p>';
         }
-        $html .= '<a href="' . $esc($trackedUrl) . '" class="dblog-cta-btn">' . $esc($ctaLabel) . '</a>';
+        $extAttrs = preg_match('#^https?://#i', $trackedUrl) === 1
+            ? ' target="_blank" rel="noopener noreferrer"'
+            : '';
+        $html .= '<a href="' . $esc($trackedUrl) . '" class="dblog-cta-btn"' . $extAttrs . '>' . $esc($ctaLabel) . '</a>';
         $html .= '</section>';
         return $html;
     }

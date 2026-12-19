@@ -426,7 +426,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             const safeUrl = /^(https?:\/\/|\/(?!\/|\\))/i.test(url) ? url : '';
             if (!safeUrl) return label;
             const tok = '\u0000L' + tokens.length + '\u0000';
-            tokens.push('<a href="' + safeUrl + '" target="_blank" rel="noopener" style="color:#059669;font-weight:700;text-decoration:underline;">' + label + '</a>');
+            tokens.push('<a href="' + safeUrl + '" target="_blank" rel="noopener" class="dblog-inline-link">' + label + '</a>');
             return tok;
         });
         s = s.replace(/==([^=\n]+?)==/g, '<mark style="background:#fef08a;color:#0f172a;padding:1px 5px;border-radius:4px;">$1</mark>');
@@ -525,11 +525,17 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     out += '</table></div></figure>';
                 }
             } else if (b.type === 'product_offer' && (d.title || '').trim()) {
+                const pNow = Number(d.price_brl) || 0;
+                const pWas = Number(d.was_price_brl) || 0;
+                const pDisc = (pWas > pNow && pNow > 0) ? Math.round(((pWas - pNow) / pWas) * 100) : 0;
                 out += '<div class="dblog-offer-card">'
                     + (d.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(d.image_url.trim()) ? '<div class="dblog-offer-media"><img src="' + esc(d.image_url.trim()) + '" alt=""></div>' : '')
                     + '<div class="dblog-offer-body"><span class="dblog-offer-badge">' + esc(d.badge || 'Oferta Recomendada') + '</span>'
                     + '<h3 class="dblog-offer-title">' + esc(d.title) + '</h3>'
-                    + (Number(d.price_brl) > 0 ? '<div class="dblog-offer-prices"><span class="dblog-offer-now">R$ ' + Number(d.price_brl).toFixed(2).replace('.', ',') + '</span></div>' : '')
+                    + (pNow > 0 ? '<div class="dblog-offer-prices">'
+                        + (pWas > pNow ? '<span class="dblog-offer-was">R$ ' + pWas.toFixed(2).replace('.', ',') + '</span>' : '')
+                        + (pDisc > 0 ? '<span class="dblog-offer-disc">-' + pDisc + '%</span>' : '')
+                        + '<span class="dblog-offer-now">R$ ' + pNow.toFixed(2).replace('.', ',') + '</span></div>' : '')
                     + '<span class="dblog-offer-cta">' + esc(d.cta_label || 'Comprar na Loja Oficial →') + '</span></div></div>';
             } else if (b.type === 'affiliate_offer' && (d.title || '').trim()) {
                 const partner = (d.partner_name || 'Parceiro Oficial').trim();
@@ -542,14 +548,27 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     + ((d.disclosure || '').trim() ? '<p style="margin:8px 0 0;font-size:11px;opacity:.75;">ℹ️ ' + esc(d.disclosure.trim()) + '</p>' : '')
                     + '</div></div>';
             } else if (b.type === 'review_verdict') {
-                const scoreNum = Math.max(0, Math.min(10, parseFloat(String(d.score || '8.5').replace(',', '.')) || 8.5));
-                const critLines = (Array.isArray(d.criteria) ? d.criteria.map(c => (c.label || '') + ' | ' + (c.score || 8)) : String(d.criteria || '').split('\n')).map(x => x.trim()).filter(Boolean);
-                const critHtml = critLines.map(ln => {
-                    const p = ln.split('|');
-                    const lbl = (p[0] || '').trim();
-                    const sc = Math.max(0, Math.min(10, parseFloat(String(p[1] || '8').replace(',', '.')) || 8));
-                    return '<div class="dblog-verdict-crit"><div class="dblog-verdict-crit-head"><span>' + esc(lbl) + '</span><strong>' + sc.toFixed(1).replace('.', ',') + '/10</strong></div><div class="dblog-verdict-bar"><span style="width:' + Math.round(sc * 10) + '%"></span></div></div>';
-                }).join('');
+                const rawCritList = Array.isArray(d.criteria)
+                    ? d.criteria.map(c => (typeof c === 'string') ? c : ((c.label || c.name || '') + ' | ' + (c.score ?? 8)))
+                    : String(d.criteria || '').split('\n');
+                const parsedCrits = rawCritList.map(x => String(x).trim()).filter(Boolean).map(ln => {
+                    const idx = ln.indexOf('|');
+                    const lbl = (idx >= 0 ? ln.slice(0, idx) : ln).trim();
+                    const rawSc = idx >= 0 ? parseFloat(ln.slice(idx + 1).trim().replace(',', '.')) : 8;
+                    const sc = Number.isFinite(rawSc) ? Math.max(0, Math.min(10, rawSc)) : 8;
+                    return { lbl, sc };
+                }).filter(c => c.lbl !== '');
+                const hasExpScore = d.score !== undefined && d.score !== null && String(d.score).trim() !== '';
+                const parsedExp = hasExpScore ? parseFloat(String(d.score).replace(',', '.')) : NaN;
+                let scoreNum = 8.5;
+                if (Number.isFinite(parsedExp)) {
+                    scoreNum = Math.max(0, Math.min(10, parsedExp));
+                } else if (parsedCrits.length) {
+                    scoreNum = parsedCrits.reduce((acc, c) => acc + c.sc, 0) / parsedCrits.length;
+                }
+                const critHtml = parsedCrits.map(c =>
+                    '<div class="dblog-verdict-crit"><div class="dblog-verdict-crit-head"><span>' + esc(c.lbl) + '</span><strong>' + c.sc.toFixed(1).replace('.', ',') + '/10</strong></div><div class="dblog-verdict-bar"><span style="width:' + Math.round(c.sc * 10) + '%"></span></div></div>'
+                ).join('');
                 out += '<section class="dblog-verdict"><div class="dblog-verdict-top"><div class="dblog-verdict-score"><span class="dblog-verdict-num">' + scoreNum.toFixed(1).replace('.', ',') + '</span><span class="dblog-verdict-max">/ 10</span></div><div class="dblog-verdict-meta">'
                     + ((d.badge || '').trim() ? '<span class="dblog-verdict-badge">🏆 ' + esc(d.badge.trim()) + '</span>' : '')
                     + '<h3 class="dblog-verdict-title">' + esc(d.title || 'Veredito Final') + '</h3>'
@@ -561,14 +580,15 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     out += '<section class="dblog-compare-wrap">'
                         + ((d.title || '').trim() ? '<h3 class="dblog-compare-title">⚔️ ' + esc(d.title.trim()) + '</h3>' : '')
                         + '<div class="dblog-compare-grid">' + validCards.map(it => {
-                            const hls = (Array.isArray(it.highlights) ? it.highlights : String(it.highlights || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                            const hls = (Array.isArray(it.highlights) ? it.highlights : String(it.highlights || '').split('\n')).map(x => String(x).trim()).filter(Boolean);
                             return '<article class="dblog-compare-card">'
                                 + ((it.badge || '').trim() ? '<span class="dblog-compare-badge">' + esc(it.badge.trim()) + '</span>' : '')
                                 + (it.image_url && /^(https?:\/\/|\/(?!\/|\\))/i.test(it.image_url.trim()) ? '<div class="dblog-compare-media"><img src="' + esc(it.image_url.trim()) + '" alt=""></div>' : '')
                                 + '<h4 class="dblog-compare-name">' + esc(it.name) + '</h4>'
                                 + ((it.price_label || '').trim() ? '<div class="dblog-compare-price">' + esc(it.price_label.trim()) + '</div>' : '')
                                 + (hls.length ? '<ul class="dblog-compare-list">' + hls.map(h => '<li>✓ ' + esc(h) + '</li>').join('') + '</ul>' : '')
-                                + '<span class="dblog-compare-cta">' + esc(it.cta_label || 'Ver Oferta') + ' →</span></article>';
+                                + ((it.cta_url || '').trim() ? '<span class="dblog-compare-cta">' + esc(it.cta_label || 'Ver Oferta') + ' →</span>' : '')
+                                + '</article>';
                         }).join('') + '</div></section>';
                 }
             } else if (b.type === 'coupon_box' && ((d.code || '').trim() || (d.title || '').trim())) {
@@ -585,17 +605,19 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 const cIcons = { tip: '💡', warning: '⚠️', summary: '✅', danger: '🚫' };
                 const cDefs = { tip: 'Dica', warning: 'Atenção', summary: 'Resumo Rápido', danger: 'Cuidado' };
                 out += '<aside class="dblog-callout dblog-callout--' + cv + '"><div class="dblog-callout-head"><span>' + cIcons[cv] + '</span><strong class="dblog-callout-title">' + esc((d.title || '').trim() || cDefs[cv]) + '</strong></div>'
-                    + ((d.text || '').trim() ? '<div class="dblog-callout-body"><p class="dblog-paragraph">' + esc(d.text.trim()).replace(/\n/g, '<br>') + '</p></div>' : '') + '</aside>';
+                    + ((d.text || '').trim() ? '<div class="dblog-callout-body">' + renderMarkdownBlockPreview(d.text.trim(), '') + '</div>' : '') + '</aside>';
             } else if (b.type === 'steps') {
-                const stLines = (Array.isArray(d.items) ? d.items.map(s => (s.title || '') + ' | ' + (s.description || '')) : String(d.items || '').split('\n')).map(x => x.trim()).filter(Boolean);
+                const stLines = (Array.isArray(d.items) ? d.items.map(s => (typeof s === 'string') ? s : ((s.title || '') + (s.description || s.text ? ' | ' + (s.description || s.text) : ''))) : String(d.items || '').split('\n')).map(x => String(x).trim()).filter(Boolean);
                 if (stLines.length) {
                     out += '<section class="dblog-steps">'
                         + ((d.title || '').trim() ? '<h3 class="dblog-steps-heading">📋 ' + esc(d.title.trim()) + '</h3>' : '')
                         + '<ol class="dblog-steps-list">' + stLines.map((ln, si) => {
-                            const p = ln.split('|');
+                            const sepIdx = ln.indexOf('|');
+                            const stTitle = (sepIdx >= 0 ? ln.slice(0, sepIdx) : ln).trim();
+                            const stDesc = (sepIdx >= 0 ? ln.slice(sepIdx + 1) : '').trim();
                             return '<li class="dblog-step-item"><span class="dblog-step-num">' + (si + 1) + '</span><div class="dblog-step-body">'
-                                + ((p[0] || '').trim() ? '<strong class="dblog-step-title">' + esc(p[0].trim()) + '</strong>' : '')
-                                + ((p[1] || '').trim() ? '<p class="dblog-step-desc">' + esc(p[1].trim()) + '</p>' : '')
+                                + (stTitle ? '<strong class="dblog-step-title">' + esc(stTitle) + '</strong>' : '')
+                                + (stDesc ? '<p class="dblog-step-desc">' + esc(stDesc) + '</p>' : '')
                                 + '</div></li>';
                         }).join('') + '</ol></section>';
                 }
@@ -613,9 +635,12 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     + '<div class="dblog-cons"><strong>Pontos de Atenção</strong><ul>' + cons.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>'
                     + '</div>';
             } else if (b.type === 'faq' && Array.isArray(d.items)) {
-                out += '<div class="dblog-faq">' + d.items.filter(it => (it.q || '').trim()).map(it =>
-                    '<details open class="dblog-faq-item"><summary>' + esc(it.q) + '</summary><p>' + esc(it.a || '') + '</p></details>'
-                ).join('') + '</div>';
+                const faqValid = d.items.filter(it => ((it.q || it.question) || '').trim());
+                if (faqValid.length) {
+                    out += '<div class="dblog-faq"><h3 class="dblog-faq-title">Perguntas Frequentes</h3>' + faqValid.map(it =>
+                        '<details open class="dblog-faq-item"><summary>' + esc(it.q || it.question) + '</summary><p>' + esc(it.a || it.answer || '') + '</p></details>'
+                    ).join('') + '</div>';
+                }
             } else if (b.type === 'cta_banner' && (d.title || '').trim()) {
                 out += '<div class="dblog-cta-banner"' + stAttr + '><h3>' + esc(d.title) + '</h3>'
                     + (d.subtitle ? '<p>' + esc(d.subtitle) + '</p>' : '')
@@ -805,8 +830,8 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 </div>`;
             } else if (b.type === 'affiliate_offer') {
                 const knownPartners = ['AliExpress', 'Amazon Brasil', 'Mercado Livre', 'Shopee', 'Magalu', 'Shein', 'Hotmart', 'Eduzz', 'Monetizze', 'Kiwify'];
-                const curPartner = (d.partner_name || 'AliExpress').trim();
-                const isKnownPartner = knownPartners.includes(curPartner);
+                const curPartner = (typeof d.partner_name === 'string') ? d.partner_name.trim() : 'AliExpress';
+                const isKnownPartner = curPartner !== '' && knownPartners.includes(curPartner);
                 const selPartner = isKnownPartner ? curPartner : '__other__';
                 const partnerOpts = knownPartners.map(p => `<option value="${esc(p)}" ${selPartner===p?'selected':''}>${esc(p)}</option>`).join('')
                     + `<option value="__other__" ${selPartner==='__other__'?'selected':''}>Outro (personalizado)</option>`;
@@ -827,7 +852,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <div><label class="dblog-field-lbl">Aviso de Transparência (SEO / Google)</label><input type="text" value="${esc(d.disclosure)}" oninput="updBlock(${i},'disclosure',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#cbd5e1;padding:8px;border-radius:6px;font-size:12px;"></div>
                 </div>`;
             } else if (b.type === 'review_verdict') {
-                const critText = Array.isArray(d.criteria) ? d.criteria.map(c => (c.label || '') + ' | ' + (c.score ?? 8)).join('\n') : (d.criteria || '');
+                const critText = Array.isArray(d.criteria) ? d.criteria.map(c => (typeof c === 'string') ? c : ((c.label || c.name || '') + ' | ' + (c.score ?? 8))).join('\n') : (d.criteria || '');
                 fields = `<div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
                     <div><label class="dblog-field-lbl">Título do Veredito</label><input type="text" placeholder="Veredito Final" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(212,175,55,0.45);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div><label class="dblog-field-lbl">Nota Geral (0 a 10)</label><input type="number" step="0.1" min="0" max="10" placeholder="8.8" value="${esc(d.score)}" oninput="updBlock(${i},'score',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(212,175,55,0.45);color:#fde68a;font-weight:800;padding:8px;border-radius:6px;"></div>
@@ -876,7 +901,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <div style="grid-column:span 2;"><label class="dblog-field-lbl">Texto do Destaque (aceita **negrito** e listas)</label><textarea rows="3" placeholder="Escreva a dica, aviso ou resumo rápido..." oninput="updBlock(${i},'text',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(d.text)}</textarea></div>
                 </div>`;
             } else if (b.type === 'steps') {
-                const stText = Array.isArray(d.items) ? d.items.map(s => (s.title || '') + (s.description ? ' | ' + s.description : '')).join('\n') : (d.items || '');
+                const stText = Array.isArray(d.items) ? d.items.map(s => (typeof s === 'string') ? s : ((s.title || '') + ((s.description || s.text) ? ' | ' + (s.description || s.text) : ''))).join('\n') : (d.items || '');
                 fields = `<div style="display:grid;gap:8px;">
                     <div><label class="dblog-field-lbl">Título do Tutorial (opcional)</label><input type="text" placeholder="Ex: Como configurar em 3 passos" value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(45,212,191,0.45);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div><label class="dblog-field-lbl">Passos (um por linha no formato: Título do Passo | Descrição)</label><textarea rows="4" placeholder="Conecte na energia | Use o adaptador incluso na caixa.&#10;Ligue o cabo HDMI | Conecte no monitor ou TV.&#10;Configure o Wi-Fi | Escolha sua rede 5GHz para máxima velocidade." oninput="updBlock(${i},'items',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;">${esc(stText)}</textarea></div>
@@ -917,10 +942,10 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 const items = (Array.isArray(d.items) && d.items.length) ? d.items : [{q:'',a:''}];
                 fields = items.map((it, qi) => `<div style="margin-bottom:8px;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px;">
                     <div style="display:flex;gap:6px;margin-bottom:5px;">
-                        <input type="text" placeholder="Pergunta #${qi+1}..." value="${esc(it.q)}" oninput="updFaq(${i},${qi},'q',this.value)" style="flex:1;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
+                        <input type="text" placeholder="Pergunta #${qi+1}..." value="${esc(it.q ?? it.question ?? '')}" oninput="updFaq(${i},${qi},'q',this.value)" style="flex:1;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">
                         ${items.length > 1 ? `<button type="button" onclick="removeFaqItem(${i},${qi})" style="background:rgba(239,68,68,0.2);border:none;color:#fca5a5;padding:0 9px;border-radius:6px;cursor:pointer;" title="Remover pergunta">✕</button>` : ''}
                     </div>
-                    <textarea rows="2" placeholder="Resposta #${qi+1}..." oninput="updFaq(${i},${qi},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(it.a)}</textarea>
+                    <textarea rows="2" placeholder="Resposta #${qi+1}..." oninput="updFaq(${i},${qi},'a',this.value)" style="width:100%;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;box-sizing:border-box;">${esc(it.a ?? it.answer ?? '')}</textarea>
                 </div>`).join('') + `<button type="button" onclick="addFaqItem(${i})" style="background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;padding:5px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;">+ Adicionar Pergunta</button>`;
             }
             const selCls = (selectedIndex === i) ? ' dblog-block-selected' : '';
@@ -1115,7 +1140,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             setTimeout(function () { el.classList.remove('dblog-block-cloned'); }, 700);
         }
     };
-    window.updBlock = function (i, k, v) { blocks[i].data[k] = v; syncJson(); };
+    window.updBlock = function (i, k, v) { if (!blocks[i].data) blocks[i].data = {}; blocks[i].data[k] = v; syncJson(); };
     window.updAffiliatePartner = function (i, val) {
         const d = blocks[i].data || (blocks[i].data = {});
         if (val === '__other__') {
@@ -1360,8 +1385,8 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         }
         list.innerHTML = extraCarouselImages.map((u, idx) =>
             '<div style="display:flex;align-items:center;gap:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:5px 8px;">'
-            + '<img src="' + escHtml(u) + '" alt="" style="width:32px;height:32px;object-fit:cover;border-radius:4px;background:#0c1117;flex-shrink:0;" onerror="this.style.display=\'none\'">'
-            + '<span style="flex:1;font-size:11.5px;color:#e2e8f0;word-break:break-all;">' + escHtml(u) + '</span>'
+            + '<img src="' + esc(u) + '" alt="" style="width:32px;height:32px;object-fit:cover;border-radius:4px;background:#0c1117;flex-shrink:0;" onerror="this.style.display=\'none\'">'
+            + '<span style="flex:1;font-size:11.5px;color:#e2e8f0;word-break:break-all;">' + esc(u) + '</span>'
             + '<button type="button" onclick="dblogRemoveExtraImage(' + idx + ')" title="Remover" style="background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">✕</button>'
             + '</div>'
         ).join('');

@@ -21,7 +21,7 @@ final class StepsBlockRenderer implements ContentBlockRendererInterface
      * @param mixed $raw
      * @return list<array{title: string, description: string}>
      */
-    public static function parseSteps(mixed $raw): array
+    public static function parseSteps(mixed $raw, ?int $limit = 30): array
     {
         $steps = [];
         if (is_string($raw)) {
@@ -55,7 +55,7 @@ final class StepsBlockRenderer implements ContentBlockRendererInterface
             }
         }
 
-        return array_slice($steps, 0, 30);
+        return $limit !== null ? array_slice($steps, 0, $limit) : $steps;
     }
 
     public function render(ContentBlockDto $block, array $context = []): string

@@ -19,7 +19,7 @@ final class BlogReadingTimeCalculator
      *
      * @var list<string>
      */
-    private const IGNORED_KEYS = ['url', 'image', 'product_url', 'cta_url', 'level', 'sku', 'price', 'badge', 'style', 'product_ref'];
+    private const IGNORED_KEYS = ['url', 'image', 'image_url', 'product_url', 'affiliate_url', 'cta_url', 'level', 'max_level', 'variant', 'score', 'sku', 'price', 'badge', 'style', 'product_ref'];
 
     public function estimateMinutes(BlogPostDto $post): int
     {

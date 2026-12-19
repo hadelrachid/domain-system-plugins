@@ -169,10 +169,12 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
         if (!btn) return;
         var code = btn.getAttribute('data-dblog-copy') || '';
         if (!code) return;
-        var orig = btn.textContent;
+        if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+        var orig = btn.dataset.origLabel;
         var done = function() {
             btn.textContent = '✅ Copiado!';
-            setTimeout(function(){ btn.textContent = orig; }, 2000);
+            if (btn._copyTimer) clearTimeout(btn._copyTimer);
+            btn._copyTimer = setTimeout(function(){ btn.textContent = orig; }, 2000);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(code).then(done).catch(done);

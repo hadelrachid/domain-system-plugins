@@ -63,7 +63,7 @@ final class AffiliateOfferBlockRenderer implements ContentBlockRendererInterface
         }
         $html .= '<a class="dblog-offer-cta" href="' . $esc($safeUrl) . '" target="_blank" rel="sponsored nofollow noopener noreferrer">' . $esc($ctaLabel) . '</a>';
         if ($disclosure !== '') {
-            $html .= '<p class="dblog-affiliate-disclosure" style="margin: 10px 0 0; font-size: 11.5px; opacity: 0.78; line-height: 1.45;">ℹ️ ' . $esc($disclosure) . '</p>';
+            $html .= '<p class="dblog-affiliate-disclosure">ℹ️ ' . $esc($disclosure) . '</p>';
         }
         $html .= '</div></aside>';
 

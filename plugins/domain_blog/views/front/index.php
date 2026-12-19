@@ -40,7 +40,7 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
 
     .dblog-hero {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
         background: #141a24;
         color: #f8fafc;
         border: 1.5px solid rgba(255,255,255,0.1);

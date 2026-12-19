@@ -271,7 +271,7 @@ final class ContentBlockValidator
                 break;
 
             case 'steps':
-                $stepItems = \DomainSystem\Plugins\domain_blog\Blocks\StepsBlockRenderer::parseSteps($data['items'] ?? []);
+                $stepItems = \DomainSystem\Plugins\domain_blog\Blocks\StepsBlockRenderer::parseSteps($data['items'] ?? [], 31);
                 if (count($stepItems) > 30) {
                     throw new InvalidArgumentException("Bloco #{$pos} (steps): limite máximo de 30 passos excedido.");
                 }

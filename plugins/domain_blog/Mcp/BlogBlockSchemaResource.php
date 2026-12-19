@@ -9,7 +9,7 @@ use DomainSystem\Plugins\domain_mcp\Contracts\McpResourceInterface;
 use DomainSystem\Plugins\domain_mcp\DTO\McpAuthContext;
 
 /**
- * Resource MCP que expõe a especificação formal dos 11 blocos do DomainBlog (`domain_blog.blueprint.v1`).
+ * Resource MCP que expõe a especificação formal dos 18 blocos do DomainBlog (`domain_blog.blueprint.v1`).
  */
 final class BlogBlockSchemaResource implements McpResourceInterface
 {
@@ -32,7 +32,7 @@ final class BlogBlockSchemaResource implements McpResourceInterface
 
     public function getDescription(): string
     {
-        return 'Especificação oficial domain_blog.blueprint.v1 contendo os 11 tipos de blocos aceitos pelo DomainBlog.';
+        return 'Especificação oficial domain_blog.blueprint.v1 contendo os 18 tipos de blocos aceitos pelo DomainBlog.';
     }
 
     public function getMimeType(): string
@@ -59,10 +59,10 @@ final class BlogBlockSchemaResource implements McpResourceInterface
                 'paragraph'      => ['text' => 'string'],
                 'divider'        => [],
                 'image'          => ['url' => 'https://... ou /...', 'alt' => 'string', 'caption' => 'string'],
-                'image_carousel' => ['items' => [['url' => 'string', 'alt' => 'string', 'title' => 'string']]],
-                'video'          => ['url' => 'YouTube/Vimeo URL', 'caption' => 'string'],
-                'table'          => ['headers' => ['string'], 'rows' => [['string']]],
-                'product_offer'   => ['title' => 'string', 'price' => 'float', 'old_price' => 'float', 'image_url' => 'string', 'cta_text' => 'string', 'product_url' => 'string', 'badge' => 'string'],
+                'image_carousel'  => ['title' => 'string', 'items' => [['url' => 'string', 'caption' => 'string']]],
+                'video'           => ['url' => 'YouTube/Vimeo URL', 'caption' => 'string'],
+                'table'           => ['caption' => 'string', 'headers' => ['string'], 'rows' => [['string']]],
+                'product_offer'   => ['title' => 'string', 'price_brl' => 'float', 'was_price_brl' => 'float', 'image_url' => 'string', 'cta_label' => 'string', 'product_url' => 'string', 'badge' => 'string'],
                 'affiliate_offer' => ['title' => 'string', 'affiliate_url' => 'https://...', 'partner_name' => 'AliExpress|Amazon|Mercado Livre|Shopee|Hotmart|Eduzz|Monetizze|Kiwify|...', 'image_url' => 'string', 'badge' => 'string', 'price_label' => 'string', 'cta_label' => 'string', 'disclosure' => 'string'],
                 'review_verdict'  => ['title' => 'string', 'score' => '0..10', 'badge' => 'string', 'summary' => 'string', 'criteria' => [['label' => 'string', 'score' => '0..10']]],
                 'comparison_grid' => ['title' => 'string', 'items' => [['name' => 'string', 'badge' => 'string', 'image_url' => 'string', 'price_label' => 'string', 'highlights' => ['string'], 'cta_label' => 'string', 'cta_url' => 'string']]],
@@ -71,8 +71,8 @@ final class BlogBlockSchemaResource implements McpResourceInterface
                 'steps'           => ['title' => 'string', 'items' => [['title' => 'string', 'description' => 'string']]],
                 'toc'             => ['title' => 'string', 'max_level' => '2|3|4'],
                 'pros_cons'       => ['pros' => ['string'], 'cons' => ['string']],
-                'faq'            => ['items' => [['question' => 'string', 'answer' => 'string']]],
-                'cta_banner'     => ['title' => 'string', 'subtitle' => 'string', 'button_text' => 'string', 'button_url' => 'string'],
+                'faq'             => ['items' => [['q' => 'string', 'a' => 'string']]],
+                'cta_banner'      => ['title' => 'string', 'subtitle' => 'string', 'cta_label' => 'string', 'cta_url' => 'string'],
             ],
             'prompt_guidelines' => $this->promptKitBuilder->buildPrompt(null, '', []),
         ];

@@ -474,10 +474,10 @@ final class BlogAdminController
         $detailsSuffix = $details !== [] ? ' (' . implode(' · ', $details) . ')' : '';
 
         $msg = $productFound
-            ? "📋 Prompt Kit copiado com os dados reais do produto + manual dos 11 blocos{$detailsSuffix}! Cole no ChatGPT, Gemini, Claude ou DeepSeek."
+            ? "📋 Prompt Kit copiado com os dados reais do produto + manual dos 18 blocos{$detailsSuffix}! Cole no ChatGPT, Gemini, Claude ou DeepSeek."
             : ($productUrl !== ''
                 ? "📋 Prompt Kit copiado em modo livre{$detailsSuffix} (link não encontrado no catálogo local). Cole na sua IA preferida!"
-                : "📋 Prompt Kit editorial copiado com o manual dos 11 blocos{$detailsSuffix}! Cole na sua IA preferida e traga o JSON de volta.");
+                : "📋 Prompt Kit editorial copiado com o manual dos 18 blocos{$detailsSuffix}! Cole na sua IA preferida e traga o JSON de volta.");
 
         return new JsonResponse([
             'success'            => true,

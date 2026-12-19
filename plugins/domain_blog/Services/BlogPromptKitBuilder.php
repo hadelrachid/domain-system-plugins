@@ -129,9 +129,16 @@ Cada item em "blocks" DEVE ser {"type": "...", "data": {...}} seguindo um destes
 6. "video": {"url": "URL oficial YouTube ou Vimeo", "caption": "Legenda/título do vídeo"}
 7. "table": {"caption": "Título da tabela", "headers": ["Coluna 1", "Coluna 2"], "rows": [["Valor 1", "Valor 2"]]}
 8. "product_offer": {"title": "Nome do produto", "product_url": "URL EXATA do produto", "image_url": "URL EXATA da foto principal", "badge": "Selo", "was_price_brl": 0.0, "price_brl": 0.0, "cta_label": "Ver Tamanhos e Comprar Agora →"}
-9. "pros_cons": {"pros": ["Ponto positivo 1", "..."], "cons": ["Ponto de atenção 1", "..."]}
-10. "faq": {"items": [{"q": "Pergunta frequente de comprador?", "a": "Resposta clara e direta."}]}
-11. "cta_banner": {"title": "Chamada final", "subtitle": "Subtítulo persuasivo", "cta_label": "Garantir Oferta na Loja →", "cta_url": "URL EXATA do produto"}
+9. "affiliate_offer": {"title": "Nome do produto", "affiliate_url": "https://...", "partner_name": "AliExpress|Amazon Brasil|Mercado Livre|Shopee|Hotmart|Eduzz|Monetizze|Kiwify", "image_url": "URL opcional", "badge": "Parceiro • AliExpress", "price_label": "A partir de R$ 189,90", "cta_label": "Ver Oferta ↗"}
+10. "review_verdict": {"title": "Veredito Final", "score": 8.8, "badge": "Melhor Custo-Benefício", "summary": "Resumo direto", "criteria": [{"label": "Custo-Benefício", "score": 9.5}]}
+11. "comparison_grid": {"title": "Qual escolher?", "items": [{"name": "Modelo A", "badge": "Melhor Geral", "price_label": "R$ 199,90", "highlights": ["Destaque 1", "Destaque 2"], "cta_label": "Ver Oferta", "cta_url": "/produto/... ou https://..."}]}
+12. "coupon_box": {"code": "CUPOM10", "title": "10% OFF", "description": "Regra do cupom", "expires_label": "Por tempo limitado", "cta_label": "Usar Cupom", "cta_url": "URL opcional"}
+13. "callout": {"variant": "tip" | "warning" | "summary" | "danger", "title": "Título opcional", "text": "Texto com **negrito** ou listas"}
+14. "steps": {"title": "Passo a Passo", "items": [{"title": "Passo 1", "description": "Descrição clara"}]}
+15. "toc": {"title": "Neste artigo", "max_level": 3}
+16. "pros_cons": {"pros": ["Ponto positivo 1", "..."], "cons": ["Ponto de atenção 1", "..."]}
+17. "faq": {"items": [{"q": "Pergunta frequente de comprador?", "a": "Resposta clara e direta."}]}
+18. "cta_banner": {"title": "Chamada final", "subtitle": "Subtítulo persuasivo", "cta_label": "Garantir Oferta na Loja →", "cta_url": "URL EXATA do produto"}
 
 === REGRAS OBRIGATÓRIAS ===
 {$extraRule}
