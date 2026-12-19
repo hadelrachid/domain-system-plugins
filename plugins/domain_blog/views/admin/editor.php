@@ -734,14 +734,26 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                     <div style="grid-column:span 2;"><label class="dblog-field-lbl">Texto do Botão de Compra</label><input type="text" placeholder="Ex: Ver Tamanhos e Comprar Agora →" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                 </div>`;
             } else if (b.type === 'affiliate_offer') {
+                const knownPartners = ['AliExpress', 'Amazon Brasil', 'Mercado Livre', 'Shopee', 'Magalu', 'Shein', 'Hotmart', 'Eduzz', 'Monetizze', 'Kiwify'];
+                const curPartner = (d.partner_name || 'AliExpress').trim();
+                const isKnownPartner = knownPartners.includes(curPartner);
+                const selPartner = isKnownPartner ? curPartner : '__other__';
+                const partnerOpts = knownPartners.map(p => `<option value="${esc(p)}" ${selPartner===p?'selected':''}>${esc(p)}</option>`).join('')
+                    + `<option value="__other__" ${selPartner==='__other__'?'selected':''}>Outro (personalizado)</option>`;
                 fields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                     <div><label class="dblog-field-lbl">Nome do Produto *</label><input type="text" placeholder="Ex: Fone Bluetooth ANC..." value="${esc(d.title)}" oninput="updBlock(${i},'title',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div><label class="dblog-field-lbl">Link de Afiliado (https://...) *</label><input type="text" placeholder="https://s.click.aliexpress.com/... ou amzn.to/..." value="${esc(d.affiliate_url)}" oninput="updBlock(${i},'affiliate_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(236,72,153,0.45);color:#fff;padding:8px;border-radius:6px;"></div>
-                    <div><label class="dblog-field-lbl">Parceiro / Loja</label><input type="text" placeholder="AliExpress, Amazon Brasil, Mercado Livre..." value="${esc(d.partner_name)}" oninput="updBlock(${i},'partner_name',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div>
+                        <label class="dblog-field-lbl">Parceiro / Programa de Afiliado</label>
+                        <select onchange="updAffiliatePartner(${i}, this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(236,72,153,0.45);color:#f9a8d4;padding:8px;border-radius:6px;font-weight:700;">
+                            ${partnerOpts}
+                        </select>
+                        ${selPartner === '__other__' ? `<input type="text" placeholder="Digite o nome do parceiro..." value="${esc(isKnownPartner ? '' : curPartner)}" oninput="updBlock(${i},'partner_name',this.value)" style="width:100%;margin-top:6px;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.18);color:#fff;padding:7px 8px;border-radius:6px;">` : ''}
+                    </div>
                     <div><label class="dblog-field-lbl">URL da Foto (opcional)</label><input type="text" placeholder="https://... ou /uploads/..." value="${esc(d.image_url)}" oninput="updBlock(${i},'image_url',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
-                    <div><label class="dblog-field-lbl">Selo de Destaque</label><input type="text" placeholder="Ex: Parceiro Oficial • AliExpress" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Selo de Destaque</label><input type="text" placeholder="Ex: Parceiro Oficial • Shopee" value="${esc(d.badge)}" oninput="updBlock(${i},'badge',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div><label class="dblog-field-lbl">Preço Estimado (texto opcional)</label><input type="text" placeholder="Ex: A partir de R$ 189,90" value="${esc(d.price_label)}" oninput="updBlock(${i},'price_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
-                    <div><label class="dblog-field-lbl">Texto do Botão</label><input type="text" placeholder="Ex: Ver Oferta no AliExpress ↗" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
+                    <div><label class="dblog-field-lbl">Texto do Botão</label><input type="text" placeholder="Ex: Ver Oferta na Shopee ↗" value="${esc(d.cta_label)}" oninput="updBlock(${i},'cta_label',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px;border-radius:6px;"></div>
                     <div><label class="dblog-field-lbl">Aviso de Transparência (SEO / Google)</label><input type="text" value="${esc(d.disclosure)}" oninput="updBlock(${i},'disclosure',this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.15);color:#cbd5e1;padding:8px;border-radius:6px;font-size:12px;"></div>
                 </div>`;
             } else if (b.type === 'pros_cons') {
@@ -938,6 +950,22 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         }
     };
     window.updBlock = function (i, k, v) { blocks[i].data[k] = v; syncJson(); };
+    window.updAffiliatePartner = function (i, val) {
+        const d = blocks[i].data || (blocks[i].data = {});
+        if (val === '__other__') {
+            d.partner_name = '';
+        } else {
+            d.partner_name = val;
+            if (!d.badge || /^Link Parceiro|^Parceiro/i.test(String(d.badge).trim())) {
+                d.badge = 'Parceiro • ' + val;
+            }
+            if (!d.cta_label || /^Ver Oferta /i.test(String(d.cta_label).trim())) {
+                const prep = ['Shopee', 'Amazon Brasil', 'Shein', 'Magalu', 'Hotmart', 'Eduzz', 'Monetizze', 'Kiwify'].includes(val) ? 'na ' : 'no ';
+                d.cta_label = 'Ver Oferta ' + prep + val + ' ↗';
+            }
+        }
+        renderBlocks();
+    };
     window.updStyle = function (i, k, v) {
         if (!blocks[i].data.style || typeof blocks[i].data.style !== 'object') blocks[i].data.style = {};
         if (v === '') {
