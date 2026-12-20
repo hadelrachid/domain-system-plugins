@@ -178,9 +178,31 @@ class AiProductEnricherService implements AiProductEnricherInterface
 
     public function generateSalesCopy(string $rawDescription, array $attributes = []): string
     {
-        $cleanText = strip_tags($rawDescription);
-        $cleanText = (string)preg_replace('/\s+/', ' ', $cleanText);
-        $summary = mb_substr(trim($cleanText), 0, 320);
+        // Insere quebras de linha entre tags de bloco antes do strip_tags para nunca grudar frases/títulos
+        $spaced = (string)preg_replace('/<\/(?:p|div|li|h[1-6]|tr|section|article)>|<br\s*\/?>/i', "\n", $rawDescription);
+        $spaced = (string)preg_replace('/<(?:p|div|li|h[1-6])\b[^>]*>/i', "\n", $spaced);
+        $cleanText = html_entity_decode(strip_tags($spaced), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lines = array_values(array_filter(array_map(
+            static fn (string $l): string => trim((string)preg_replace('/[ \t]+/', ' ', $l)),
+            preg_split('/\r?\n/', $cleanText) ?: []
+        ), static fn (string $l): bool => $l !== ''));
+        $joined = implode("\n", $lines);
+
+        $wasTruncated = false;
+        if (mb_strlen($joined, 'UTF-8') > 900) {
+            $wasTruncated = true;
+            $slice = mb_substr($joined, 0, 900, 'UTF-8');
+            $lastBreak = max(
+                (int)mb_strrpos($slice, "\n", 0, 'UTF-8'),
+                (int)mb_strrpos($slice, '. ', 0, 'UTF-8'),
+                (int)mb_strrpos($slice, ' ', 0, 'UTF-8')
+            );
+            if ($lastBreak >= 500) {
+                $slice = mb_substr($slice, 0, $lastBreak + 1, 'UTF-8');
+            }
+            $joined = rtrim($slice, " \t\n\r,;-–—");
+        }
+        $summary = nl2br(htmlspecialchars($joined, ENT_QUOTES, 'UTF-8'), false) . ($wasTruncated ? '...' : '');
 
         $specsHtml = '';
         if (!empty($attributes)) {
@@ -232,7 +254,7 @@ class AiProductEnricherService implements AiProductEnricherInterface
         return <<<HTML
 <div class="domain-drop-product-description" style="font-size:14px; line-height:1.7; color:var(--text-main, #cbd5e1);">
     <p style="font-size:15px; font-weight:500; color:#fff; margin-bottom:16px;">
-        {$summary}...
+        {$summary}
     </p>
 
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin:20px 0;">

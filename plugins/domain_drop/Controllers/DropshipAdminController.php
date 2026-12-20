@@ -905,12 +905,18 @@ class DropshipAdminController
             return Response::redirect($baseUrl . '/admin/dropship');
         }
 
-        // 0. Título e Subtítulo Editáveis (SEO & Google Ads)
+        // 0. Título, Subtítulo e Descrição Editáveis (SEO & Google Ads)
         $rawTitle = trim((string)$request->input('title', ''));
         $rawSubtitle = trim((string)$request->input('subtitle', ''));
+        $hasDescriptionInput = $request->input('description', null) !== null;
+        $rawDescriptionInput = $hasDescriptionInput ? trim((string)$request->input('description', '')) : null;
         $finalTitle = $product->title;
         if ($rawTitle !== '') {
             $finalTitle = mb_substr($rawTitle, 0, 255);
+        }
+        $finalDescription = $product->description;
+        if ($rawDescriptionInput !== null && $rawDescriptionInput !== '') {
+            $finalDescription = mb_substr($rawDescriptionInput, 0, 20000);
         }
 
         // 1. Processamento e higienização de Tamanhos
@@ -1200,6 +1206,9 @@ class DropshipAdminController
         if ($finalTitle !== $product->title) {
             $attributes['manual_overrides']['title'] = $overrideNow;
         }
+        if ($finalDescription !== $product->description) {
+            $attributes['manual_overrides']['description'] = $overrideNow;
+        }
 
         $updatedProduct = new DropshipProductDto(
             aliexpressId: $product->aliexpressId,
@@ -1210,7 +1219,7 @@ class DropshipAdminController
             mainImageUrl: $product->mainImageUrl,
             images: $product->images,
             category: $product->category,
-            description: $product->description,
+            description: $finalDescription,
             rating: $product->rating,
             ordersCount: $product->ordersCount,
             attributes: $attributes,
@@ -1233,6 +1242,7 @@ class DropshipAdminController
                 'product_id'          => $productId,
                 'title'               => $finalTitle,
                 'subtitle'            => $attributes['subtitle'] ?? '',
+                'description'         => $finalDescription,
                 'sizes'               => $cleanSizes,
                 'colors'              => $cleanColors,
                 'voltages'            => $cleanVoltages,

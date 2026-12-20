@@ -1600,6 +1600,15 @@
                         </div>
                         <input type="text" id="configProductSubtitle" maxlength="255" oninput="updateSubtitleCharCount(this.value)" placeholder="Ex: Alta sucção 120W com filtro HEPA lavável e bicos multifunção..." style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.3); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12.5px; outline: none;">
                     </div>
+
+                    <!-- Informações Gerais & Descrição -->
+                    <div style="margin-top: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                            <label for="configProductDescription" style="font-size: 12px; font-weight: 600; color: #cbd5e1;">📝 Informações Gerais &amp; Descrição (aceita texto simples ou **Markdown**):</label>
+                            <span style="font-size: 10.5px; color: #6ee7b7;">Blindado contra sobrescrita</span>
+                        </div>
+                        <textarea id="configProductDescription" rows="5" placeholder="Descreva os benefícios, materiais e detalhes reais do produto (uma linha por tópico ou parágrafo)..." style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.3); border: 1px solid rgba(96, 165, 250, 0.25); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 12.5px; line-height: 1.5; resize: vertical; outline: none;"></textarea>
+                    </div>
                 </div>
 
                 <!-- 1. BLOCO DE TAMANHOS (TAGS) -->
@@ -2394,6 +2403,7 @@
                 'id'                 => (int)$p->id,
                 'title'              => (string)$p->title,
                 'subtitle'           => (string)($p->attributes['subtitle'] ?? ($p->attributes['subtitulo'] ?? '')),
+                'description'        => trim(html_entity_decode(strip_tags((string)preg_replace('/<\/(?:p|div|li|h[1-6])>|<br\s*\/?>/i', "\n", (string)$p->description)), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
                 'aliexpressId'       => (string)$p->aliexpressId,
                 'isRealId'           => (bool)$isReal,
                 'isNational'         => (bool)$isBr,
@@ -3981,6 +3991,12 @@
                 updateSubtitleCharCount(subtitleInput.value);
             }
 
+            const descInput = document.getElementById('configProductDescription');
+            if (descInput) {
+                descInput.value = prod.description || '';
+                descInput.dataset.origValue = prod.description || '';
+            }
+
             const suppLink = document.getElementById('configModalSupplierLink');
             if (suppLink) {
                 suppLink.href = prod.directAeUrl || (prod.aliexpressUrl || '#');
@@ -4278,6 +4294,9 @@
 
             const newTitle = document.getElementById('configProductTitle') ? document.getElementById('configProductTitle').value.trim() : '';
             const newSubtitle = document.getElementById('configProductSubtitle') ? document.getElementById('configProductSubtitle').value.trim() : '';
+            const descEl = document.getElementById('configProductDescription');
+            const newDescription = descEl ? descEl.value.trim() : '';
+            const descWasEdited = descEl ? (newDescription !== (descEl.dataset.origValue || '').trim()) : false;
             const fTipo = document.getElementById('configFreteTipo').value;
             const fValor = parseFloat(document.getElementById('configFreteValor').value) || 0.0;
             const fGratis = (fTipo === 'gratis') ? '1' : '0';
@@ -4292,6 +4311,9 @@
             payload.append('_token', dropshipCsrfToken);
             payload.append('title', newTitle);
             payload.append('subtitle', newSubtitle);
+            if (descWasEdited && newDescription !== '') {
+                payload.append('description', newDescription);
+            }
             payload.append('sizes', currentConfigSizes.join(', '));
             payload.append('colors', currentConfigColors.join(', '));
             payload.append('voltages', currentConfigVoltages.join(', '));
@@ -4319,6 +4341,9 @@
                 if (data.success) {
                     const prod = dropshipProductsMedia[String(activeProductConfigId)];
                     if (prod) {
+                        if (typeof data.description === 'string' && descWasEdited) {
+                            prod.description = newDescription;
+                        }
                         if (data.title) {
                             prod.title = data.title;
                             const cardTitleEl = document.getElementById('prod-title-' + activeProductConfigId);
