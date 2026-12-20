@@ -2403,7 +2403,14 @@
                 'id'                 => (int)$p->id,
                 'title'              => (string)$p->title,
                 'subtitle'           => (string)($p->attributes['subtitle'] ?? ($p->attributes['subtitulo'] ?? '')),
-                'description'        => trim(html_entity_decode(strip_tags((string)preg_replace('/<\/(?:p|div|li|h[1-6])>|<br\s*\/?>/i', "\n", (string)$p->description)), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+                'description'        => (static function (string $rawDesc): string {
+                    $clean = (string)preg_replace('/<div[^>]*>\s*<div[^>]*>\s*<strong[^>]*>✨ Qualidade Comprovada[\s\S]*$/iu', '', $rawDesc);
+                    $clean = (string)preg_replace('/<div[^>]*>\s*<h4[^>]*>📐 Especificações Técnicas[\s\S]*$/iu', '', $clean);
+                    $clean = (string)preg_replace('/<\/(?:p|div|li|h[1-6])>|<br\s*\/?>/i', "\n", $clean);
+                    $clean = html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    $clean = (string)preg_replace('/\n{3,}/', "\n\n", $clean);
+                    return trim($clean);
+                })((string)$p->description),
                 'aliexpressId'       => (string)$p->aliexpressId,
                 'isRealId'           => (bool)$isReal,
                 'isNational'         => (bool)$isBr,

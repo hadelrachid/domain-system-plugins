@@ -646,11 +646,12 @@ $seoPluginActive = isset($GLOBALS['app'])
             </h2>
             <div style="font-size: 15px; line-height: 1.8; color: #cbd5e1;">
                 <?php
-                $rawProductDesc = method_exists($product, 'getEnrichedDescription') ? (string)$product->getEnrichedDescription() : (string)$product->description;
-                $hasBlockHtml = preg_match('/<(?:p|div|ul|ol|li|h[1-6]|br|video)\b/i', $rawProductDesc) === 1;
-                if (!$hasBlockHtml && trim($rawProductDesc) !== '' && class_exists(\DomainSystem\Plugins\domain_drop\Services\MarkdownRendererService::class)) {
-                    echo \DomainSystem\Plugins\domain_drop\Services\MarkdownRendererService::render($rawProductDesc);
+                $rawStoredDesc = trim((string)$product->description);
+                $storedHasBlockHtml = preg_match('/<(?:p|div|ul|ol|li|h[1-6]|br|video)\b/i', $rawStoredDesc) === 1;
+                if (!$storedHasBlockHtml && $rawStoredDesc !== '' && class_exists(\DomainSystem\Plugins\domain_drop\Services\MarkdownRendererService::class)) {
+                    echo (new \DomainSystem\Plugins\domain_drop\Services\MarkdownRendererService())->render($rawStoredDesc);
                 } else {
+                    $rawProductDesc = method_exists($product, 'getEnrichedDescription') ? (string)$product->getEnrichedDescription() : $rawStoredDesc;
                     $safeProductDesc = strip_tags($rawProductDesc, '<p><br><ul><ol><li><strong><b><em><i><h3><h4><h5><h6><span><div><video><source>');
                     $safeProductDesc = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $safeProductDesc) ?? '';
                     $safeProductDesc = preg_replace('/(?:javascript|vbscript|data):/i', '', $safeProductDesc) ?? '';
