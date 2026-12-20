@@ -785,6 +785,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/product/{id}/revalidate', [DropshipAdminController::class, 'revalidateProduct'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/batch-status', [DropshipAdminController::class, 'batchStatus'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/batch-delete', [DropshipAdminController::class, 'batchDelete'], 'domain_drop', ['admin']);
+            $router->addRoute('GET', '/admin/dropship/titles-queue', [DropshipAdminController::class, 'batchTitlesQueue'], 'domain_drop', ['admin']);
+            $router->addRoute('POST', '/admin/dropship/batch-titles', [DropshipAdminController::class, 'batchUpdateTitles'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/toggle-daily-cycle', [DropshipAdminController::class, 'toggleDailyCycle'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/run-daily-cycle', [DropshipAdminController::class, 'runDailyCycle'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/mine-category-step', [DropshipAdminController::class, 'mineCategoryStep'], 'domain_drop', ['admin']);
@@ -1555,6 +1557,10 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 );
                 $registry->registerTool(
                     new \DomainSystem\Plugins\domain_drop\Mcp\CatalogGetProductTool($catalogRepo),
+                    'domain_drop'
+                );
+                $registry->registerTool(
+                    new \DomainSystem\Plugins\domain_drop\Mcp\CatalogUpdateProductTool($catalogRepo),
                     'domain_drop'
                 );
 

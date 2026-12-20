@@ -50,6 +50,9 @@
             <button type="button" onclick="document.getElementById('modalOwnProduct').style.display='flex'" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid rgba(245,158,11,0.65); color: #0f172a; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(245,158,11,0.28);" title="Cadastrar produto físico em Estoque Próprio Nacional (OWN_*) com baixa automática de estoque">
                 <i class="fas fa-box-open"></i> 📦 + Produto Próprio
             </button>
+            <button type="button" onclick="openBatchTitlesModal()" style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.45); color: #e9d5ff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s ease;" title="Personalizar ou higienizar automaticamente todos os títulos do catálogo em lote">
+                <i class="fas fa-pen-nib"></i> ✏️ Títulos em Lote
+            </button>
             <button type="button" onclick="openCatalogAuditModal()" style="background: rgba(69, 243, 255, 0.12); border: 1px solid rgba(69, 243, 255, 0.4); color: #45f3ff; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(69, 243, 255, 0.2); transition: all 0.2s ease;" title="Auditoria completa de estoque: produtos nacionais, importados e saúde do link">
                 <i class="fas fa-file-medical-alt"></i> Relatório do Catálogo
             </button>
@@ -4989,4 +4992,149 @@
             </form>
         </div>
     </div>
+
+    <!-- Modal: Edição Rápida de Títulos em Lote -->
+    <div id="modalBatchTitles" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(5px); z-index: 10020; justify-content: center; align-items: center; padding: 18px;">
+        <div style="background: #141a24; border: 1.5px solid rgba(168,85,247,0.45); border-radius: 14px; width: 100%; max-width: 960px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.65);">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.1); gap: 12px;">
+                <div>
+                    <h3 style="margin: 0; font-size: 17px; color: #f8fafc;">✏️ Personalizar Títulos do Catálogo em Lote</h3>
+                    <p style="margin: 3px 0 0; font-size: 12px; color: #94a3b8;">Edite títulos para SEO/Google Shopping sem alterar preço, estoque, SKU ou URL (slug).</p>
+                </div>
+                <button type="button" onclick="closeBatchTitlesModal()" style="background: none; border: none; color: #94a3b8; font-size: 24px; cursor: pointer; line-height: 1;">&times;</button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 20px; background: rgba(15,23,42,0.7); border-bottom: 1px solid rgba(255,255,255,0.08);">
+                <input type="text" id="batchTitlesFilter" oninput="filterBatchTitles()" placeholder="🔍 Filtrar por título ou categoria..." style="flex: 1 1 220px; background: #0c1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 13px;">
+                <button type="button" onclick="applyAutoPolishAllTitles()" style="background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.45); color: #fde68a; padding: 8px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer;">✨ Aplicar Limpeza Automática</button>
+                <span id="batchTitlesStatus" style="font-size: 12px; color: #cbd5e1; font-weight: 600;"></span>
+            </div>
+            <div id="batchTitlesList" style="flex: 1 1 auto; overflow-y: auto; padding: 14px 20px; display: grid; gap: 10px;">
+                <div style="color: #94a3b8; text-align: center; padding: 30px;">Carregando produtos...</div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid rgba(255,255,255,0.1); background: rgba(15,23,42,0.85);">
+                <span id="batchTitlesDirtyCount" style="font-size: 12.5px; color: #94a3b8;">0 título(s) alterado(s)</span>
+                <div style="display: flex; gap: 10px;">
+                    <button type="button" onclick="closeBatchTitlesModal()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 9px 16px; border-radius: 6px; font-size: 13px; cursor: pointer;">Fechar</button>
+                    <button type="button" id="btnSaveBatchTitles" onclick="saveBatchTitles()" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 9px 20px; border-radius: 6px; font-size: 13px; font-weight: 800; cursor: pointer;">💾 Salvar Títulos Alterados</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function(){
+        var batchTitleItems = [];
+        var baseAdmin = <?= json_encode($baseUrl . '/admin/dropship', JSON_UNESCAPED_SLASHES) ?>;
+        var csrfTok = <?= json_encode($csrfToken ?? '', JSON_UNESCAPED_SLASHES) ?>;
+
+        function escT(v) {
+            return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+        function updateDirtyCount() {
+            var c = 0;
+            batchTitleItems.forEach(function(it){ if (it.current.trim() !== it.original.trim()) c++; });
+            var el = document.getElementById('batchTitlesDirtyCount');
+            if (el) {
+                el.textContent = c + ' título(s) alterado(s)';
+                el.style.color = c > 0 ? '#6ee7b7' : '#94a3b8';
+            }
+        }
+        function renderRows() {
+            var list = document.getElementById('batchTitlesList');
+            if (!list) return;
+            var q = (document.getElementById('batchTitlesFilter')?.value || '').trim().toLowerCase();
+            var visible = batchTitleItems.filter(function(it){
+                if (!q) return true;
+                return it.current.toLowerCase().indexOf(q) !== -1 || it.category.toLowerCase().indexOf(q) !== -1 || String(it.id).indexOf(q) !== -1;
+            });
+            if (!visible.length) {
+                list.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:24px;">Nenhum produto encontrado para o filtro.</div>';
+                return;
+            }
+            list.innerHTML = visible.map(function(it){
+                var dirty = it.current.trim() !== it.original.trim();
+                var len = it.current.trim().length;
+                var lenColor = (len >= 25 && len <= 85) ? '#6ee7b7' : (len > 100 ? '#fcd34d' : '#94a3b8');
+                return '<div style="background:rgba(255,255,255,0.03);border:1px solid ' + (dirty ? 'rgba(16,185,129,0.55)' : 'rgba(255,255,255,0.08)') + ';border-radius:8px;padding:10px 12px;">'
+                    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:11.5px;color:#94a3b8;">'
+                    + '<span><strong style="color:#e2e8f0;">#' + it.id + '</strong> • ' + escT(it.category) + ' • ' + (it.status === 'published' ? '🟢 Publicado' : '⏳ Rascunho') + '</span>'
+                    + '<span style="color:' + lenColor + ';font-weight:700;" id="btLen_' + it.id + '">' + len + ' chars</span>'
+                    + '</div>'
+                    + '<input type="text" data-bt-id="' + it.id + '" value="' + escT(it.current) + '" oninput="window._onBatchTitleInput(' + it.id + ', this.value)" style="width:100%;box-sizing:border-box;background:#0c1117;border:1px solid rgba(255,255,255,0.16);color:#fff;padding:8px 10px;border-radius:6px;font-size:13px;">'
+                    + '</div>';
+            }).join('');
+            updateDirtyCount();
+        }
+        window._onBatchTitleInput = function(id, val) {
+            var found = batchTitleItems.find(function(x){ return x.id === id; });
+            if (!found) return;
+            found.current = val;
+            var lenEl = document.getElementById('btLen_' + id);
+            if (lenEl) lenEl.textContent = val.trim().length + ' chars';
+            updateDirtyCount();
+        };
+        window.filterBatchTitles = function() { renderRows(); };
+        window.applyAutoPolishAllTitles = function() {
+            var changed = 0;
+            batchTitleItems.forEach(function(it){
+                if (it.polished && it.polished !== it.current) {
+                    it.current = it.polished;
+                    changed++;
+                }
+            });
+            var st = document.getElementById('batchTitlesStatus');
+            if (st) st.textContent = '✨ ' + changed + ' sugestão(ões) aplicada(s) — revise e clique em Salvar.';
+            renderRows();
+        };
+        window.openBatchTitlesModal = async function() {
+            var modal = document.getElementById('modalBatchTitles');
+            if (!modal) return;
+            modal.style.display = 'flex';
+            var list = document.getElementById('batchTitlesList');
+            var st = document.getElementById('batchTitlesStatus');
+            if (st) st.textContent = '';
+            if (list) list.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:30px;">Carregando títulos do catálogo...</div>';
+            try {
+                var r = await fetch(baseAdmin + '/titles-queue', { headers: { 'Accept': 'application/json' } });
+                var d = await r.json();
+                batchTitleItems = (d.items || []).map(function(it){
+                    return { id: it.id, original: it.title, current: it.title, polished: it.polished_title, category: it.category || 'Geral', status: it.status || 'published' };
+                });
+                renderRows();
+            } catch (e) {
+                if (list) list.innerHTML = '<div style="color:#fca5a5;text-align:center;padding:24px;">Erro ao carregar catálogo.</div>';
+            }
+        };
+        window.closeBatchTitlesModal = function() {
+            var modal = document.getElementById('modalBatchTitles');
+            if (modal) modal.style.display = 'none';
+        };
+        window.saveBatchTitles = async function() {
+            var changed = batchTitleItems.filter(function(it){ return it.current.trim() !== '' && it.current.trim() !== it.original.trim(); });
+            var st = document.getElementById('batchTitlesStatus');
+            if (!changed.length) {
+                if (st) st.textContent = 'Nenhuma alteração pendente para salvar.';
+                return;
+            }
+            var btn = document.getElementById('btnSaveBatchTitles');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Salvando...'; }
+            try {
+                var fd = new FormData();
+                fd.append('csrf_token', csrfTok);
+                fd.append('items', JSON.stringify(changed.map(function(it){ return { id: it.id, title: it.current.trim() }; })));
+                var r = await fetch(baseAdmin + '/batch-titles', { method: 'POST', body: fd, headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                var d = await r.json();
+                if (st) st.textContent = d.message || 'Atualizado!';
+                if (d.success) {
+                    changed.forEach(function(it){ it.original = it.current.trim(); });
+                    renderRows();
+                    setTimeout(function(){ window.location.reload(); }, 900);
+                }
+            } catch (e) {
+                if (st) st.textContent = 'Erro ao salvar títulos.';
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '💾 Salvar Títulos Alterados'; }
+            }
+        };
+    })();
+    </script>
 </div>

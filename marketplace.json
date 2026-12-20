@@ -1,5 +1,5 @@
 {
-    "updated_at": "2026-12-19T01:20:25+00:00",
+    "updated_at": "2026-12-20T22:35:51Z",
     "repository": "https://github.com/hadelrachid/domain-system-plugins",
     "plugins": {
         "academy": {
@@ -71,27 +71,29 @@
             "slug": "domain_drop",
             "name": "domain_drop",
             "title": "domain_drop",
-            "version": "2.21.3",
+            "version": "2.22.0",
             "os_version": "2.9",
             "description": "Motor autônomo de dropshipping com Arquitetura SOLID Desacoplada (ProductMiningService desidratado via ProductAssemblyLine, Decomposição SRP em DropshipOAuthAdminController, DropshipMediaAdminController e DropshipOrderAdminController), Sistema Unificado de Notificações MessageToast (Zero confirms/alerts nativos e diálogo modal assíncrono), Salvamento Instantâneo via AJAX, Abas Oficiais AliExpress e Markdown, Título/Subtítulo Editáveis (SEO) e Reforço Estrito de Criptografia SSL.",
             "zip_filename": "domain_drop.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_drop.zip",
             "sha256": "f8106e2052c4adeca7472fe017269b1ce160272840c8e89a2198b0281404a92c",
             "size_bytes": 609094,
-            "author": "Rachid"
+            "author": "Rachid",
+            "updated_at": "2026-12-20T22:35:51Z"
         },
         "domain_mcp": {
             "slug": "domain_mcp",
             "name": "domain_mcp",
             "title": "domain_mcp",
-            "version": "1.1.2",
+            "version": "1.1.3",
             "os_version": "2.9",
             "description": "Servidor MCP (Model Context Protocol) oficial do DomainSystem — JSON-RPC 2.0 sobre Streamable HTTP (/api/mcp) com tokens SHA-256 por escopo, rate limit, auditoria JSONL e plugues desacoplados para todo o ecossistema.",
             "zip_filename": "domain_mcp.zip",
             "download_url": "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/domain_mcp.zip",
             "sha256": "49532dec5fc6caafce787ada26fa2d04b18cdbf36a2b07f11a79f5894eb97794",
             "size_bytes": 30819,
-            "author": "Rachid"
+            "author": "Rachid",
+            "updated_at": "2026-12-20T22:35:51Z"
         },
         "domain_media": {
             "slug": "domain_media",

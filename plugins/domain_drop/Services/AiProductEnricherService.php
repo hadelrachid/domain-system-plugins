@@ -26,30 +26,148 @@ class AiProductEnricherService implements AiProductEnricherInterface
         'hot sale', 'new', 'luxury', 'free shipping', 'drop shipping', 'dropshipping', 'dropship',
     ];
 
+    /**
+     * Preposições e conectivos que ficam em minúscula no meio do título em português
+     * e nunca devem ficar "pendurados" no final de um título cortado.
+     * @var list<string>
+     */
+    private const LOWERCASE_CONNECTORS = [
+        'de', 'da', 'do', 'das', 'dos', 'para', 'com', 'sem', 'em',
+        'na', 'no', 'nas', 'nos', 'e', 'ou', 'a', 'o', 'as', 'os',
+        'por', 'ao', 'aos', 'à', 'às', 'um', 'uma', 'uns', 'umas',
+    ];
+
+    /**
+     * Palavras extras que nunca devem encerrar um título truncado.
+     * @var list<string>
+     */
+    private const DANGLING_END_WORDS = [
+        'até', 'tipo', 'entre', 'sobre', 'via', 'como', 'mais', 'menos',
+    ];
+
+    /**
+     * Siglas, marcas e termos técnicos com grafia exata preservada.
+     * @var array<string, string>
+     */
+    private const EXACT_CASE_TOKENS = [
+        'pc' => 'PC', 'led' => 'LED', 'usb' => 'USB', 'usb-c' => 'USB-C', 'type-c' => 'Type-C',
+        'anc' => 'ANC', 'enc' => 'ENC', 'tws' => 'TWS', 'qcy' => 'QCY', 'mllse' => 'MLLSE',
+        'ssd' => 'SSD', 'ram' => 'RAM', 'hdmi' => 'HDMI', 'rgb' => 'RGB', 'wi-fi' => 'Wi-Fi',
+        'wifi' => 'Wi-Fi', 'hd' => 'HD', 'fhd' => 'Full HD', '4k' => '4K', '5g' => '5G',
+        'ipx4' => 'IPX4', 'ipx5' => 'IPX5', 'ipx7' => 'IPX7', 'ip67' => 'IP67', 'ip68' => 'IP68',
+        'uv' => 'UV', 'gps' => 'GPS', 'fm' => 'FM', 'diy' => 'DIY', 'eva' => 'EVA',
+        'pu' => 'PU', 'tpu' => 'TPU', 'abs' => 'ABS', 'lcd' => 'LCD', 'oled' => 'OLED',
+        'amoled' => 'AMOLED', 'nfc' => 'NFC', 'otg' => 'OTG', 'pd' => 'PD', 'qc' => 'QC',
+        'eu' => 'EU', 'eua' => 'EUA', 'br' => 'BR', 'h1' => 'H1', 'h3' => 'H3', 'h4' => 'H4',
+        'h7' => 'H7', 'h8' => 'H8', 'h9' => 'H9', 'h11' => 'H11', 'hb3' => 'HB3', 'hb4' => 'HB4',
+        'i3' => 'i3', 'i5' => 'i5', 'i7' => 'i7', 'i9' => 'i9', 'ddr4' => 'DDR4', 'ddr5' => 'DDR5',
+        'nvme' => 'NVMe', '3d' => '3D', '2d' => '2D', 'tv' => 'TV', 'dj' => 'DJ', 'pet' => 'Pet',
+        'pro' => 'Pro', 'max' => 'Max', 'mini' => 'Mini', 'plus' => 'Plus', 'ultra' => 'Ultra',
+        'bluetooth' => 'Bluetooth', 'intel' => 'Intel', 'amd' => 'AMD', 'jbl' => 'JBL',
+        'xiaomi' => 'Xiaomi', 'baseus' => 'Baseus', 'ugreen' => 'UGREEN', 'anker' => 'Anker',
+    ];
+
     public function polishTitle(string $rawTitle, ?string $category = null): string
     {
         $clean = trim($rawTitle);
 
-        // 1. Remove termos de spam comuns
+        // 1. Remove blocos entre colchetes no início quando duplicam ou poluem o anúncio (ex: "[Leggings de ioga] Leggings...")
+        $clean = (string)preg_replace('/^\s*\[[^\]]{2,80}\]\s*/u', '', $clean);
+        $clean = (string)preg_replace('/[\[\]\|\*\#\_]+/', ' ', $clean);
+
+        // 2. Normaliza espaços após vírgulas e traços
+        $clean = (string)preg_replace('/,(?!\s)/u', ', ', $clean);
+        $clean = (string)preg_replace('/\s*[,;]+\s*/u', ', ', $clean);
+
+        // 3. Remove termos de spam comuns
         foreach ($this->spamKeywords as $spam) {
             $pattern = '/\b' . preg_quote($spam, '/') . '\b/iu';
             $clean = (string)preg_replace($pattern, '', $clean);
         }
 
-        // 2. Remove caracteres estranhos repetidos (ex: |||, ***, ---, [ ])
-        $clean = (string)preg_replace('/[\[\]\|\*\#\_]+/', ' ', $clean);
         $clean = (string)preg_replace('/\s+/', ' ', $clean);
-        $clean = trim($clean, " -.,:;\t\n\r\0\x0B");
+        $clean = trim($clean, " -–—,.:;\t\n\r\0\x0B");
 
-        // 3. Limita o tamanho do título para 65-80 caracteres (ideal para SEO e e-commerce)
-        $words = explode(' ', $clean);
-        if (count($words) > 10) {
-            $words = array_slice($words, 0, 10);
-            $clean = implode(' ', $words);
+        // 4. Quebra em palavras, remove duplicatas consecutivas e limita com segurança (~12 palavras / ~85 chars)
+        $rawWords = $clean !== '' ? (preg_split('/\s+/u', $clean) ?: []) : [];
+        $words = [];
+        $prevNorm = '';
+        $charLen = 0;
+
+        foreach ($rawWords as $w) {
+            $trimmedW = trim($w);
+            if ($trimmedW === '' || $trimmedW === ',') {
+                continue;
+            }
+            $norm = mb_strtolower(trim($trimmedW, ",.;:-–—"), 'UTF-8');
+            if ($norm !== '' && $norm === $prevNorm) {
+                continue;
+            }
+            $nextLen = $charLen + ($words === [] ? 0 : 1) + mb_strlen($trimmedW, 'UTF-8');
+            if (count($words) >= 12 || ($nextLen > 85 && count($words) >= 5)) {
+                break;
+            }
+            $words[] = $trimmedW;
+            $prevNorm = $norm;
+            $charLen = $nextLen;
         }
 
-        // 4. Formata com inicial maiúscula elegante
-        $clean = mb_convert_case($clean, MB_CASE_TITLE, 'UTF-8');
+        // 5. Remove palavras "penduradas" (preposições, artigos, conectivos) e pontuação solta no final
+        while ($words !== []) {
+            $last = end($words);
+            $lastClean = trim($last, " -–—,.:;");
+            $lastLower = mb_strtolower($lastClean, 'UTF-8');
+            if (
+                $lastClean === ''
+                || mb_strlen($lastClean, 'UTF-8') === 1 && !ctype_digit($lastClean)
+                || in_array($lastLower, self::LOWERCASE_CONNECTORS, true)
+                || in_array($lastLower, self::DANGLING_END_WORDS, true)
+            ) {
+                array_pop($words);
+                continue;
+            }
+            // Remove vírgula/traço solto no fim da última palavra válida
+            $words[count($words) - 1] = rtrim($last, " -–—,.:;");
+            break;
+        }
+
+        // 6. Capitalização inteligente em português (preservando siglas, marcas, medidas e preposições minúsculas)
+        $formatted = [];
+        $afterSeparator = true;
+        foreach ($words as $idx => $token) {
+            $trailingPunct = '';
+            if (preg_match('/([,.;:]+)$/u', $token, $m) === 1) {
+                $trailingPunct = $m[1];
+                $token = mb_substr($token, 0, mb_strlen($token, 'UTF-8') - mb_strlen($trailingPunct, 'UTF-8'), 'UTF-8');
+            }
+
+            if ($token === '-' || $token === '–' || $token === '—') {
+                $formatted[] = '–';
+                $afterSeparator = true;
+                continue;
+            }
+
+            $lower = mb_strtolower($token, 'UTF-8');
+            if (isset(self::EXACT_CASE_TOKENS[$lower])) {
+                $out = self::EXACT_CASE_TOKENS[$lower];
+            } elseif (preg_match('/^(\d+(?:[.,]\d+)?)(gb|tb|mb|mah|db|ghz|mhz|w|v|cm|mm|kg|ml|l)$/i', $token, $um) === 1) {
+                $unit = strtolower($um[2]);
+                $unitMap = ['gb' => 'GB', 'tb' => 'TB', 'mb' => 'MB', 'mah' => 'mAh', 'db' => 'dB', 'ghz' => 'GHz', 'mhz' => 'MHz', 'w' => 'W', 'v' => 'V', 'cm' => 'cm', 'mm' => 'mm', 'kg' => 'kg', 'ml' => 'ml', 'l' => 'L'];
+                $out = $um[1] . ($unitMap[$unit] ?? $um[2]);
+            } elseif (preg_match('/^[A-Z0-9]{2,5}(?:-[A-Z0-9]{1,5})?$/', $token) === 1 && preg_match('/\d/', $token) === 1) {
+                // Códigos de modelo alfanuméricos (ex: HT05, M2, N4000, 4030U, 9005)
+                $out = strtoupper($token);
+            } elseif ($idx > 0 && !$afterSeparator && in_array($lower, self::LOWERCASE_CONNECTORS, true)) {
+                $out = $lower;
+            } else {
+                $out = mb_convert_case($lower, MB_CASE_TITLE, 'UTF-8');
+            }
+
+            $formatted[] = $out . $trailingPunct;
+            $afterSeparator = ($trailingPunct === ':');
+        }
+
+        $clean = trim(implode(' ', $formatted), " -–—,.:;\t\n\r\0\x0B");
 
         if ($clean === '' && $category !== null) {
             return "Produto Premium - {$category}";

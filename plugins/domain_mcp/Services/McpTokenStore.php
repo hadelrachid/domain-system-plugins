@@ -21,6 +21,7 @@ final class McpTokenStore implements McpTokenStoreInterface
     public const AVAILABLE_SCOPES = [
         'ecosystem:read' => 'Ler plugins ativos e capacidades MCP conectadas',
         'catalog:read'   => 'Listar e consultar fichas públicas de produtos do catálogo',
+        'catalog:write'  => 'Editar títulos, subtítulos e descrições editoriais de produtos no catálogo (sem alterar preço/estoque)',
         'blog:read'      => 'Ler artigos, categorias e schema de blocos do Blog',
         'blog:draft'     => 'Criar artigos em rascunho no Blog (nunca publica direto)',
         'blog:manage'      => 'Pausar ou reativar artigos existentes no Blog',

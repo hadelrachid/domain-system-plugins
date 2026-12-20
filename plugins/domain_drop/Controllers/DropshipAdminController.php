@@ -1825,6 +1825,112 @@ class DropshipAdminController
         return $token !== '' && hash_equals($expected, $token);
     }
 
+    /**
+     * GET /admin/dropship/titles-queue
+     * Retorna lista leve de todos os produtos com título atual e sugestão higienizada pelo motor de títulos.
+     */
+    public function batchTitlesQueue(Request $request): ResponseInterface
+    {
+        $products = $this->catalogRepo->list(['sort' => 'updated_desc'], 500, 0);
+        $enricher = new \DomainSystem\Plugins\domain_drop\Services\AiProductEnricherService();
+        $items = [];
+        foreach ($products as $p) {
+            if ($p->id === null) {
+                continue;
+            }
+            $items[] = [
+                'id'             => $p->id,
+                'title'          => $p->title,
+                'polished_title' => $enricher->polishTitle($p->title, $p->category),
+                'category'       => $p->category,
+                'status'         => $p->status,
+                'slug'           => $p->slug,
+            ];
+        }
+
+        return new JsonResponse([
+            'success' => true,
+            'total'   => count($items),
+            'items'   => $items,
+        ], 200);
+    }
+
+    /**
+     * POST /admin/dropship/batch-titles
+     * Atualiza títulos de múltiplos produtos em lote sem alterar preço, estoque, SKU ou slug.
+     */
+    public function batchUpdateTitles(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $rawItems = $request->input('items');
+        if (is_string($rawItems)) {
+            $decoded = json_decode($rawItems, true);
+            $rawItems = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($rawItems) || $rawItems === []) {
+            return new JsonResponse(['success' => false, 'message' => 'Nenhum título enviado para atualização.'], 400);
+        }
+
+        $updated = 0;
+        $skipped = 0;
+        foreach ($rawItems as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $pid = (int)($entry['id'] ?? 0);
+            $newTitle = trim((string)($entry['title'] ?? ''));
+            if ($pid <= 0 || $newTitle === '') {
+                $skipped++;
+                continue;
+            }
+            $newTitle = mb_substr($newTitle, 0, 255);
+            $product = $this->catalogRepo->findById($pid);
+            if ($product === null || $product->title === $newTitle) {
+                $skipped++;
+                continue;
+            }
+
+            $attrs = $product->attributes;
+            if (!isset($attrs['manual_overrides']) || !is_array($attrs['manual_overrides'])) {
+                $attrs['manual_overrides'] = [];
+            }
+            $attrs['manual_overrides']['title'] = true;
+
+            $updatedDto = new DropshipProductDto(
+                aliexpressId: $product->aliexpressId,
+                title: $newTitle,
+                slug: $product->slug,
+                costPriceUsd: $product->costPriceUsd,
+                salePriceBrl: $product->salePriceBrl,
+                mainImageUrl: $product->mainImageUrl,
+                images: $product->images,
+                category: $product->category,
+                description: $product->description,
+                rating: $product->rating,
+                ordersCount: $product->ordersCount,
+                attributes: $attrs,
+                status: $product->status,
+                id: $product->id,
+                updatedAt: $product->updatedAt,
+                createdAt: $product->createdAt
+            );
+            $this->catalogRepo->save($updatedDto);
+            $updated++;
+        }
+
+        return new JsonResponse([
+            'success' => true,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'message' => $updated > 0
+                ? "✅ {$updated} título(s) atualizado(s) com sucesso!"
+                : 'Nenhuma alteração detectada nos títulos.',
+        ], 200);
+    }
+
     private function loadConfig(): array
     {
         $config = \DomainSystem\Plugins\domain_drop\Services\AtomicConfigStorage::read($this->configFile);
