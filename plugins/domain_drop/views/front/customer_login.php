@@ -77,6 +77,9 @@ $isCheckoutRedirect = str_contains($redirectVal, '/checkout/');
     .dd-dual-cards {
         grid-template-columns: 1fr;
     }
+    .dd-auth-card--checkout-first {
+        order: -1;
+    }
 }
 @media (max-width: 560px) {
     .dd-auth-card {
@@ -99,7 +102,19 @@ $isCheckoutRedirect = str_contains($redirectVal, '/checkout/');
 
     <?php if ($isCheckoutRedirect): ?>
         <div class="dd-checkout-banner">
-            🛍️ <strong>Identificação para Compra:</strong> Faça login na sua conta (card à esquerda) ou cadastre-se rapidamente (card à direita). Assim que confirmar, você será <strong>redirecionado automaticamente para a página de venda do produto</strong>!
+            <div style="display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:12px;font-weight:800;letter-spacing:0.3px;">
+                <span style="background:rgba(16,185,129,0.22);border:1px solid rgba(16,185,129,0.5);color:#6ee7b7;padding:4px 10px;border-radius:99px;">1. Identificação Rápida (30s)</span>
+                <span style="color:#94a3b8;">→</span>
+                <span style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;padding:4px 10px;border-radius:99px;">2. Pagamento Pix ou Cartão 12x</span>
+                <span style="color:#94a3b8;">→</span>
+                <span style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;padding:4px 10px;border-radius:99px;">3. Rastreio Oficial</span>
+            </div>
+            🛍️ <strong>Primeira compra?</strong> Preencha o cadastro rápido abaixo (sem burocracia) e você será levado <strong>automaticamente ao pagamento seguro</strong>. Se já tem conta, basta entrar!
+            <div style="margin-top:8px;font-size:11.5px;color:#cbd5e1;display:flex;justify-content:center;flex-wrap:wrap;gap:12px;">
+                <span>🔒 Ambiente Criptografado</span>
+                <span>🛡️ Garantia de 7 Dias (CDC)</span>
+                <span>📦 Entrega Garantida ou Reembolso</span>
+            </div>
         </div>
     <?php endif; ?>
 
@@ -154,7 +169,7 @@ $isCheckoutRedirect = str_contains($redirectVal, '/checkout/');
         </div>
 
         <!-- CARD 2: NOVO CLIENTE (CADASTRO) -->
-        <div class="dd-auth-card" style="border-color: rgba(16, 185, 129, 0.35);">
+        <div class="dd-auth-card<?= $isCheckoutRedirect ? ' dd-auth-card--checkout-first' : '' ?>" style="border-color: rgba(16, 185, 129, <?= $isCheckoutRedirect ? '0.65' : '0.35' ?>);">
             <div>
                 <div style="margin-bottom: 20px;">
                     <span style="display: inline-block; font-size: 11px; font-weight: 800; color: #34d399; text-transform: uppercase; letter-spacing: 0.5px;">✍️ Primeiro acesso</span>

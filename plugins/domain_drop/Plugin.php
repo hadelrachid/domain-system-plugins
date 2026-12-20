@@ -817,6 +817,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/produto/{slug}/avaliar', [\DomainSystem\Plugins\domain_drop\Controllers\DropshipFrontController::class, 'submitReview'], 'domain_drop');
             $router->addRoute('GET', '/rastrear', [\DomainSystem\Plugins\domain_drop\Controllers\DropshipFrontController::class, 'trackOrder'], 'domain_drop');
             $router->addRoute('GET', '/politica-de-envio', [\DomainSystem\Plugins\domain_drop\Controllers\DropshipFrontController::class, 'shippingPolicy'], 'domain_drop');
+            $router->addRoute('GET', '/politica-de-devolucao', [\DomainSystem\Plugins\domain_drop\Controllers\DropshipFrontController::class, 'returnPolicy'], 'domain_drop');
 
             // 5. Cadastro, Login, Pedidos e Reclamações de Clientes
             $router->addRoute('GET', '/cadastro', [CustomerAccountController::class, 'showRegister'], 'domain_drop');
@@ -1427,6 +1428,16 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     'loc'        => $base . '/moda-intima',
                     'changefreq' => 'weekly',
                     'priority'   => '0.8',
+                ];
+                $entries[] = [
+                    'loc'        => $base . '/politica-de-envio',
+                    'changefreq' => 'monthly',
+                    'priority'   => '0.5',
+                ];
+                $entries[] = [
+                    'loc'        => $base . '/politica-de-devolucao',
+                    'changefreq' => 'monthly',
+                    'priority'   => '0.5',
                 ];
 
                 $repo = $runtime->make(DropshipCatalogRepositoryInterface::class);

@@ -348,7 +348,7 @@ class DropshipFrontController
 
         $sort = trim((string)$request->input('sort', ''));
         $page = max(1, (int)$request->input('page', 1));
-        $perPage = 48; // 48 produtos por página (grade equilibrada para 2, 3 e 4 colunas)
+        $perPage = 24; // 24 produtos por página (grade equilibrada para 2, 3 e 4 colunas com HTML ~2x mais leve no mobile)
 
         $deptVisibility = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService();
         $criteria = ['status' => 'published'];
@@ -1078,6 +1078,29 @@ class DropshipFrontController
         $content = (string)ob_get_clean();
 
         return $this->wrapWithThemeOrRaw($content, 'Política de Envio & Prazos - RachidD.com');
+    }
+
+    /**
+     * Página Oficial de Política de Trocas, Devoluções & Reembolso: GET /politica-de-devolucao
+     */
+    public function returnPolicy(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        $this->applyCatalogSeoMetadata(
+            'Política de Trocas, Devoluções & Reembolso — RachidD.com',
+            'Conheça nossa política de trocas, devoluções em até 7 dias (CDC), logística reversa e prazos de reembolso na RachidD.com.',
+            $baseUrl,
+            '/politica-de-devolucao',
+            '',
+            1
+        );
+
+        ob_start();
+        include dirname(__DIR__) . '/views/front/return_policy.php';
+        $content = (string)ob_get_clean();
+
+        return $this->wrapWithThemeOrRaw($content, 'Política de Trocas, Devoluções & Reembolso - RachidD.com');
     }
 
     private function applyCatalogSeoMetadata(
