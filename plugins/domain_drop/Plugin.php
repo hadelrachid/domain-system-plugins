@@ -1423,12 +1423,20 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     'changefreq' => 'daily',
                     'priority'   => '0.9',
                 ];
+                $entries[] = [
+                    'loc'        => $base . '/moda-intima',
+                    'changefreq' => 'weekly',
+                    'priority'   => '0.8',
+                ];
 
                 $repo = $runtime->make(DropshipCatalogRepositoryInterface::class);
                 $products = $repo->list(['status' => 'published', 'sort' => 'updated_desc'], 5000);
                 $categories = [];
 
                 foreach ($products as $product) {
+                    if ($product->isVisibilityExpired()) {
+                        continue;
+                    }
                     $slug = trim((string)($product->slug ?? ''), '/');
                     if ($slug !== '') {
                         $entries[] = [
@@ -1466,6 +1474,9 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $builder = new \DomainSystem\Plugins\domain_drop\Services\Storefront\MerchantFeedItemBuilder();
 
                 foreach ($products as $product) {
+                    if ($product->isVisibilityExpired()) {
+                        continue;
+                    }
                     $built = $builder->build($product, $base);
                     if ($built !== null) {
                         $items[] = $built;

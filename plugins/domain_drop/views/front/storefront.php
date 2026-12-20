@@ -17,16 +17,10 @@ $totalPages = isset($totalPages) ? max(1, (int)$totalPages) : 1;
 $dedicatedSection = isset($dedicatedSection) ? (string)$dedicatedSection : '';
 $dedicatedSub = isset($dedicatedSub) ? (string)$dedicatedSub : '';
 $pageBaseRoute = isset($pageBaseRoute) && $pageBaseRoute !== '' ? (string)$pageBaseRoute : '/loja';
-$canonicalUrl = $baseUrl . $pageBaseRoute . ($page > 1 ? '?page=' . $page : '');
+$catalogHeading = isset($catalogHeading) && trim((string)$catalogHeading) !== ''
+    ? trim((string)$catalogHeading)
+    : ($dedicatedSection !== '' ? $dedicatedSection : ($selectedCategory !== '' ? $selectedCategory : 'Loja Oficial RachidD.com'));
 ?>
-<!-- SEO Meta Tags & Rel Links para Indexação Google -->
-<link rel="canonical" href="<?= htmlspecialchars($canonicalUrl) ?>">
-<?php if ($page > 1): ?>
-<link rel="prev" href="<?= htmlspecialchars($baseUrl . $pageBaseRoute . ($page === 2 ? '' : '?page=' . ($page - 1))) ?>">
-<?php endif; ?>
-<?php if ($page < $totalPages): ?>
-<link rel="next" href="<?= htmlspecialchars($baseUrl . $pageBaseRoute . '?page=' . ($page + 1)) ?>">
-<?php endif; ?>
 <style>
     @media (max-width: 900px) {
         .store-grid {
@@ -42,7 +36,7 @@ $canonicalUrl = $baseUrl . $pageBaseRoute . ($page > 1 ? '?page=' . $page : '');
     }
 </style>
 
-<div class="domain-drop-store">
+<div class="domain-drop-store" data-section-route="<?= htmlspecialchars($pageBaseRoute, ENT_QUOTES, 'UTF-8') ?>">
 
     <!-- Store Hero Banner (Sem barra de busca redundante - o topo oficial já possui a busca ampla) -->
     <div class="store-hero-banner">
@@ -55,7 +49,11 @@ $canonicalUrl = $baseUrl . $pageBaseRoute . ($page > 1 ? '?page=' . $page : '');
             🔎 Curadoria Oficial • Produtos Físicos Minerados no Brasil
         </span>
         <h1 style="font-size: clamp(24px, 4vw, 38px); font-weight: 800; color: #fff; margin: 0 0 10px 0; letter-spacing: -0.5px;">
-            Loja Oficial <span style="background: linear-gradient(135deg, #FFE082 0%, #D4AF37 50%, #B8962E 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">RachidD.com</span>
+            <?php if ($catalogHeading === 'Loja Oficial RachidD.com'): ?>
+                Loja Oficial <span style="background: linear-gradient(135deg, #FFE082 0%, #D4AF37 50%, #B8962E 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">RachidD.com</span>
+            <?php else: ?>
+                <?= htmlspecialchars($catalogHeading, ENT_QUOTES, 'UTF-8') ?> <span style="background: linear-gradient(135deg, #FFE082 0%, #D4AF37 50%, #B8962E 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">• Loja Oficial</span>
+            <?php endif; ?>
         </h1>
         <p style="font-size: 14.5px; color: #cbd5e1; max-width: 740px; margin: 0 auto 14px auto; line-height: 1.55;">
             Serviço de curadoria que localiza via SDK oficial do AliExpress os produtos físicos já no Brasil com as melhores <strong>notas, aprovações e termômetro de vendas</strong>. O valor inclui nossa busca especializada e <strong>garantia total de entrega</strong>.

@@ -436,6 +436,27 @@ class DropshipFrontController
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
         }
 
+        $catalogHeading = $dedicatedSection !== ''
+            ? $dedicatedSection
+            : ($selectedCategory !== '' ? $selectedCategory : 'Loja Oficial RachidD.com');
+        if ($selectedCategory !== '' && $dedicatedSection === '') {
+            $pageTitle = $selectedCategory . ' — Loja Oficial RachidD.com';
+        }
+        $catalogDescription = $dedicatedSub !== ''
+            ? $dedicatedSub
+            : ($selectedCategory !== ''
+                ? "Confira ofertas selecionadas em {$selectedCategory} na RachidD.com com curadoria especializada, envio rastreado e compra protegida."
+                : 'Loja online RachidD.com com curadoria especializada de produtos físicos no Brasil e exterior, envio rastreado e garantia de entrega.');
+
+        $this->applyCatalogSeoMetadata(
+            $pageTitle,
+            $catalogDescription,
+            $baseUrl,
+            $pageBaseRoute,
+            $selectedCategory,
+            $page
+        );
+
         ob_start();
         include dirname(__DIR__) . '/views/front/storefront.php';
         $content = (string)ob_get_clean();
@@ -482,6 +503,12 @@ class DropshipFrontController
                 }
             }
             return $this->render404ProductNotFound($baseUrl);
+        }
+
+        // Redireciona 301 acessos por ID numérico ou AliExpress ID para o slug canônico (evita conteúdo duplicado)
+        $canonicalSlug = trim((string)$product->slug, '/');
+        if ($canonicalSlug !== '' && $cleanSlug !== $canonicalSlug) {
+            return Response::redirect($baseUrl . '/produto/' . rawurlencode($canonicalSlug), 301);
         }
 
         // Rastreamento Server-Side Garantido de 'Ver Detalhes'
@@ -594,8 +621,12 @@ class DropshipFrontController
 
             $seo = $container->make($seoContract);
             $title = trim((string)($product->title ?? ''));
-            $rawDesc = trim(strip_tags((string)($product->description ?? '')));
-            $description = mb_substr(preg_replace('/\s+/', ' ', $rawDesc) ?: $title, 0, 160);
+            $sanitizedDesc = \DomainSystem\Plugins\domain_drop\Services\Storefront\MerchantFeedItemBuilder::sanitizeDescription(
+                (string)($product->description ?? ''),
+                $title,
+                (string)($product->category ?? '')
+            );
+            $description = mb_substr($sanitizedDesc !== '' ? $sanitizedDesc : $title, 0, 160);
             $slug = trim((string)($product->slug ?? ''), '/');
             $absBase = $baseUrl;
             if (!str_starts_with($absBase, 'http://') && !str_starts_with($absBase, 'https://')) {
@@ -635,6 +666,8 @@ class DropshipFrontController
                     'title'       => $title,
                     'description' => $description,
                     'image'       => $primaryImage,
+                    'image_alt'   => $title,
+                    'site_name'   => 'RachidD.com',
                     'url'         => $productUrl,
                     'price'       => $price,
                     'currency'    => 'BRL',
@@ -656,8 +689,18 @@ class DropshipFrontController
                 $isBrazil = !empty($sellerInfo['is_brazil'])
                     || strtoupper(trim((string)($product->attributes['ship_from'] ?? ''))) === 'BR'
                     || str_starts_with(strtoupper(trim((string)$product->aliexpressId)), 'OWN_');
-                $freeShipping = !isset($product->attributes['free_shipping']) || (bool)$product->attributes['free_shipping'];
-                $shippingRate = $freeShipping ? 0.0 : max(0.0, (float)($product->attributes['shipping_brl'] ?? 0.0));
+                $freteTipo = strtolower(trim((string)($product->attributes['frete_tipo'] ?? '')));
+                $shipValPt = max(0.0, (float)($product->attributes['frete_valor'] ?? 0.0));
+                if ($shipValPt > 0.0) {
+                    $shippingRate = $shipValPt;
+                } elseif (array_key_exists('frete_gratis', $product->attributes)) {
+                    $shippingRate = !empty($product->attributes['frete_gratis']) ? 0.0 : $shipValPt;
+                } elseif (in_array($freteTipo, ['pago', 'expresso'], true)) {
+                    $shippingRate = max(0.0, (float)($product->attributes['shipping_brl'] ?? 0.0));
+                } else {
+                    $freeShipping = !isset($product->attributes['free_shipping']) || (bool)$product->attributes['free_shipping'];
+                    $shippingRate = $freeShipping ? 0.0 : max(0.0, (float)($product->attributes['shipping_brl'] ?? 0.0));
+                }
 
                 // Avaliações reais gravadas localmente (nunca fabricar avaliações falsas)
                 $realReviews = [];
@@ -1037,14 +1080,71 @@ class DropshipFrontController
         return $this->wrapWithThemeOrRaw($content, 'Política de Envio & Prazos - RachidD.com');
     }
 
+    private function applyCatalogSeoMetadata(
+        string $title,
+        string $description,
+        string $baseUrl,
+        string $pageBaseRoute,
+        string $selectedCategory,
+        int $page
+    ): void {
+        try {
+            $container = \DomainSystem\Core\Application::getInstance()->getContainer();
+            $seoContract = \DomainSystem\Plugins\seo\Contracts\SeoManagerInterface::class;
+            if (!interface_exists($seoContract) || !$container->has($seoContract)) {
+                return;
+            }
+            $seo = $container->make($seoContract);
+            $absBase = $baseUrl;
+            if (!str_starts_with($absBase, 'http://') && !str_starts_with($absBase, 'https://')) {
+                if (defined('APP_URL') && (str_starts_with((string)APP_URL, 'http://') || str_starts_with((string)APP_URL, 'https://'))) {
+                    $absBase = rtrim((string)APP_URL, '/') . $baseUrl;
+                } else {
+                    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                    $rawHost = (string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? ''));
+                    if ($rawHost !== '' && preg_match('/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/', $rawHost)) {
+                        $absBase = $scheme . '://' . $rawHost . $baseUrl;
+                    }
+                }
+            }
+            $absBase = rtrim($absBase, '/');
+            $route = $pageBaseRoute !== '' ? $pageBaseRoute : '/loja';
+            $query = [];
+            if ($selectedCategory !== '' && $route === '/loja') {
+                $query['cat'] = $selectedCategory;
+            }
+            if ($page > 1) {
+                $query['page'] = $page;
+            }
+            $canonical = $absBase . $route . ($query !== [] ? ('?' . http_build_query($query)) : '');
+
+            if ($title !== '') {
+                $seo->setTitle($title);
+            }
+            if ($description !== '') {
+                $seo->setDescription(mb_substr($description, 0, 160));
+            }
+            if ($canonical !== '') {
+                $seo->setCanonical($canonical);
+            }
+        } catch (Throwable) {
+            // Isolamento gracioso
+        }
+    }
+
     private function wrapWithThemeOrRaw(string $content, string $title, int $statusCode = 200): ResponseInterface
     {
-        $headers = [
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
-            'Pragma'        => 'no-cache',
-            'Expires'       => 'Thu, 01 Jan 1970 00:00:00 GMT',
-            'Vary'          => 'Cookie, Accept-Encoding',
-        ];
+        $headers = $statusCode === 200
+            ? [
+                'Cache-Control' => 'public, max-age=60, stale-while-revalidate=300',
+                'Vary'          => 'Cookie, Accept-Encoding',
+            ]
+            : [
+                'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                'Pragma'        => 'no-cache',
+                'Expires'       => 'Thu, 01 Jan 1970 00:00:00 GMT',
+                'Vary'          => 'Cookie, Accept-Encoding',
+            ];
 
         if ($this->themeManager !== null) {
             try {

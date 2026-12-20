@@ -27,6 +27,11 @@ interface SeoManagerInterface
     public function setCanonical(string $url): self;
 
     /**
+     * Retorna a URL canônica configurada para a página atual (ou string vazia).
+     */
+    public function getCanonical(): string;
+
+    /**
      * Define o ícone (favicon) do site.
      */
     public function setFavicon(string $url): self;

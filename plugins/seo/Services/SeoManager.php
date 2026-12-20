@@ -109,6 +109,11 @@ class SeoManager implements SeoManagerInterface
         return $this;
     }
 
+    public function getCanonical(): string
+    {
+        return $this->canonical;
+    }
+
     public function addMeta(string $name, string $content, string $type = 'name'): self
     {
         $this->metaTags[] = [

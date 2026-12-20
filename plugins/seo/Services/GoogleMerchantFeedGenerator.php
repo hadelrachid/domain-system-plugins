@@ -74,10 +74,11 @@ class GoogleMerchantFeedGenerator implements MerchantFeedGeneratorInterface
                 $condition = 'new';
             }
 
+            $safeTitle = $this->truncateAtWordBoundary($title, 150);
             $block = [
                 '    <item>',
                 '      <g:id>' . $this->escapeXml($id) . '</g:id>',
-                '      <g:title>' . $this->escapeXml(mb_substr($title, 0, 150)) . '</g:title>',
+                '      <g:title>' . $this->escapeXml($safeTitle) . '</g:title>',
                 '      <g:description>' . $this->escapeXml($description) . '</g:description>',
                 '      <g:link>' . $this->escapeXml($link) . '</g:link>',
                 '      <g:image_link>' . $this->escapeXml($image) . '</g:image_link>',
@@ -102,6 +103,10 @@ class GoogleMerchantFeedGenerator implements MerchantFeedGeneratorInterface
 
             $block[] = '      <g:availability>' . $availability . '</g:availability>';
             $block[] = '      <g:price>' . $formattedPrice . '</g:price>';
+            $salePrice = isset($item['sale_price']) && is_numeric($item['sale_price']) ? (float)$item['sale_price'] : 0.0;
+            if ($salePrice > 0.0 && $salePrice < $price - 0.005) {
+                $block[] = '      <g:sale_price>' . number_format($salePrice, 2, '.', '') . ' ' . $currency . '</g:sale_price>';
+            }
             $block[] = '      <g:condition>' . $condition . '</g:condition>';
 
             $brand = trim((string)($item['brand'] ?? ''));
@@ -160,5 +165,19 @@ class GoogleMerchantFeedGenerator implements MerchantFeedGeneratorInterface
     private function escapeXml(string $value): string
     {
         return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    }
+
+    private function truncateAtWordBoundary(string $text, int $maxLength): string
+    {
+        $clean = trim($text);
+        if (mb_strlen($clean, 'UTF-8') <= $maxLength) {
+            return $clean;
+        }
+        $slice = mb_substr($clean, 0, $maxLength, 'UTF-8');
+        $lastSpace = mb_strrpos($slice, ' ', 0, 'UTF-8');
+        if (is_int($lastSpace) && $lastSpace >= (int)($maxLength * 0.6)) {
+            $slice = mb_substr($slice, 0, $lastSpace, 'UTF-8');
+        }
+        return rtrim($slice, " -–—,.:;");
     }
 }

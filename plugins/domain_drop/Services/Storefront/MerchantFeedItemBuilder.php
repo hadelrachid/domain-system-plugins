@@ -59,6 +59,9 @@ final class MerchantFeedItemBuilder
         $category = trim((string)($product->category ?? ''));
         $cleanDescription = self::sanitizeDescription((string)($product->description ?? ''), $title, $category);
 
+        $compareAt = (float)($attrs['preco_original_brl'] ?? ($attrs['original_price_brl'] ?? 0.0));
+        $hasPromo = ($compareAt > $price + 0.01);
+
         $item = [
             'id'                     => $productId,
             'title'                  => $title,
@@ -67,12 +70,15 @@ final class MerchantFeedItemBuilder
             'image_link'             => $image,
             'additional_image_links' => array_slice(array_slice($images, 1), 0, 5),
             'availability'           => 'in_stock',
-            'price'                  => round($price, 2),
+            'price'                  => round($hasPromo ? $compareAt : $price, 2),
             'currency'               => 'BRL',
             'condition'              => 'new',
             'brand'                  => $feedBrand,
             'product_type'           => $category,
         ];
+        if ($hasPromo) {
+            $item['sale_price'] = round($price, 2);
+        }
 
         $gtin = trim((string)($attrs['gtin'] ?? ($attrs['ean'] ?? '')));
         if ($gtin !== '' && preg_match('/^\d{8,14}$/', $gtin)) {
