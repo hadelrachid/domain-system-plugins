@@ -206,38 +206,31 @@ class AiProductEnricherService implements AiProductEnricherInterface
 
         $specsHtml = '';
         if (!empty($attributes)) {
-            $ignoredKeys = [
-                'curadoria_nota', 'termometro_demanda', 'ship_from', 'origem_brasil',
-                'vendas_informadas', 'variants', 'variation_axes', 'properties', 'seller_id',
-                'shop_id', 'seller_name', 'store_name'
-            ];
+            $sanitizedSpecs = ProductSpecSanitizer::sanitizeAttributeList($attributes);
 
             $lis = [];
             $hasWeight = false;
 
-            foreach ($attributes as $k => $v) {
-                $kStr = trim((string)$k);
-                $kLower = strtolower($kStr);
-                if (in_array($kLower, $ignoredKeys, true)) {
-                    continue;
+            foreach ($sanitizedSpecs as $label => $val) {
+                if (preg_match('/(?:peso|weight)/i', $label)) {
+                    $hasWeight = true;
                 }
-                if (is_scalar($v) && trim((string)$v) !== '') {
-                    if (preg_match('/(?:peso|weight)/i', $kStr)) {
-                        $hasWeight = true;
-                    }
-                    $lis[] = '<li><strong>' . htmlspecialchars($kStr) . ':</strong> ' . htmlspecialchars((string)$v) . '</li>';
-                }
+                $lis[] = '<li><strong>' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ':</strong> ' . htmlspecialchars($val, ENT_QUOTES, 'UTF-8') . '</li>';
             }
 
             if (!$hasWeight) {
-                $rawWeight = (string)($attributes['weight'] ?? ($attributes['peso'] ?? ''));
+                $rawWeightCandidate = $attributes['weight'] ?? ($attributes['peso'] ?? '');
+                $rawWeight = is_scalar($rawWeightCandidate) ? trim((string)$rawWeightCandidate) : '';
                 if ($rawWeight === '') {
                     $rawWeight = '200g (Envio Leve até 300g)';
                 }
-                $lis[] = '<li><strong>Peso Estimado:</strong> ' . htmlspecialchars($rawWeight) . '</li>';
+                $lis[] = '<li><strong>Peso Estimado:</strong> ' . htmlspecialchars($rawWeight, ENT_QUOTES, 'UTF-8') . '</li>';
             }
 
-            $isNational = !empty($attributes['origem_brasil']) || (($attributes['ship_from'] ?? '') === 'BR');
+            $shipFromUpper = strtoupper(trim((string)($attributes['ship_from'] ?? '')));
+            $isNational = $shipFromUpper !== ''
+                ? ($shipFromUpper === 'BR')
+                : !empty($attributes['origem_brasil']);
             $lis[] = $isNational
                 ? '<li><strong>Origem do Envio:</strong> Estoque Nacional (Brasil) 🇧🇷</li>'
                 : '<li><strong>Origem do Envio:</strong> Importação Oficial com Rastreio 🌐</li>';

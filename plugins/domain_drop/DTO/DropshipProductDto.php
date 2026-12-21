@@ -379,31 +379,39 @@ final class DropshipProductDto
             ? "{$formattedWeight} (Envio Leve até 300g)"
             : "{$formattedWeight}";
 
-        $weightLi = '<li><strong>Peso Estimado:</strong> ' . htmlspecialchars($weightLabel) . '</li>';
+        $weightLi = '<li><strong>Peso Estimado:</strong> ' . htmlspecialchars($weightLabel, ENT_QUOTES, 'UTF-8') . '</li>';
 
-        $isNational = !empty($this->attributes['origem_brasil']) || (($this->attributes['ship_from'] ?? '') === 'BR');
+        $isNational = (bool)($this->getSellerInfo()['is_brazil'] ?? false);
         $origemLi = $isNational
             ? '<li><strong>Origem do Envio:</strong> Estoque Nacional (Brasil) 🇧🇷</li>'
             : '<li><strong>Origem do Envio:</strong> Importação Oficial com Rastreio 🌐</li>';
 
-        // 1. Se já contém bloco de Especificações Técnicas no HTML:
-        if (str_contains($desc, 'Especificações Técnicas') && preg_match('/<ul[^>]*>(.*?)<\/ul>/is', $desc, $ulMatch)) {
-            $ulContent = $ulMatch[1];
+        // 1. Se já contém bloco de Especificações Técnicas no HTML (ancorado na tag de heading real):
+        if (
+            preg_match('/(<h[1-6]\b[^>]*>[^<]*Especificações\s+Técnicas[^<]*<\/h[1-6]>\s*)(<ul\b[^>]*>)(.*?)(<\/ul>)/isu', $desc, $ulMatch) === 1
+        ) {
+            $ulContent = $ulMatch[3];
 
-            // Remove chaves de controle interno que não devem aparecer cruas para o comprador
-            $cleanUl = preg_replace('/<li><strong>(?:curadoria_nota|termometro_demanda|ship_from|origem_brasil|vendas_informadas)\s*:?<\/strong>.*?<\/li>\s*/iu', '', $ulContent);
+            // Remove chaves internas/fornecedor/URLs e humaniza rótulos legados persistidos no banco
+            $cleanUl = \DomainSystem\Plugins\domain_drop\Services\ProductSpecSanitizer::sanitizeLegacySpecsUlHtml($ulContent);
 
-            // Se ainda não tiver Peso / Weight na lista, insere o Peso Estimado
-            if (!preg_match('/(?:peso|weight)/iu', $cleanUl)) {
-                $cleanUl = rtrim($cleanUl) . "\n" . $weightLi;
+            // Remove eventual "Origem do Envio" legada para sempre refletir o ship_from/origem_brasil atual
+            $cleanUl = trim((string)(preg_replace('/<li\b[^>]*>\s*<strong\b[^>]*>\s*Origem\s+do\s+Envio\s*:?\s*<\/strong>.*?<\/li>\s*/isu', '', $cleanUl) ?? $cleanUl));
+
+            // Se ainda não tiver rótulo de Peso / Weight na lista, insere o Peso Estimado
+            if (!preg_match('/<strong\b[^>]*>[^<]*(?:peso|weight)[^<]*<\/strong>/iu', $cleanUl)) {
+                $cleanUl = ($cleanUl !== '' ? rtrim($cleanUl) . "\n" : '') . $weightLi;
             }
 
-            // Se ainda não tiver Origem do Envio na lista, insere
-            if (!preg_match('/Origem do Envio/iu', $cleanUl)) {
-                $cleanUl = rtrim($cleanUl) . "\n" . $origemLi;
-            }
+            // Insere sempre a Origem do Envio canônica baseada no estado atual do produto
+            $cleanUl = ($cleanUl !== '' ? rtrim($cleanUl) . "\n" : '') . $origemLi;
 
-            return str_replace($ulMatch[0], '<ul style="margin:0; padding-left:20px; font-size:13px; color:#cbd5e1; line-height:1.7;">' . $cleanUl . '</ul>', $desc);
+            $replacement = $ulMatch[1]
+                . '<ul style="margin:0; padding-left:20px; font-size:13px; color:#cbd5e1; line-height:1.7;">'
+                . $cleanUl
+                . '</ul>';
+
+            return str_replace($ulMatch[0], $replacement, $desc);
         }
 
         // 2. Se não contém bloco de especificações mas tem descrição

@@ -590,9 +590,12 @@ $seoPluginActive = isset($GLOBALS['app'])
     <div id="nav-specification" class="ae-nav-anchor-section">
         <!-- Ficha Técnica / Especificações Detalhadas -->
         <?php 
-        $techSpecs = $product->attributes['especificacoes'] ?? ($product->attributes['ficha_tecnica'] ?? []);
+        $rawTechSpecs = $product->attributes['especificacoes'] ?? ($product->attributes['ficha_tecnica'] ?? []);
+        $techSpecs = is_array($rawTechSpecs)
+            ? \DomainSystem\Plugins\domain_drop\Services\ProductSpecSanitizer::sanitizeAttributeList($rawTechSpecs)
+            : [];
         ?>
-        <?php if (!empty($techSpecs) && is_array($techSpecs)): ?>
+        <?php if (!empty($techSpecs)): ?>
             <div style="background: #171d22; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 28px; margin-bottom: 30px;">
                 <h2 style="font-size: 20px; font-weight: 700; color: #fff; margin: 0 0 16px 0; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px; display: flex; align-items: center; gap: 8px;">
                     <span>📋</span> Ficha Técnica &amp; Especificações
@@ -922,7 +925,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                 <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 16px;">
                     <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 4px;">Vendedor Parceiro Oficial</div>
                     <div style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 4px;">
-                        <?= htmlspecialchars((string)($sellerInfo['store_name'] ?? 'Loja Oficial AliExpress')) ?>
+                        <?= htmlspecialchars((string)($sellerInfo['store_name'] ?? 'Loja Parceira Oficial'), ENT_QUOTES, 'UTF-8') ?>
                     </div>
                     <div style="font-size: 12px; color: #a78bfa; font-weight: 600;">
                         Código: <?= htmlspecialchars((string)($sellerInfo['seller_id'] ?? 'VND-PARCEIRO')) ?>
@@ -982,7 +985,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                         $offerImg = $offer->mainImageUrl ?: ($offer->images[0] ?? '');
                         $offerUrl = $baseUrl . '/produto/' . htmlspecialchars($offer->slug);
                         $offerCheckoutUrl = $baseUrl . '/checkout/produto/' . (int)$offer->id;
-                        $sellerDisplayName = !empty($offerSeller['store_name']) ? $offerSeller['store_name'] : ($offerSeller['name'] ?? 'Fornecedor Oficial AliExpress');
+                        $sellerDisplayName = !empty($offerSeller['store_name']) ? $offerSeller['store_name'] : ($offerSeller['name'] ?? 'Fornecedor Parceiro Oficial');
                         ?>
                         <div style="display: flex; align-items: center; justify-content: space-between; background: #0e1317; border: 1px solid <?= $isCheaper ? 'rgba(34,197,94,0.3)' : 'rgba(255,255,255,0.06)' ?>; border-radius: 10px; padding: 14px 18px; gap: 16px; flex-wrap: wrap; transition: transform 0.2s ease, border-color 0.2s ease;">
                             <!-- Thumbnail & Title -->
