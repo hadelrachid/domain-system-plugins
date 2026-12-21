@@ -125,7 +125,7 @@
                         $isNational = (!empty($p->attributes['origem_brasil']) || (isset($p->attributes['ship_from']) && $p->attributes['ship_from'] === 'BR')); 
                         $cardFreeShipping = !isset($p->attributes['frete_gratis']) || (bool)$p->attributes['frete_gratis'];
                         $cardShippingFee = (float)($p->attributes['frete_valor'] ?? 0.0);
-                        $cardSizes = $p->attributes['variation_axes']['Tamanho'] ?? ($p->attributes['tamanhos_disponiveis'] ?? []);
+                        $cardSizes = ($p->getVariationAxes()['Tamanho'] ?? ($p->attributes['tamanhos_disponiveis'] ?? []));
                         ?>
                         <?php
                         $stageFmt = (isset($formatMoney) && is_callable($formatMoney))

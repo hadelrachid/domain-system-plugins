@@ -1607,7 +1607,7 @@ var productVariationAxes = <?= json_encode($product->getVariationAxes(), JSON_UN
 var selectedVariationOptions = {};
 var activeProductSku = null;
 
-function selectVariantOption(axis, value) {
+function selectVariantOption(axis, value, skipMatch) {
     if (!axis || !value) return;
 
     // Impede seleção de opções desativadas ou sem estoque
@@ -1658,26 +1658,58 @@ function selectVariantOption(axis, value) {
         }
     });
 
-    // Localiza e aplica a variante correspondente
-    findAndApplyMatchingVariant();
+    // Localiza e aplica a variante correspondente (passando o eixo recém-clicado para auto-ajuste de matriz esparsa)
+    if (!skipMatch) {
+        findAndApplyMatchingVariant(axis);
+    }
 }
 
-function findAndApplyMatchingVariant() {
+function isVariantInStock(v) {
+    if (!v) return false;
+    if (v.available === false) return false;
+    if (v.stock !== undefined && v.stock !== null && v.stock !== '' && Number(v.stock) <= 0) return false;
+    return true;
+}
+
+function findAndApplyMatchingVariant(preferredAxis) {
     if (!productVariants || productVariants.length === 0) return;
 
+    var hasAxes = productVariationAxes && Object.keys(productVariationAxes).length > 0;
+    var hasSelection = Object.keys(selectedVariationOptions).length > 0;
     var matched = null;
-    for (var i = 0; i < productVariants.length; i++) {
-        var v = productVariants[i];
-        var isMatch = true;
-        for (var axis in selectedVariationOptions) {
-            if (v.options && v.options[axis] !== selectedVariationOptions[axis]) {
-                isMatch = false;
+
+    if (!hasAxes || hasSelection) {
+        for (var i = 0; i < productVariants.length; i++) {
+            var v = productVariants[i];
+            if (!isVariantInStock(v)) continue;
+            var isMatch = true;
+            for (var axis in selectedVariationOptions) {
+                if (v.options && Object.prototype.hasOwnProperty.call(v.options, axis) && v.options[axis] !== selectedVariationOptions[axis]) {
+                    isMatch = false;
+                    break;
+                }
+            }
+            if (isMatch) {
+                matched = v;
                 break;
             }
         }
-        if (isMatch) {
-            matched = v;
-            break;
+    }
+
+    // Se a combinação não existe ou está esgotada (matriz esparsa), auto-ajusta os demais eixos
+    // para a primeira variante em estoque que respeita o eixo recém-clicado pelo comprador.
+    if (!matched && preferredAxis && selectedVariationOptions[preferredAxis]) {
+        for (var j = 0; j < productVariants.length; j++) {
+            var cand = productVariants[j];
+            if (isVariantInStock(cand) && cand.options && cand.options[preferredAxis] === selectedVariationOptions[preferredAxis]) {
+                matched = cand;
+                for (var cAx in cand.options) {
+                    if (cAx !== preferredAxis) {
+                        selectVariantOption(cAx, cand.options[cAx], true);
+                    }
+                }
+                break;
+            }
         }
     }
 
@@ -1686,6 +1718,17 @@ function findAndApplyMatchingVariant() {
 
     if (matched) {
         activeProductSku = matched.sku_id;
+
+        // Restaura o botão "Comprar Agora" caso outra SKU anterior tenha retornado esgotada no check-availability
+        var buyBtn = document.getElementById('btn-buy-now');
+        if (buyBtn && buyBtn.getAttribute('data-sold-out') === '1') {
+            buyBtn.removeAttribute('data-sold-out');
+            buyBtn.style.opacity = '1';
+            buyBtn.style.cursor = 'pointer';
+            buyBtn.style.background = 'linear-gradient(135deg, #F0D060 0%, #D4AF37 100%)';
+            buyBtn.style.color = '#0b0f17';
+            buyBtn.innerHTML = '<span>Comprar Agora</span><span>➔</span>';
+        }
 
         // Se tiver imagem específica da SKU, atualiza o palco principal
         if (matched.image_url) {
@@ -1719,14 +1762,19 @@ function findAndApplyMatchingVariant() {
             for (var ax in matched.options) {
                 optsStr.push(matched.options[ax]);
             }
-            summaryEl.textContent = optsStr.join(' / ') + ' • ' + (matched.stock > 0 ? (matched.stock + ' em estoque') : 'Pronta Entrega');
+            var stockLabel = Number(matched.stock) > 0 ? (Number(matched.stock) + ' em estoque') : 'Pronta Entrega';
+            summaryEl.textContent = (optsStr.length > 0 ? (optsStr.join(' / ') + ' • ') : '') + stockLabel;
             summaryEl.style.color = '#4ade80';
         }
     } else {
         activeProductSku = null;
         if (summaryEl) {
-            summaryEl.textContent = 'Selecione todas as opções';
-            summaryEl.style.color = '#f59e0b';
+            var anyInStock = false;
+            for (var k = 0; k < productVariants.length; k++) {
+                if (isVariantInStock(productVariants[k])) { anyInStock = true; break; }
+            }
+            summaryEl.textContent = anyInStock ? 'Selecione todas as opções' : 'Estoque esgotado';
+            summaryEl.style.color = anyInStock ? '#f59e0b' : '#f87171';
         }
     }
 
@@ -1734,11 +1782,30 @@ function findAndApplyMatchingVariant() {
 }
 
 function initProductVariants() {
+    // 1. Prioridade: selecionar diretamente a primeira variante em estoque (garante combinação 100% válida)
+    if (productVariants && productVariants.length > 0) {
+        var firstAvail = null;
+        for (var i = 0; i < productVariants.length; i++) {
+            if (isVariantInStock(productVariants[i])) {
+                firstAvail = productVariants[i];
+                break;
+            }
+        }
+        if (firstAvail && firstAvail.options) {
+            for (var vAx in firstAvail.options) {
+                if (Object.prototype.hasOwnProperty.call(firstAvail.options, vAx)) {
+                    selectVariantOption(vAx, firstAvail.options[vAx], true);
+                }
+            }
+        }
+    }
+
+    // 2. Garante seleção em qualquer eixo restante com chip clicável
     if (productVariationAxes && Object.keys(productVariationAxes).length > 0) {
+        var chips = document.querySelectorAll('.btn-variant-chip');
         for (var axis in productVariationAxes) {
+            if (selectedVariationOptions[axis]) continue;
             var preferredVal = null;
-            // Procura o primeiro chip deste eixo que tem estoque ativo e não está disabled
-            var chips = document.querySelectorAll('.btn-variant-chip');
             for (var c = 0; c < chips.length; c++) {
                 var chip = chips[c];
                 if (chip.getAttribute('data-axis') === axis && !chip.disabled && chip.getAttribute('data-in-stock') === '1') {
@@ -1746,30 +1813,59 @@ function initProductVariants() {
                     break;
                 }
             }
-
             if (preferredVal) {
-                selectVariantOption(axis, preferredVal);
-            } else {
-                var opts = productVariationAxes[axis];
-                if (opts && opts.length > 0) {
-                    selectVariantOption(axis, opts[0]);
-                }
+                selectVariantOption(axis, preferredVal, true);
             }
         }
+    }
+
+    findAndApplyMatchingVariant();
+}
+
+function ensureAutoSelectSingleOrValidVariant() {
+    if (typeof productVariationAxes !== 'undefined' && productVariationAxes) {
+        var chips = document.querySelectorAll('.btn-variant-chip');
+        for (var ax in productVariationAxes) {
+            if (selectedVariationOptions[ax]) continue;
+            var enabledForAxis = [];
+            for (var i = 0; i < chips.length; i++) {
+                if (chips[i].getAttribute('data-axis') === ax && !chips[i].disabled && chips[i].getAttribute('data-in-stock') === '1') {
+                    enabledForAxis.push(chips[i].getAttribute('data-value'));
+                }
+            }
+            if (enabledForAxis.length === 1) {
+                selectVariantOption(ax, enabledForAxis[0], true);
+            }
+        }
+        findAndApplyMatchingVariant();
+    }
+    if (!activeProductSku && productVariants && productVariants.length === 1 && isVariantInStock(productVariants[0])) {
+        activeProductSku = productVariants[0].sku_id || null;
+        syncProductQuantity();
     }
 }
 
 async function handleAddToCartClick(btn) {
     <?php if ($product->hasVariants() || !empty($product->attributes['variation_axes'])): ?>
+    ensureAutoSelectSingleOrValidVariant();
     var missingCartAxes = [];
     if (typeof productVariationAxes !== 'undefined' && productVariationAxes) {
         for (var cAxKey in productVariationAxes) {
             if (!selectedVariationOptions[cAxKey]) {
-                missingCartAxes.push(cAxKey);
+                var hasClickableCartChip = false;
+                document.querySelectorAll('.btn-variant-chip').forEach(function(b) {
+                    if (b.getAttribute('data-axis') === cAxKey && !b.disabled && b.getAttribute('data-in-stock') === '1') {
+                        hasClickableCartChip = true;
+                    }
+                });
+                if (hasClickableCartChip) {
+                    missingCartAxes.push(cAxKey);
+                }
             }
         }
     }
-    if (missingCartAxes.length > 0 || !activeProductSku) {
+    var needsCartSku = (productVariants && productVariants.length > 0 && !activeProductSku);
+    if (missingCartAxes.length > 0 || needsCartSku) {
         var missingCartMsg = missingCartAxes.length > 0
             ? ('Por favor, selecione ' + missingCartAxes.join(' e ') + ' antes de adicionar ao carrinho.')
             : 'Por favor, selecione as opções de cor e tamanho desejadas antes de adicionar ao carrinho.';
@@ -2151,15 +2247,25 @@ function handleBuyNowClick(event, btn) {
     }
 
     <?php if ($product->hasVariants() || !empty($product->attributes['variation_axes'])): ?>
+    ensureAutoSelectSingleOrValidVariant();
     var missingAxes = [];
     if (typeof productVariationAxes !== 'undefined' && productVariationAxes) {
         for (var axKey in productVariationAxes) {
             if (!selectedVariationOptions[axKey]) {
-                missingAxes.push(axKey);
+                var hasClickableChip = false;
+                document.querySelectorAll('.btn-variant-chip').forEach(function(b) {
+                    if (b.getAttribute('data-axis') === axKey && !b.disabled && b.getAttribute('data-in-stock') === '1') {
+                        hasClickableChip = true;
+                    }
+                });
+                if (hasClickableChip) {
+                    missingAxes.push(axKey);
+                }
             }
         }
     }
-    if (missingAxes.length > 0 || !activeProductSku) {
+    var needsBuySku = (productVariants && productVariants.length > 0 && !activeProductSku);
+    if (missingAxes.length > 0 || needsBuySku) {
         var missingMsg = missingAxes.length > 0 ? ('Por favor, selecione ' + missingAxes.join(' e ') + ' antes de continuar para a compra.') : 'Por favor, selecione as opções de cor e tamanho desejadas.';
         if (typeof showDropToast === 'function') {
             showDropToast({

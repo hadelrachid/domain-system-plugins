@@ -157,27 +157,66 @@ final class DropshipProductDto
      */
     public function getVariationAxes(): array
     {
-        if (!empty($this->attributes['variation_axes']) && is_array($this->attributes['variation_axes'])) {
-            return $this->attributes['variation_axes'];
-        }
-
-        $axes = [];
+        $derivedAxes = [];
         foreach ($this->getVariants() as $variant) {
             foreach ($variant->options as $axis => $val) {
                 $axis = trim((string)$axis);
                 $val = trim((string)$val);
                 if ($axis !== '' && $val !== '') {
-                    if (!isset($axes[$axis])) {
-                        $axes[$axis] = [];
+                    if (!isset($derivedAxes[$axis])) {
+                        $derivedAxes[$axis] = [];
                     }
-                    if (!in_array($val, $axes[$axis], true)) {
-                        $axes[$axis][] = $val;
+                    if (!in_array($val, $derivedAxes[$axis], true)) {
+                        $derivedAxes[$axis][] = $val;
                     }
                 }
             }
         }
 
-        return $axes;
+        if (!empty($this->attributes['variation_axes']) && is_array($this->attributes['variation_axes'])) {
+            // Se não existem variantes com options (eixos puramente informativos), preserva variation_axes
+            if (empty($derivedAxes)) {
+                return $this->attributes['variation_axes'];
+            }
+
+            // Filtra eixos fantasmas (presentes em variation_axes mas ausentes de todas as variants.options)
+            // para impedir chips eternamente desabilitados que travam o botão "Comprar Agora".
+            $synced = [];
+            foreach ($this->attributes['variation_axes'] as $axis => $opts) {
+                $axisKey = trim((string)$axis);
+                if ($axisKey === '' || !isset($derivedAxes[$axisKey])) {
+                    continue;
+                }
+                $mergedOpts = [];
+                if (is_array($opts)) {
+                    foreach ($opts as $opt) {
+                        $optStr = trim((string)$opt);
+                        if ($optStr !== '' && in_array($optStr, $derivedAxes[$axisKey], true) && !in_array($optStr, $mergedOpts, true)) {
+                            $mergedOpts[] = $optStr;
+                        }
+                    }
+                }
+                foreach ($derivedAxes[$axisKey] as $dOpt) {
+                    if (!in_array($dOpt, $mergedOpts, true)) {
+                        $mergedOpts[] = $dOpt;
+                    }
+                }
+                if (!empty($mergedOpts)) {
+                    $synced[$axisKey] = $mergedOpts;
+                }
+            }
+
+            // Inclui eventuais eixos reais das variantes que não estavam em variation_axes
+            foreach ($derivedAxes as $dAxis => $dOpts) {
+                if (!isset($synced[$dAxis])) {
+                    $synced[$dAxis] = $dOpts;
+                }
+            }
+
+            return $synced;
+        }
+
+        return $derivedAxes;
     }
 
     /**
@@ -190,10 +229,28 @@ final class DropshipProductDto
             return true;
         }
 
+        $targetAxis = trim($axis);
+        $targetVal = trim($value);
+        $anyVariantHasAxis = false;
+        $anyVariantAvailable = false;
+
         foreach ($variants as $variant) {
-            if (isset($variant->options[$axis]) && $variant->options[$axis] === $value && $variant->isAvailable()) {
-                return true;
+            if ($variant->isAvailable()) {
+                $anyVariantAvailable = true;
             }
+            foreach ($variant->options as $optAxis => $optVal) {
+                if (trim((string)$optAxis) === $targetAxis) {
+                    $anyVariantHasAxis = true;
+                    if (trim((string)$optVal) === $targetVal && $variant->isAvailable()) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // Se nenhuma variante controla este eixo, não bloqueia a opção enquanto houver estoque geral
+        if (!$anyVariantHasAxis) {
+            return $anyVariantAvailable;
         }
 
         return false;
