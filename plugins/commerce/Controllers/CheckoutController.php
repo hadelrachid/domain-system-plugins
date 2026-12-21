@@ -618,6 +618,41 @@ class CheckoutController
             }
         }
 
+        // Para produto físico/dropship em ambiente real, exige CPF (BR), Telefone e Endereço completo antes de cobrar
+        // (evita pagamento aprovado que travaria na Receita Federal / transportadora do AliExpress).
+        $shipCountry = strtoupper(trim((string)($request->input('shipping_country') ?: \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry())));
+        if ($isPhysicalOrDropship && !$this->isDemoModeEnabled()) {
+            $rawPhoneDigits = preg_replace('/\D+/', '', $payerPhone) ?? '';
+            $minPhoneDigits = ($shipCountry === 'BR') ? 10 : 8;
+            if (strlen($rawPhoneDigits) < $minPhoneDigits) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Informe seu WhatsApp / Telefone com DDD para recebimento do rastreio e contato da transportadora.',
+                ], 422);
+            }
+            if ($shipCountry === 'BR' && !in_array(strlen($payerCpf), [11, 14], true)) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Informe seu CPF (11 dígitos) ou CNPJ (14 dígitos) — obrigatório pela Receita Federal para entrega no Brasil.',
+                ], 422);
+            }
+            $reqZip = trim((string)$request->input('shipping_zip', ''));
+            $reqStreet = trim((string)($request->input('shipping_street') ?? $request->input('shipping_address') ?? ''));
+            $reqNumber = trim((string)$request->input('shipping_number', ''));
+            $reqNeighborhood = trim((string)$request->input('shipping_neighborhood', ''));
+            $reqCity = trim((string)$request->input('shipping_city', ''));
+            $reqState = trim((string)$request->input('shipping_state', ''));
+            if (
+                $reqZip === '' || $reqStreet === '' || $reqNumber === '' || $reqCity === ''
+                || ($shipCountry === 'BR' && ($reqNeighborhood === '' || strlen($reqState) < 2))
+            ) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Preencha seu endereço completo de entrega (CEP, rua, número, bairro, cidade e estado) antes de finalizar o pagamento.',
+                ], 422);
+            }
+        }
+
         // Para Pix e Boleto em ambiente real do Mercado Pago, CPF com 11 dígitos é obrigatório
         if (in_array($paymentMethod, ['pix', 'boleto'], true) && strlen($payerCpf) !== 11 && $gateway->getId() === 'mercadopago') {
             if ($gateway instanceof \DomainSystem\Plugins\commerce\Services\Gateways\MercadoPagoGateway && !$gateway->isSandbox() && !$this->isDemoModeEnabled()) {
@@ -1253,6 +1288,45 @@ class CheckoutController
 
         if (!$order || !$this->canAccessOrder($order)) {
             return Response::redirect($baseUrl . '/');
+        }
+
+        // Retorno do Mercado Pago Checkout Pro: captura payment_id / collection_id para confirmar ou habilitar polling
+        $incomingPaymentId = trim((string)($request->input('payment_id') ?: ($request->input('collection_id') ?: '')));
+        if (
+            ($order['status'] ?? 'pending') === 'pending'
+            && $incomingPaymentId !== ''
+            && strtolower($incomingPaymentId) !== 'null'
+            && preg_match('/^[A-Za-z0-9_-]{4,64}$/', $incomingPaymentId) === 1
+            && ($order['gateway'] ?? '') === 'mercadopago'
+        ) {
+            $mpGateway = $this->gatewayRegistry->get('mercadopago');
+            if ($mpGateway !== null && method_exists($mpGateway, 'checkPaymentStatus')) {
+                try {
+                    $remote = $mpGateway->checkPaymentStatus($incomingPaymentId);
+                    if (is_array($remote)) {
+                        $remoteRef = trim((string)($remote['order_ref'] ?? ''));
+                        if ($remoteRef !== '' && $remoteRef === $orderRef) {
+                            if (($remote['status'] ?? '') === 'approved') {
+                                $paidAmt = round((float)($remote['total'] ?? 0.0), 2);
+                                $expectedAmt = round((float)($order['total'] ?? 0.0), 2);
+                                if ($expectedAmt <= 0.0 || $paidAmt + 0.01 >= $expectedAmt) {
+                                    $txId = (string)($remote['transaction_id'] ?? $incomingPaymentId);
+                                    $this->approveViaCoordinator($order, $txId, ['order_ref' => $orderRef]);
+                                    $reloaded = $this->orderRepo->findByOrderRef($orderRef);
+                                    if (is_array($reloaded)) {
+                                        $order = $reloaded;
+                                    }
+                                }
+                            } elseif (empty($order['transaction_id']) && !empty($order['id'])) {
+                                $this->orderRepo->updateStatus((int)$order['id'], 'pending', $incomingPaymentId);
+                                $order['transaction_id'] = $incomingPaymentId;
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    // Fallback silencioso: webhook/polling assumem a confirmação
+                }
+            }
         }
 
         $itemId = (int)($order['item_id'] ?? 0);

@@ -127,17 +127,19 @@ final class CartControllerTest extends TestCase
 
         // 4. Checkout multi-item cria 1 pedido + 2 linhas, converte carrinho e despacha payment.approved v2
         $checkoutRes = $controller->processCartCheckout(new Request([], [
-            'csrf_token'     => 'csrf_cart_ok',
-            'gateway'        => 'mercadopago',
-            'payment_method' => 'credit_card',
-            'customer_name'  => 'Ana Paula',
-            'customer_email' => 'ana@teste.com',
-            'customer_cpf'   => '12345678901',
-            'shipping_zip'   => '01310100',
-            'shipping_street'=> 'Av Paulista',
-            'shipping_number'=> '1000',
-            'shipping_city'  => 'São Paulo',
-            'shipping_state' => 'SP',
+            'csrf_token'            => 'csrf_cart_ok',
+            'gateway'               => 'mercadopago',
+            'payment_method'        => 'credit_card',
+            'customer_name'         => 'Ana Paula',
+            'customer_email'        => 'ana@teste.com',
+            'customer_cpf'          => '12345678901',
+            'customer_phone'        => '11999998888',
+            'shipping_zip'          => '01310100',
+            'shipping_street'       => 'Av Paulista',
+            'shipping_number'       => '1000',
+            'shipping_neighborhood' => 'Bela Vista',
+            'shipping_city'         => 'São Paulo',
+            'shipping_state'        => 'SP',
         ]));
 
         $this->assertSame(200, $checkoutRes->getStatusCode());
@@ -218,11 +220,19 @@ final class CartControllerTest extends TestCase
 
         // PIX retorna pix_qr_code e pix_copia_e_cola reais e registra posse na sessão
         $pixRes = $controller->processCartCheckout(new Request([], [
-            'csrf_token'     => 'csrf_pix_1',
-            'gateway'        => 'mercadopago',
-            'payment_method' => 'pix',
-            'customer_name'  => 'Bruno',
-            'customer_email' => 'bruno@teste.com',
+            'csrf_token'            => 'csrf_pix_1',
+            'gateway'               => 'mercadopago',
+            'payment_method'        => 'pix',
+            'customer_name'         => 'Bruno',
+            'customer_email'        => 'bruno@teste.com',
+            'customer_cpf'          => '12345678901',
+            'customer_phone'        => '11999997777',
+            'shipping_zip'          => '01310100',
+            'shipping_street'       => 'Av Paulista',
+            'shipping_number'       => '500',
+            'shipping_neighborhood' => 'Bela Vista',
+            'shipping_city'         => 'São Paulo',
+            'shipping_state'        => 'SP',
         ]));
         $this->assertSame(200, $pixRes->getStatusCode());
         $body = json_decode((string)$pixRes->getContent(), true);

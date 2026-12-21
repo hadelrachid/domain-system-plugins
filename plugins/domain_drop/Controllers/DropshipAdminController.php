@@ -372,6 +372,15 @@ class DropshipAdminController
             $config['mining_warehouse_origin'] = $originInput;
         }
 
+        $dispatchModeInput = strtolower(trim((string)$request->input('dispatch_mode', '')));
+        if (in_array($dispatchModeInput, ['manual', 'automatic'], true)) {
+            $config['dispatch_mode'] = $dispatchModeInput;
+        }
+        $alertEmailInput = trim((string)$request->input('dispatch_alert_email', ''));
+        if ($alertEmailInput === '' || filter_var($alertEmailInput, FILTER_VALIDATE_EMAIL) !== false) {
+            $config['dispatch_alert_email'] = $alertEmailInput;
+        }
+
         if ((string)$request->input('departments_config_submitted', '') === '1') {
             $deptSvc = new \DomainSystem\Plugins\domain_drop\Services\Storefront\StorefrontDepartmentVisibilityService(null, $this->configFile);
             $validCodes = array_keys($deptSvc->getAllDepartments());
@@ -416,6 +425,15 @@ class DropshipAdminController
         $originInput = strtoupper(trim((string)$request->input('mining_warehouse_origin', '')));
         if (in_array($originInput, ['ALL', 'BR', 'CN'], true)) {
             $config['mining_warehouse_origin'] = $originInput;
+        }
+
+        $dispatchModeInput = strtolower(trim((string)$request->input('dispatch_mode', '')));
+        if (in_array($dispatchModeInput, ['manual', 'automatic'], true)) {
+            $config['dispatch_mode'] = $dispatchModeInput;
+        }
+        $alertEmailInput = trim((string)$request->input('dispatch_alert_email', ''));
+        if ($alertEmailInput === '' || filter_var($alertEmailInput, FILTER_VALIDATE_EMAIL) !== false) {
+            $config['dispatch_alert_email'] = $alertEmailInput;
         }
 
         if ((string)$request->input('departments_config_submitted', '') === '1') {

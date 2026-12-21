@@ -433,7 +433,9 @@ final class CartController
         }
 
         $shippingTotal = round((float)($validation['shipping_total'] ?? 0.0), 2);
+        $shippingCountry = strtoupper(trim((string)($request->input('shipping_country') ?: \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry())));
         $shippingAddress = [
+            'country'         => $shippingCountry,
             'zip'             => trim((string)$request->input('shipping_zip', '')),
             'street'          => trim((string)$request->input('shipping_street', '')),
             'number'          => trim((string)$request->input('shipping_number', '')),
@@ -447,6 +449,41 @@ final class CartController
         ];
 
         $validatedItems = $validation['items'];
+        $hasPhysicalItem = false;
+        foreach ($validatedItems as $vItem) {
+            if (in_array((string)($vItem['item_type'] ?? ''), ['dropship_product', 'physical_product', 'dropship', 'product'], true)) {
+                $hasPhysicalItem = true;
+                break;
+            }
+        }
+        if ($hasPhysicalItem) {
+            $rawPhoneDigits = preg_replace('/\D+/', '', $customerPhone) ?? '';
+            $minPhoneDigits = ($shippingCountry === 'BR') ? 10 : 8;
+            if (strlen($rawPhoneDigits) < $minPhoneDigits) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Informe seu WhatsApp / Telefone com DDD para recebimento do rastreio e contato da transportadora.',
+                ], 422);
+            }
+            if ($shippingCountry === 'BR' && !in_array(strlen($customerCpf), [11, 14], true)) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Informe seu CPF (11 dígitos) ou CNPJ (14 dígitos) — obrigatório pela Receita Federal para entrega no Brasil.',
+                ], 422);
+            }
+            if (
+                $shippingAddress['zip'] === ''
+                || $shippingAddress['street'] === ''
+                || $shippingAddress['number'] === ''
+                || $shippingAddress['city'] === ''
+                || ($shippingCountry === 'BR' && ($shippingAddress['neighborhood'] === '' || strlen($shippingAddress['state']) < 2))
+            ) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => 'Preencha seu endereço completo de entrega (CEP, rua, número, bairro, cidade e estado) antes de finalizar o pagamento.',
+                ], 422);
+            }
+        }
         $firstItem = $validatedItems[0];
         $total = round((float)($validation['total'] ?? $validation['subtotal']), 2);
 

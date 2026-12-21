@@ -460,6 +460,37 @@
         }
         </script>
 
+        <!-- Card de Despacho Automático & Auto Pay AliExpress -->
+        <?php
+        $currentDispatchMode = strtolower(trim((string)($config['dispatch_mode'] ?? 'manual')));
+        if (!in_array($currentDispatchMode, ['manual', 'automatic'], true)) {
+            $currentDispatchMode = 'manual';
+        }
+        $currentAlertEmail = trim((string)($config['dispatch_alert_email'] ?? ''));
+        ?>
+        <div style="margin: 24px 0 20px 0; background: rgba(56, 189, 248, 0.06); border: 1.5px solid rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 20px 24px;">
+            <h4 style="margin: 0 0 6px 0; color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-bolt" style="color: #38bdf8;"></i>
+                Despacho Automático &amp; Auto Pay no AliExpress
+            </h4>
+            <p style="margin: 0 0 14px 0; color: #94a3b8; font-size: 12.5px; line-height: 1.5;">
+                No modo <strong>Automático</strong>, assim que o Mercado Pago aprovar um pagamento, o DomainDrop cria o pedido no AliExpress com <code>try_to_pay: true</code> (debitando o cartão cadastrado no Auto Pay da sua conta AliExpress). Agende <code>bin/dispatch_orders.php</code> no cron do servidor (a cada 2 min).
+            </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;">
+                <div>
+                    <label for="ddDispatchMode" style="display: block; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Modo de Despacho</label>
+                    <select id="ddDispatchMode" name="dispatch_mode" style="width: 100%; background: #0d1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px;">
+                        <option value="manual" <?= $currentDispatchMode === 'manual' ? 'selected' : '' ?>>🛡️ Manual (revisar e clicar em Despachar no painel)</option>
+                        <option value="automatic" <?= $currentDispatchMode === 'automatic' ? 'selected' : '' ?>>⚡ Automático + Auto Pay (despachar fila automaticamente após pagamento)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="ddDispatchAlertEmail" style="display: block; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">E-mail de Alerta de Despacho (falha Auto Pay / Estoque)</label>
+                    <input id="ddDispatchAlertEmail" type="email" name="dispatch_alert_email" value="<?= htmlspecialchars($currentAlertEmail, ENT_QUOTES, 'UTF-8') ?>" placeholder="ex.: seu-email@dominio.com" style="width: 100%; box-sizing: border-box; background: #0d1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px;">
+                </div>
+            </div>
+        </div>
+
         <!-- Card de Redirecionamento da Estratégia de Precificação -->
         <div style="margin: 28px 0 20px 0; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(6, 78, 59, 0.15) 100%); border: 1.5px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
             <div style="display: flex; align-items: center; gap: 14px; max-width: 580px;">

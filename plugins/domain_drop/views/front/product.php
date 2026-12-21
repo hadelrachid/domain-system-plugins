@@ -2370,10 +2370,30 @@ async function proceedBuyNowWithCartCheck(singleCheckoutHref) {
         var meta = await metaRes.json();
         if (meta && meta.csrf_token) {
             var items = (meta.cart && Array.isArray(meta.cart.items)) ? meta.cart.items : [];
-            var alreadyInCart = items.some(function (it) {
-                return parseInt(it.item_id, 10) === prodId && String(it.sku || '') === sku;
-            });
-            if (!alreadyInCart) {
+            // Se o carrinho está vazio, vai direto ao checkout individual (que oferece Sedex/Expresso + Pix + Cartão)
+            if (items.length === 0) {
+                window.location.href = singleCheckoutHref;
+                return;
+            }
+            var existingItem = null;
+            for (var idx = 0; idx < items.length; idx++) {
+                if (parseInt(items[idx].item_id, 10) === prodId && String(items[idx].sku || '') === sku) {
+                    existingItem = items[idx];
+                    break;
+                }
+            }
+            if (existingItem) {
+                // Se o item já estava no carrinho e a quantidade mudou, atualiza antes de ir ao checkout
+                if (parseInt(existingItem.quantity || '1', 10) !== qty) {
+                    var ufd = new FormData();
+                    ufd.append('csrf_token', meta.csrf_token);
+                    ufd.append('item_type', String(existingItem.item_type || 'dropship_product'));
+                    ufd.append('item_id', String(prodId));
+                    ufd.append('sku', sku);
+                    ufd.append('quantity', String(qty));
+                    await fetch(base + '/api/cart/update', { method: 'POST', body: ufd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                }
+            } else {
                 var fd = new FormData();
                 fd.append('csrf_token', meta.csrf_token);
                 fd.append('item_type', 'dropship_product');

@@ -962,13 +962,40 @@ class DropshipFrontController
                     }
                 }
 
+                $alertEmail = is_array($cfgData ?? null) ? trim((string)($cfgData['dispatch_alert_email'] ?? '')) : '';
+                if ($alertEmail === '') {
+                    $alertEmail = trim((string)(getenv('ADMIN_EMAIL') ?: getenv('MAIL_FROM_ADDRESS') ?: ''));
+                }
+
                 $dispatchQueueStats = $this->dispatchQueue->processPending(
                     $this->orderDispatcher,
                     5,
-                    static function (string $cRef, array $res): void {
+                    static function (string $cRef, array $res) use ($alertEmail): void {
                         $st = (string)($res['supplier_status'] ?? 'unknown');
                         $msg = (string)($res['message'] ?? 'Ação manual necessária no fornecedor.');
                         error_log("[DomainDrop][DispatchWorker] Atenção em {$cRef} ({$st}): {$msg}");
+                        if ($alertEmail !== '' && filter_var($alertEmail, FILTER_VALIDATE_EMAIL) !== false && class_exists(\DomainSystem\Core\Application::class)) {
+                            try {
+                                $app = \DomainSystem\Core\Application::getInstance();
+                                $container = $app?->getContainer();
+                                if ($container !== null && $container->has(\DomainSystem\Core\Mail\MailerInterface::class)) {
+                                    /** @var \DomainSystem\Core\Mail\MailerInterface $mailer */
+                                    $mailer = $container->make(\DomainSystem\Core\Mail\MailerInterface::class);
+                                    $safeRef = htmlspecialchars($cRef, ENT_QUOTES, 'UTF-8');
+                                    $safeSt = htmlspecialchars($st, ENT_QUOTES, 'UTF-8');
+                                    $safeMsg = htmlspecialchars($msg, ENT_QUOTES, 'UTF-8');
+                                    $mailer->send(
+                                        $alertEmail,
+                                        "[Atenção DomainDrop] Intervenção necessária no pedido {$cRef} ({$st})",
+                                        "<p>O despacho automático do pedido <strong>{$safeRef}</strong> exigiu atenção manual.</p>"
+                                        . "<p><strong>Status:</strong> {$safeSt}<br><strong>Detalhes:</strong> {$safeMsg}</p>"
+                                        . "<p>Acesse o painel <code>/admin/dropship/orders</code> para conferir ou finalizar.</p>"
+                                    );
+                                }
+                            } catch (Throwable $mailErr) {
+                                error_log("[DomainDrop][DispatchWorker] Falha ao enviar e-mail de alerta para {$alertEmail}: " . $mailErr->getMessage());
+                            }
+                        }
                     }
                 );
                 $dispatchQueueStats['reconciled_orphans'] = $reconciledOrphans;

@@ -311,9 +311,57 @@ class MercadoPagoGateway implements RefundablePaymentGatewayInterface
                             'status'         => in_array($status, ['closed', 'paid', 'approved'], true) ? 'approved' : ($status === 'refunded' ? 'refunded' : 'pending'),
                             'transaction_id' => (string)$paymentId,
                             'total'          => (float)($orderInfo['total_amount'] ?? ($orderInfo['total_paid_amount'] ?? ($orderInfo['transaction_amount'] ?? 0.0))),
+                            'currency'       => strtoupper(trim((string)($orderInfo['currency_id'] ?? ($orderInfo['currency'] ?? '')))),
                             'gateway'        => $this->getId(),
                         ];
                     }
+                }
+
+                if ($type === 'merchant_order') {
+                    $moEndpoint = $this->apiBaseUrl . '/merchant_orders/' . urlencode((string)$paymentId);
+                    $moInfo = $this->sendHttpRequest('GET', $moEndpoint);
+                    $orderRef = (string)($moInfo['external_reference'] ?? '');
+                    if ($orderRef === '') {
+                        return null;
+                    }
+
+                    $payments = is_array($moInfo['payments'] ?? null) ? $moInfo['payments'] : [];
+                    $approvedTotal = 0.0;
+                    $approvedTxId = '';
+                    $hasRefunded = false;
+                    $currency = strtoupper(trim((string)($moInfo['currency_id'] ?? '')));
+
+                    foreach ($payments as $p) {
+                        if (!is_array($p)) {
+                            continue;
+                        }
+                        $pStatus = strtolower(trim((string)($p['status'] ?? '')));
+                        if ($currency === '' && !empty($p['currency_id'])) {
+                            $currency = strtoupper(trim((string)$p['currency_id']));
+                        }
+                        if ($pStatus === 'approved') {
+                            $approvedTotal += (float)($p['transaction_amount'] ?? ($p['total_paid_amount'] ?? 0.0));
+                            if ($approvedTxId === '' && !empty($p['id'])) {
+                                $approvedTxId = (string)$p['id'];
+                            }
+                        } elseif ($pStatus === 'refunded') {
+                            $hasRefunded = true;
+                        }
+                    }
+
+                    $moTotal = (float)($moInfo['total_amount'] ?? 0.0);
+                    $paidAmount = (float)($moInfo['paid_amount'] ?? $approvedTotal);
+                    $isPaid = ($approvedTotal > 0.0 && ($moTotal <= 0.0 || $approvedTotal + 0.01 >= $moTotal))
+                        || ($paidAmount > 0.0 && $moTotal > 0.0 && $paidAmount + 0.01 >= $moTotal && strtolower((string)($moInfo['order_status'] ?? '')) === 'paid');
+
+                    return [
+                        'order_ref'      => $orderRef,
+                        'status'         => $isPaid ? 'approved' : ($hasRefunded ? 'refunded' : 'pending'),
+                        'transaction_id' => $approvedTxId !== '' ? $approvedTxId : (string)$paymentId,
+                        'total'          => $approvedTotal > 0.0 ? round($approvedTotal, 2) : round($paidAmount, 2),
+                        'currency'       => $currency,
+                        'gateway'        => $this->getId(),
+                    ];
                 }
 
                 $endpoint = $this->apiBaseUrl . '/v1/payments/' . urlencode((string)$paymentId);
@@ -331,6 +379,7 @@ class MercadoPagoGateway implements RefundablePaymentGatewayInterface
                     'status'         => $status === 'approved' ? 'approved' : ($status === 'refunded' ? 'refunded' : 'pending'),
                     'transaction_id' => (string)$paymentId,
                     'total'          => (float)($paymentInfo['transaction_amount'] ?? 0.0),
+                    'currency'       => strtoupper(trim((string)($paymentInfo['currency_id'] ?? ''))),
                     'gateway'        => $this->getId(),
                 ];
             } catch (Throwable $e) {
@@ -705,9 +754,9 @@ class MercadoPagoGateway implements RefundablePaymentGatewayInterface
                 'email' => $studentEmail,
             ],
             'back_urls' => [
-                'success' => $backUrl . '?payment_status=approved&order_ref=' . urlencode($orderRef),
-                'failure' => $failureBackUrl . '?payment_status=failure&order_ref=' . urlencode($orderRef),
-                'pending' => $backUrl . '?payment_status=pending&order_ref=' . urlencode($orderRef),
+                'success' => $backUrl . (str_contains($backUrl, '?') ? '&' : '?') . 'payment_status=approved&order_ref=' . urlencode($orderRef),
+                'failure' => $failureBackUrl . (str_contains($failureBackUrl, '?') ? '&' : '?') . 'payment_status=failure&order_ref=' . urlencode($orderRef),
+                'pending' => $backUrl . (str_contains($backUrl, '?') ? '&' : '?') . 'payment_status=pending&order_ref=' . urlencode($orderRef),
             ],
             'auto_return'          => 'approved',
             'external_reference'   => $orderRef,

@@ -190,11 +190,12 @@ final class SupermarketConveyorE2ETest extends TestCase
             'customer_email'  => 'carlos@cliente.test',
             'customer_cpf'    => '12345678901',
             'customer_phone'  => '11999887766',
-            'shipping_zip'    => '01310100',
-            'shipping_street' => 'Av Paulista',
-            'shipping_number' => '1500',
-            'shipping_city'   => 'São Paulo',
-            'shipping_state'  => 'SP',
+            'shipping_zip'          => '01310100',
+            'shipping_street'       => 'Av Paulista',
+            'shipping_number'       => '1500',
+            'shipping_neighborhood' => 'Bela Vista',
+            'shipping_city'         => 'São Paulo',
+            'shipping_state'        => 'SP',
         ]));
 
         $this->assertSame(200, $procRes->getStatusCode());

@@ -191,8 +191,10 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
 
             $this->orderRepo->releaseDispatchClaim($orderRef, 'dispatch_unknown');
             return [
-                'success' => false,
-                'message' => 'Falha de comunicação com a API AliExpress (status marcado como dispatch_unknown). Confira no painel do AliExpress antes de tentar novamente: ' . $e->getMessage(),
+                'success'                      => false,
+                'supplier_status'              => 'dispatch_unknown',
+                'requires_manual_intervention' => true,
+                'message'                      => 'Falha de comunicação com a API AliExpress (status marcado como dispatch_unknown). Confira no painel do AliExpress antes de tentar novamente: ' . $e->getMessage(),
             ];
         }
 
@@ -201,8 +203,10 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             $this->orderRepo->releaseDispatchClaim($orderRef, 'dispatch_unknown');
             $lastErr = $this->apiClient->getLastError() ?: 'Resposta vazia/timeout da API AliExpress.';
             return [
-                'success' => false,
-                'message' => "Falha incerta na API AliExpress (status marcado como dispatch_unknown para evitar duplicidade): {$lastErr}",
+                'success'                      => false,
+                'supplier_status'              => 'dispatch_unknown',
+                'requires_manual_intervention' => true,
+                'message'                      => "Falha incerta na API AliExpress (status marcado como dispatch_unknown para evitar duplicidade): {$lastErr}",
             ];
         }
 
@@ -240,6 +244,7 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                 }
                 return [
                     'success'                      => false,
+                    'supplier_status'              => 'stock_conflict',
                     'stock_conflict'               => true,
                     'requires_manual_intervention' => true,
                     'message'                      => "Conflito de estoque no fornecedor ({$errCode}): {$errMsg}. Pedido movido para intervenção (reembolso ou substituição autorizada pelo cliente).",

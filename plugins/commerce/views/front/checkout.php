@@ -380,8 +380,8 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                 <input type="email" id="payer_email" name="payer_email" value="<?= $userEmail ?>" placeholder="seu@email.com" class="ds-field-input" required>
                             </div>
                             <div>
-                                <label for="payer_phone" class="ds-field-label">WhatsApp / Telefone</label>
-                                <input type="tel" id="payer_phone" name="payer_phone" value="<?= !empty($savedPhone) ? $savedPhone : $userPhone ?>" inputmode="tel" maxlength="<?= $addrProfile['is_br'] ? 15 : 24 ?>" placeholder="<?= htmlspecialchars($addrProfile['phone_placeholder']) ?>" oninput="formatPhoneInput(this)" class="ds-field-input">
+                                <label for="payer_phone" class="ds-field-label">WhatsApp / Telefone *</label>
+                                <input type="tel" id="payer_phone" name="payer_phone" value="<?= !empty($savedPhone) ? $savedPhone : $userPhone ?>" inputmode="tel" maxlength="<?= $addrProfile['is_br'] ? 15 : 24 ?>" placeholder="<?= htmlspecialchars($addrProfile['phone_placeholder']) ?>" oninput="formatPhoneInput(this)" class="ds-field-input" required>
                             </div>
                         </div>
                     </div>
@@ -491,7 +491,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                     </h3>
                     <?php if (!$hasMercadoPago && !$hasStripe && !$hasPayPal): ?>
                         <div style="background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #ef4444; padding: 14px 16px; border-radius: 8px; font-size: 0.9rem; margin-bottom: 16px;">
-                            ⚠️ Nenhum gateway de pagamento com credenciais ativas foi encontrado para este curso. Por favor, contate o administrador.
+                            ⚠️ Nenhum gateway de pagamento com credenciais ativas foi encontrado para este item. Por favor, contate o administrador.
                         </div>
                     <?php endif; ?>
 
@@ -517,7 +517,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                     <label class="ds-method-option">
                         <input type="radio" name="payment_method" value="checkout_pro" onchange="if(this.checked) selectPaymentMethod('checkout_pro', 'mercadopago')">
                         <div style="flex:1;">
-                            <strong style="color: #fff; display: block; font-size: 0.95rem;">💳 Cartão até 12x, Dois Cartões, Boleto ou Saldo</strong>
+                            <strong style="color: #fff; display: block; font-size: 0.95rem;">💳 Cartão de Crédito (até 12x), Débito, Boleto ou Saldo</strong>
                             <span style="font-size: 0.8rem; color: var(--text-muted);">Pague no ambiente seguro oficial do Mercado Pago com todas as opções liberadas</span>
                         </div>
                     </label>
@@ -877,18 +877,21 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
 
             var cpfGroup = document.getElementById('cpf_field_group');
             var btnText = document.getElementById('btn_submit_payment_text');
+            var isPhysicalItem = <?= $isPhysicalOrDropship ? 'true' : 'false' ?>;
+            var isBrCountry = <?= !empty($addrProfile['is_br']) ? 'true' : 'false' ?>;
+            var keepCpfVisible = isPhysicalItem && isBrCountry;
             var formattedTotalNow = getCurrentFormattedTotal();
             if (m === 'pix') {
                 if (cpfGroup) cpfGroup.style.display = 'block';
                 if (btnText) btnText.textContent = '⚡ Gerar QR Code Pix (R$ ' + formattedTotalNow + ')';
             } else if (m === 'checkout_pro') {
-                if (cpfGroup) cpfGroup.style.display = 'none';
+                if (cpfGroup) cpfGroup.style.display = keepCpfVisible ? 'block' : 'none';
                 if (btnText) btnText.textContent = '💳 Pagar com Mercado Pago (R$ ' + formattedTotalNow + ')';
             } else if (m === 'stripe') {
-                if (cpfGroup) cpfGroup.style.display = 'none';
+                if (cpfGroup) cpfGroup.style.display = keepCpfVisible ? 'block' : 'none';
                 if (btnText) btnText.textContent = '🌐 Pagar com Cartão / Stripe (R$ ' + formattedTotalNow + ')';
             } else if (m === 'paypal') {
-                if (cpfGroup) cpfGroup.style.display = 'none';
+                if (cpfGroup) cpfGroup.style.display = keepCpfVisible ? 'block' : 'none';
                 if (btnText) btnText.textContent = '🅿️ Pagar com PayPal (R$ ' + formattedTotalNow + ')';
             }
         }
@@ -985,6 +988,8 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
             var shipStateEl = document.getElementById('shipping_state');
 
             if (isPhysical) {
+                var isBrAddr = <?= !empty($addrProfile['is_br']) ? 'true' : 'false' ?>;
+                var rawPhone = payerPhoneEl ? payerPhoneEl.value.replace(/\D/g, '') : '';
                 if (payerNameEl && !payerNameEl.value.trim()) {
                     showNotify('Informe seu nome completo para entrega.', 'warning');
                     payerNameEl.focus();
@@ -993,6 +998,19 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                 if (payerEmailEl && !payerEmailEl.value.trim()) {
                     showNotify('Informe seu e-mail para receber o rastreio.', 'warning');
                     payerEmailEl.focus();
+                    return;
+                }
+                if (rawPhone.length < (isBrAddr ? 10 : 8)) {
+                    showNotify('Informe seu WhatsApp / Telefone com DDD para envio do rastreio e contato da transportadora.', 'warning');
+                    if (payerPhoneEl) payerPhoneEl.focus();
+                    return;
+                }
+                if (isBrAddr && rawCpf.length !== 11 && rawCpf.length !== 14) {
+                    showNotify('Informe seu CPF (11 dígitos) — obrigatório pela Receita Federal para entrega no Brasil.', 'warning');
+                    if (cpfInput) {
+                        cpfInput.focus();
+                        cpfInput.style.borderColor = '#45f3ff';
+                    }
                     return;
                 }
                 if (shipZipEl && !shipZipEl.value.trim()) {
@@ -1008,6 +1026,21 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                 if (shipNumEl && !shipNumEl.value.trim()) {
                     showNotify('Informe o número do endereço.', 'warning');
                     shipNumEl.focus();
+                    return;
+                }
+                if (isBrAddr && shipNeighEl && !shipNeighEl.value.trim()) {
+                    showNotify('Informe o bairro de entrega.', 'warning');
+                    shipNeighEl.focus();
+                    return;
+                }
+                if (shipCityEl && !shipCityEl.value.trim()) {
+                    showNotify('Informe a cidade de entrega.', 'warning');
+                    shipCityEl.focus();
+                    return;
+                }
+                if (isBrAddr && shipStateEl && shipStateEl.value.trim().length < 2) {
+                    showNotify('Informe o estado (UF) de entrega.', 'warning');
+                    shipStateEl.focus();
                     return;
                 }
             }
