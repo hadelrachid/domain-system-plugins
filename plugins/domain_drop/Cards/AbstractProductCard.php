@@ -43,10 +43,20 @@ abstract class AbstractProductCard implements ProductCardInterface
     {
         $id = (int)($this->product->id ?? 0);
         $isLive = ($this->product->status === 'published');
-        $borderColor = $this->getCardBorderColor($isLive);
-        $specializedClass = $this->getCardCssClass();
+        $supplierHealth = strtolower(trim((string)($this->product->attributes['supplier_health'] ?? 'ok')));
+        $hasSupplierAlert = in_array($supplierHealth, ['offline', 'out_of_stock'], true);
+        $borderColor = $hasSupplierAlert ? '#ef4444' : $this->getCardBorderColor($isLive);
+        $extraBoxShadow = $hasSupplierAlert ? ' box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35), 0 8px 22px rgba(239, 68, 68, 0.22);' : '';
+        $specializedClass = $this->getCardCssClass() . ($hasSupplierAlert ? ' supplier-health-alert' : '');
 
-        $html = '<div data-product-id="' . $id . '" id="prod-card-' . $id . '" class="domain-drop-card ' . htmlspecialchars($specializedClass) . '" style="background: var(--bg-panel, #1d2327); border: 1.5px solid ' . $borderColor . '; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; transition: all 0.25s ease; position: relative; box-sizing: border-box;">';
+        $html = '<div data-product-id="' . $id . '" data-supplier-health="' . htmlspecialchars($supplierHealth, ENT_QUOTES, 'UTF-8') . '" id="prod-card-' . $id . '" class="domain-drop-card ' . htmlspecialchars($specializedClass, ENT_QUOTES, 'UTF-8') . '" style="background: var(--bg-panel, #1d2327); border: ' . ($hasSupplierAlert ? '2px' : '1.5px') . ' solid ' . $borderColor . ';' . $extraBoxShadow . ' border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; transition: all 0.25s ease; position: relative; box-sizing: border-box;">';
+        if ($hasSupplierAlert) {
+            $healthReason = htmlspecialchars((string)($this->product->attributes['supplier_health_reason'] ?? 'Fornecedor indisponível ou esgotado'), ENT_QUOTES, 'UTF-8');
+            $alertLabel = $supplierHealth === 'offline'
+                ? '🔴 Fornecedor Offline — Pronto para Excluir'
+                : '🔴 Estoque Zerado — Pausado';
+            $html .= '<div id="prod-health-banner-' . $id . '" style="background: linear-gradient(90deg, rgba(220,38,38,0.96) 0%, rgba(153,27,27,0.96) 100%); color: #fff; font-size: 11px; font-weight: 800; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; letter-spacing: 0.2px;" title="' . $healthReason . '"><span>' . $alertLabel . '</span><button type="button" onclick="recheckSupplierHealth(' . $id . ', this)" style="background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.45); color: #fff; border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;">🔄 Reverificar</button></div>';
+        }
         $html .= $this->renderImageSection($id, $isLive);
         $html .= $this->renderContentSection($id, $isLive);
         $html .= '</div>';

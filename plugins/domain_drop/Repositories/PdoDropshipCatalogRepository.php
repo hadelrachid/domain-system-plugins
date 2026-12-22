@@ -419,6 +419,10 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
             $where[] = $this->buildSearchClause((string)$criteria['search'], $params);
         }
 
+        if (!empty($criteria['supplier_alert'])) {
+            $where[] = "(attributes LIKE '%\"supplier_health\":\"offline\"%' OR attributes LIKE '%\"supplier_health\":\"out_of_stock\"%')";
+        }
+
         // Isolamento de vitrine pública: nunca expõe produtos de homologação SANDBOX_* em listagens públicas
         if (empty($criteria['include_sandbox']) && (($criteria['status'] ?? '') === 'published')) {
             $where[] = "(aliexpress_id IS NULL OR aliexpress_id NOT LIKE 'SANDBOX_%')";
@@ -477,6 +481,10 @@ class PdoDropshipCatalogRepository implements DropshipCatalogRepositoryInterface
 
         if (!empty($criteria['search'])) {
             $where[] = $this->buildSearchClause((string)$criteria['search'], $params);
+        }
+
+        if (!empty($criteria['supplier_alert'])) {
+            $where[] = "(attributes LIKE '%\"supplier_health\":\"offline\"%' OR attributes LIKE '%\"supplier_health\":\"out_of_stock\"%')";
         }
 
         if (empty($criteria['include_sandbox']) && (($criteria['status'] ?? '') === 'published')) {

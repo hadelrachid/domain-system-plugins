@@ -1028,10 +1028,24 @@ class DropshipFrontController
             }
         }
 
+        $supplierHealthStats = ['checked' => 0, 'ok' => 0, 'offline' => 0, 'out_of_stock' => 0, 'transient_errors' => 0, 'skipped' => 0];
+        if (!$throttled && $this->apiClient !== null && $this->acquireCronTickThrottle(1800, 'supplier_health')) {
+            try {
+                $healthSentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
+                    $this->catalogRepo,
+                    $this->apiClient
+                );
+                $supplierHealthStats = $healthSentinel->sweepPublishedBatch(5, 43200);
+            } catch (Throwable $e) {
+                error_log('[DomainDrop][cronTick] Falha na sentinela de saúde de fornecedores (12h): ' . $e->getMessage());
+            }
+        }
+
         return new Response(json_encode([
             'success'               => true,
             'rotated'               => $rotated,
             'throttled'             => $throttled,
+            'supplier_health'       => $supplierHealthStats,
             'seconds_remaining'     => (int)($info['seconds_remaining'] ?? 86400),
             'formatted_remaining'   => (string)($info['formatted_remaining'] ?? '24:00:00'),
             'last_cycle_date'       => (string)($info['last_cycle_date'] ?? ''),

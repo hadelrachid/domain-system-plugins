@@ -125,7 +125,9 @@ class DropshipAdminController
         if ($search !== '') {
             $criteria['search'] = $search;
         }
-        if ($status !== '' && in_array($status, ['published', 'draft', 'quarantine', 'review'], true)) {
+        if ($status === 'supplier_alert') {
+            $criteria['supplier_alert'] = true;
+        } elseif ($status !== '' && in_array($status, ['published', 'draft', 'paused', 'quarantine', 'review'], true)) {
             $criteria['status'] = ($status === 'quarantine' || $status === 'review') ? 'draft' : $status;
         }
 
@@ -141,6 +143,7 @@ class DropshipAdminController
         $totalAll = $this->catalogRepo->count();
         $totalPublished = $this->catalogRepo->count(['status' => 'published']);
         $totalDraft = $this->catalogRepo->count(['status' => 'draft']);
+        $totalSupplierAlerts = $this->catalogRepo->count(['supplier_alert' => true]);
 
         $totalPages = max(1, (int)ceil($totalCount / $perPage));
         if ($page > $totalPages && $totalCount > 0) {
@@ -166,6 +169,73 @@ class DropshipAdminController
         $content = ob_get_clean();
 
         return new ViewResponse($content ?: '');
+    }
+
+    /**
+     * Reverifica a saúde de um único produto na API oficial do AliExpress (POST /admin/dropship/product/{id}/recheck-health).
+     */
+    public function recheckSupplierHealth(Request $request, string $id): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $product = $this->catalogRepo->findById((int)$id);
+        if ($product === null) {
+            return new JsonResponse(['success' => false, 'message' => 'Produto não encontrado.'], 404);
+        }
+
+        $sentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
+            $this->catalogRepo,
+            $this->apiClient
+        );
+        $res = $sentinel->checkProduct($product, true);
+
+        return new JsonResponse([
+            'success' => true,
+            'result'  => $res,
+            'message' => match ($res['action']) {
+                'ok'                  => '✅ Fornecedor ativo! Alerta removido' . ($res['status'] === 'published' ? ' e produto republicado.' : '.'),
+                'paused_offline'      => '🔴 Confirmado offline/removido no fornecedor. Produto mantido pausado.',
+                'paused_out_of_stock' => '🔴 Estoque zerado em todas as variações. Produto mantido pausado.',
+                'transient_error'     => '⚠️ Erro temporário na API AliExpress. Status preservado: ' . $res['reason'],
+                default               => $res['reason'],
+            },
+        ], 200);
+    }
+
+    /**
+     * Executa uma varredura imediata de saúde de fornecedores (POST /admin/dropship/sentinel/health-sweep).
+     */
+    public function runSupplierHealthSweep(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $limit = max(1, min(50, (int)$request->input('limit', 25)));
+        $sentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
+            $this->catalogRepo,
+            $this->apiClient
+        );
+        $summary = $sentinel->sweepPublishedBatch($limit, 0);
+
+        $pausedTotal = (int)$summary['offline'] + (int)$summary['out_of_stock'];
+        $msg = sprintf(
+            'Sentinela concluída: %d verificado(s) | %d OK | %d offline | %d esgotado(s) | %d falha(s) transitória(s).',
+            (int)$summary['checked'],
+            (int)$summary['ok'],
+            (int)$summary['offline'],
+            (int)$summary['out_of_stock'],
+            (int)$summary['transient_errors']
+        );
+
+        return new JsonResponse([
+            'success'      => true,
+            'summary'      => $summary,
+            'paused_total' => $pausedTotal,
+            'message'      => $msg,
+        ], 200);
     }
 
     public function mine(Request $request): ResponseInterface

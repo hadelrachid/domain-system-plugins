@@ -1067,6 +1067,12 @@
             <a href="<?= $baseUrl ?>/admin/dropship?status=draft<?= $catParam . $qParam ?>" style="padding: 7px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s ease; <?= ($currStatus === 'draft') ? 'background: #f59e0b; color: #000; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);' : 'background: rgba(245, 158, 11, 0.12); color: #fbbf24;' ?>">
                 <i class="fas fa-hourglass-half"></i> ⏳ Quarentena / Em Revisão (<?= (int)($totalDraft ?? 0) ?>)
             </a>
+            <a href="<?= $baseUrl ?>/admin/dropship?status=supplier_alert<?= $catParam . $qParam ?>" style="padding: 7px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s ease; <?= ($currStatus === 'supplier_alert') ? 'background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.45);' : 'background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35);' ?>">
+                <i class="fas fa-exclamation-triangle"></i> 🔴 Atenção / Prontos para Excluir (<?= (int)($totalSupplierAlerts ?? 0) ?>)
+            </a>
+            <button type="button" onclick="runSupplierHealthSweepNow(this)" style="margin-left: auto; padding: 7px 13px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; display: inline-flex; align-items: center; gap: 6px;" title="Verifica na API oficial do AliExpress se algum produto publicado saiu do ar ou zerou estoque">
+                <i class="fas fa-heartbeat"></i> 🩺 Verificar Fornecedores Agora
+            </button>
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
@@ -5165,6 +5171,72 @@
                 if (st) st.textContent = 'Erro ao salvar títulos.';
             } finally {
                 if (btn) { btn.disabled = false; btn.textContent = '💾 Salvar Títulos Alterados'; }
+            }
+        };
+
+        window.recheckSupplierHealth = async function(id, btn) {
+            if (!id) return;
+            var origText = btn ? btn.textContent : '';
+            if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
+            try {
+                var fd = new FormData();
+                fd.append('csrf_token', csrfTok);
+                var r = await fetch(baseAdmin + '/product/' + encodeURIComponent(id) + '/recheck-health', {
+                    method: 'POST',
+                    body: fd,
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                var d = await r.json();
+                if (typeof MessageToast !== 'undefined') {
+                    if (d && d.success && d.result && d.result.action === 'ok') {
+                        MessageToast.success(d.message || 'Fornecedor ativo!');
+                    } else if (d && d.success) {
+                        MessageToast.warning(d.message || 'Fornecedor ainda indisponível.');
+                    } else {
+                        MessageToast.error((d && d.message) || 'Falha ao reverificar.');
+                    }
+                }
+                if (d && d.success && d.result && d.result.action === 'ok') {
+                    setTimeout(function() { window.location.reload(); }, 900);
+                }
+            } catch (e) {
+                if (typeof MessageToast !== 'undefined') MessageToast.error('Erro de comunicação ao reverificar fornecedor.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = origText || '🔄 Reverificar'; }
+            }
+        };
+
+        window.runSupplierHealthSweepNow = async function(btn) {
+            var origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verificando...'; }
+            try {
+                var fd = new FormData();
+                fd.append('csrf_token', csrfTok);
+                fd.append('limit', '25');
+                var r = await fetch(baseAdmin + '/sentinel/health-sweep', {
+                    method: 'POST',
+                    body: fd,
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                var d = await r.json();
+                if (typeof MessageToast !== 'undefined') {
+                    if (d && d.success) {
+                        if (d.paused_total > 0) {
+                            MessageToast.warning(d.message);
+                        } else {
+                            MessageToast.success(d.message);
+                        }
+                    } else {
+                        MessageToast.error((d && d.message) || 'Falha na varredura.');
+                    }
+                }
+                if (d && d.success && d.paused_total > 0) {
+                    setTimeout(function() { window.location.reload(); }, 1200);
+                }
+            } catch (e) {
+                if (typeof MessageToast !== 'undefined') MessageToast.error('Erro de comunicação ao executar Sentinela.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
             }
         };
     })();
