@@ -381,21 +381,19 @@ $monthsNames = [
         </div>
 
         <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.86rem;">
+            <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.84rem;">
                 <thead>
                     <tr style="border-bottom: 2px solid rgba(255,255,255,0.1); color: #94a3b8; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.5px;">
-                        <th style="padding: 12px 14px;">Data / Hora</th>
-                        <th style="padding: 12px 14px;">Ação</th>
-                        <th style="padding: 12px 14px;">Produto / Categoria</th>
-                        <th style="padding: 12px 14px;">Perfil do Usuário</th>
-                        <th style="padding: 12px 14px;">Identificação &amp; E-mail Marketing</th>
-                        <th style="padding: 12px 14px; text-align: right;">Ação Direta</th>
+                        <th style="padding: 11px 12px;">Ação &amp; Hora</th>
+                        <th style="padding: 11px 12px;">Produto / Categoria</th>
+                        <th style="padding: 11px 12px;">Visitante / Lead</th>
+                        <th style="padding: 11px 12px; text-align: right;">Contato</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($recentActivities)): ?>
                         <tr>
-                            <td colspan="6" style="padding: 30px; text-align: center; color: #94a3b8;">
+                            <td colspan="4" style="padding: 30px; text-align: center; color: #94a3b8;">
                                 Nenhuma interação recente capturada ainda. Conforme os visitantes navegarem ou comprarem, o histórico aparecerá aqui.
                             </td>
                         </tr>
@@ -407,106 +405,87 @@ $monthsNames = [
                                 $actType = $act['action_type'] ?? '';
                                 $rowClass = $isBot ? 'row-bot' : ($isLogged ? 'row-logged row-human' : 'row-anon row-human');
                             ?>
-                            <tr class="activity-row <?= $rowClass ?>" style="<?= $isBot ? 'display: none;' : '' ?> border-bottom: 1px solid rgba(255,255,255,0.04); <?= $isLogged ? 'background: rgba(56,189,248,0.03); border-left: 4px solid #38bdf8;' : ($isBot ? 'background: rgba(168,85,247,0.04); border-left: 4px solid #a855f7;' : 'border-left: 4px solid transparent;') ?> transition: background 0.2s;" onmouseover="this.style.background='<?= $isLogged ? 'rgba(56,189,248,0.07)' : ($isBot ? 'rgba(168,85,247,0.09)' : 'rgba(255,255,255,0.02)') ?>'" onmouseout="this.style.background='<?= $isLogged ? 'rgba(56,189,248,0.03)' : ($isBot ? 'rgba(168,85,247,0.04)' : 'transparent') ?>'">
-                                <td style="padding: 14px; font-family: monospace; font-size: 0.8rem; color: #cbd5e1; white-space: nowrap;">
-                                    <?= htmlspecialchars(date('d/m/Y H:i:s', strtotime($act['created_at'] ?? 'now'))) ?>
-                                </td>
-                                <td style="padding: 14px; white-space: nowrap;">
+                            <tr class="activity-row <?= $rowClass ?>" style="<?= $isBot ? 'display: none;' : '' ?> border-bottom: 1px solid rgba(255,255,255,0.05); <?= $isLogged ? 'background: rgba(56,189,248,0.03); border-left: 3px solid #38bdf8;' : ($isBot ? 'background: rgba(168,85,247,0.04); border-left: 3px solid #a855f7;' : 'border-left: 3px solid transparent;') ?> transition: background 0.2s;">
+                                <td style="padding: 12px; white-space: nowrap; vertical-align: top;">
                                     <?php if ($actType === 'buy_click'): ?>
-                                        <span style="background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700;">
+                                        <span style="background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; display: inline-block;">
                                             🛒 Intenção de Compra
                                         </span>
                                     <?php elseif ($actType === 'conversion'): ?>
-                                        <span style="background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700;">
+                                        <span style="background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; display: inline-block;">
                                             💰 Venda Confirmada
                                         </span>
                                     <?php else: ?>
-                                        <span style="background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid rgba(56,189,248,0.3); padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700;">
+                                        <span style="background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid rgba(56,189,248,0.3); padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; display: inline-block;">
                                             👁️ Ver Detalhes
                                         </span>
                                     <?php endif; ?>
-                                </td>
-                                <td style="padding: 14px;">
-                                    <div style="font-weight: 600; color: #fff; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                        <?= htmlspecialchars($act['product_title'] ?? 'Sem título') ?>
+                                    <div style="font-family: monospace; font-size: 0.74rem; color: #94a3b8; margin-top: 5px;">
+                                        <?= htmlspecialchars(date('d/m/Y H:i:s', strtotime($act['created_at'] ?? 'now'))) ?>
                                     </div>
-                                    <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase;">
+                                </td>
+                                <td style="padding: 12px; vertical-align: top; max-width: 280px;">
+                                    <div style="font-weight: 700; color: #fff; line-height: 1.35;">
+                                        <?= htmlspecialchars(mb_strimwidth((string)($act['product_title'] ?? 'Sem título'), 0, 62, '...')) ?>
+                                    </div>
+                                    <div style="font-size: 0.71rem; color: #64748b; text-transform: uppercase; margin-top: 3px;">
                                         <?= htmlspecialchars($act['category_slug'] ?? 'geral') ?> • SKU: <?= htmlspecialchars($act['product_id'] ?? '') ?>
-                                    </span>
+                                    </div>
                                 </td>
-                                <td style="padding: 14px; white-space: nowrap;">
-                                    <?php if ($isBot): ?>
-                                        <span style="background: rgba(168,85,247,0.16); color: #c084fc; border: 1px solid rgba(168,85,247,0.35); padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                                            <span>🤖</span> Robô / Indexador SEO
-                                        </span>
-                                    <?php elseif ($isLogged): ?>
-                                        <span style="background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                                            <span>🟢</span> Cliente Cadastrado
-                                        </span>
-                                    <?php else: ?>
-                                        <span style="background: rgba(148,163,184,0.15); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;">
-                                            <span>👤</span> Visitante Humano
-                                        </span>
-                                    <?php endif; ?>
-                                </td>
-                                <td style="padding: 14px;">
+                                <td style="padding: 12px; vertical-align: top;">
                                     <?php if ($isLogged && !empty($act['customer_email'])): ?>
-                                        <!-- Destaque Especial para o E-mail Marketing / Filtro de Clientes Potenciais -->
-                                        <div style="background: rgba(56, 189, 248, 0.08); border: 1.5px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 7px 11px; display: inline-block; box-shadow: 0 2px 10px rgba(56, 189, 248, 0.1);">
-                                            <div style="font-weight: 700; color: #fff; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
-                                                <span>👤</span> <?= htmlspecialchars($act['customer_name'] ?: 'Cliente Cadastrado') ?>
-                                                <span style="background: #10b981; color: #0b0f17; font-size: 0.65rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; text-transform: uppercase;">Lead Potencial</span>
+                                        <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.32); border-radius: 8px; padding: 7px 10px;">
+                                            <div style="font-weight: 700; color: #fff; font-size: 0.82rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                                <span>🟢 <?= htmlspecialchars($act['customer_name'] ?: 'Cliente Cadastrado') ?></span>
+                                                <span style="background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.35); font-size: 0.62rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">Cliente Cadastrado</span>
+                                                <span style="background: #10b981; color: #0b0f17; font-size: 0.62rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; text-transform: uppercase;">Lead Potencial</span>
                                             </div>
-                                            <div style="margin-top: 4px; display: flex; align-items: center; gap: 6px;">
-                                                <span style="font-size: 0.95rem;">📧</span>
-                                                <span style="color: #38bdf8; font-weight: 800; font-family: monospace; font-size: 0.92rem; text-decoration: underline; letter-spacing: 0.2px;">
+                                            <div style="margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                                <span style="color: #38bdf8; font-weight: 700; font-family: monospace; font-size: 0.8rem; word-break: break-all;">
                                                     <?= htmlspecialchars($act['customer_email']) ?>
                                                 </span>
-                                                <button type="button" onclick="navigator.clipboard.writeText(<?= htmlspecialchars((string)json_encode((string)$act['customer_email'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>); this.innerText='Copiado!'; setTimeout(()=>this.innerText='Copiar', 1500);" style="background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #fff; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; cursor: pointer; font-weight: 700; margin-left: 2px;" title="Copiar e-mail para área de transferência">
+                                                <button type="button" onclick="navigator.clipboard.writeText(<?= htmlspecialchars((string)json_encode((string)$act['customer_email'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>); this.innerText='Copiado!'; setTimeout(()=>this.innerText='Copiar', 1500);" style="background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #fff; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; cursor: pointer; font-weight: 700;">
                                                     Copiar
                                                 </button>
                                             </div>
                                             <?php if (!empty($act['ip_address'])): ?>
-                                                <div style="font-size: 0.72rem; color: #94a3b8; font-family: monospace; margin-top: 5px; display: flex; align-items: center; gap: 4px;">
-                                                    <span style="opacity: 0.6;">🌐 IP:</span>
-                                                    <span><?= htmlspecialchars($act['ip_address']) ?></span>
+                                                <div style="font-size: 0.69rem; color: #94a3b8; font-family: monospace; margin-top: 3px; word-break: break-all;">
+                                                    IP: <?= htmlspecialchars($act['ip_address']) ?>
                                                 </div>
                                             <?php endif; ?>
                                         </div>
                                     <?php elseif ($isBot): ?>
-                                        <div style="color: #c084fc; font-size: 0.8rem; font-weight: 600;">
-                                            Googlebot / Crawler de Busca (SEO)
-                                        </div>
+                                        <span style="background: rgba(168,85,247,0.16); color: #c084fc; border: 1px solid rgba(168,85,247,0.35); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; display: inline-block;">
+                                            🤖 Robô / Indexador SEO
+                                        </span>
                                         <?php if (!empty($act['ip_address'])): ?>
-                                            <div style="font-size: 0.72rem; color: #94a3b8; font-family: monospace; margin-top: 3px; display: flex; align-items: center; gap: 4px;">
-                                                <span style="opacity: 0.6;">🤖 IP:</span>
-                                                <span><?= htmlspecialchars($act['ip_address']) ?></span>
+                                            <div style="font-size: 0.7rem; color: #94a3b8; font-family: monospace; margin-top: 4px; word-break: break-all;">
+                                                IP: <?= htmlspecialchars($act['ip_address']) ?>
                                             </div>
                                         <?php endif; ?>
                                     <?php else: ?>
-                                        <div style="color: #64748b; font-size: 0.8rem; font-style: italic;">
-                                            Anônimo (Visitante Humano)
-                                        </div>
+                                        <span style="background: rgba(148,163,184,0.14); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.25); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; display: inline-block;">
+                                            👤 Visitante Humano
+                                        </span>
                                         <?php if (!empty($act['ip_address'])): ?>
-                                            <div style="font-size: 0.72rem; color: #64748b; font-family: monospace; margin-top: 3px; display: flex; align-items: center; gap: 4px;">
-                                                <span style="opacity: 0.6;">🌐 IP:</span>
-                                                <span><?= htmlspecialchars($act['ip_address']) ?></span>
+                                            <div style="font-size: 0.7rem; color: #64748b; font-family: monospace; margin-top: 4px; word-break: break-all;">
+                                                IP: <?= htmlspecialchars($act['ip_address']) ?>
                                             </div>
                                         <?php endif; ?>
                                     <?php endif; ?>
                                 </td>
-                                <td style="padding: 14px; text-align: right; white-space: nowrap;">
+                                <td style="padding: 12px; text-align: right; white-space: nowrap; vertical-align: top;">
                                     <?php if ($isLogged && !empty($act['customer_email'])): ?>
                                         <?php 
                                             $subject = 'Vimos seu interesse em: ' . ($act['product_title'] ?? 'produto da nossa loja');
                                             $body = "Olá " . ($act['customer_name'] ?: 'cliente') . ",\n\nNotamos seu interesse no produto '" . ($act['product_title'] ?? '') . "'. Temos condições especiais e cupom de desconto para você hoje!";
                                             $mailUrl = 'mailto:' . rawurlencode($act['customer_email']) . '?subject=' . rawurlencode($subject) . '&body=' . rawurlencode($body);
                                         ?>
-                                        <a href="<?= htmlspecialchars($mailUrl) ?>" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 10px rgba(2,132,199,0.3); transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-1px)'" onmouseout="this.style.transform='translateY(0)'">
-                                            <span>✉️</span> E-mail Marketing Direto
+                                        <a href="<?= htmlspecialchars($mailUrl) ?>" title="Enviar E-mail Marketing Direto" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #fff; padding: 7px 12px; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
+                                            ✉️ E-mail
                                         </a>
                                     <?php else: ?>
-                                        <span style="color: #64748b; font-size: 0.75rem;">Sem dados de contato</span>
+                                        <span style="color: #64748b; font-size: 0.74rem;">—</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -515,10 +494,70 @@ $monthsNames = [
                 </tbody>
             </table>
         </div>
+        <div id="activity-pagination" style="display: none; margin-top: 14px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.8rem; color: #94a3b8;">
+            <span id="activity-page-info"></span>
+            <div id="activity-page-buttons" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+        </div>
     </div>
 
-    <!-- Script de Filtro Interativo de Leads da Trilha -->
+    <!-- Script de Filtro + Paginação Limpa (15 eventos/página) -->
     <script>
+    var _actFilter = 'humans';
+    var _actPage = 1;
+    var _actPerPage = 15;
+
+    function renderActivityPage() {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.activity-row'));
+        var matched = rows.filter(function(row) {
+            if (_actFilter === 'all') return true;
+            if (_actFilter === 'humans') return row.classList.contains('row-human');
+            if (_actFilter === 'logged') return row.classList.contains('row-logged');
+            if (_actFilter === 'anon') return row.classList.contains('row-anon');
+            if (_actFilter === 'bot') return row.classList.contains('row-bot');
+            return true;
+        });
+        var total = matched.length;
+        var totalPages = Math.max(1, Math.ceil(total / _actPerPage));
+        if (_actPage > totalPages) _actPage = totalPages;
+        if (_actPage < 1) _actPage = 1;
+        var startIdx = (_actPage - 1) * _actPerPage;
+        var endIdx = startIdx + _actPerPage;
+
+        rows.forEach(function(r) { r.style.display = 'none'; });
+        matched.forEach(function(r, idx) {
+            if (idx >= startIdx && idx < endIdx) r.style.display = '';
+        });
+
+        var wrap = document.getElementById('activity-pagination');
+        var info = document.getElementById('activity-page-info');
+        var btns = document.getElementById('activity-page-buttons');
+        if (wrap && info && btns) {
+            if (totalPages <= 1) {
+                wrap.style.display = 'none';
+            } else {
+                wrap.style.display = 'flex';
+                info.textContent = 'Exibindo ' + (startIdx + 1) + '–' + Math.min(endIdx, total) + ' de ' + total + ' eventos (Página ' + _actPage + ' de ' + totalPages + ')';
+                btns.innerHTML = '';
+                function mkBtn(label, target, isActive, isDisabled) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = label;
+                    b.disabled = !!isDisabled;
+                    b.style.cssText = 'padding: 5px 10px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; cursor: ' + (isDisabled ? 'not-allowed' : 'pointer') + '; border: 1px solid ' + (isActive ? '#38bdf8' : 'rgba(255,255,255,0.14)') + '; background: ' + (isActive ? 'rgba(56,189,248,0.2)' : 'rgba(255,255,255,0.05)') + '; color: ' + (isActive ? '#38bdf8' : (isDisabled ? '#475569' : '#e2e8f0')) + ';';
+                    if (!isDisabled) { b.onclick = function() { _actPage = target; renderActivityPage(); }; }
+                    btns.appendChild(b);
+                }
+                mkBtn('« Anterior', _actPage - 1, false, _actPage <= 1);
+                for (var p = 1; p <= totalPages; p++) {
+                    if (p === 1 || p === totalPages || Math.abs(p - _actPage) <= 2) {
+                        mkBtn(String(p), p, p === _actPage, false);
+                    }
+                }
+                mkBtn('Próxima »', _actPage + 1, false, _actPage >= totalPages);
+            }
+        }
+    }
+
     function filterActivityLogs(filterType, btn) {
         document.querySelectorAll('.btn-act-filter').forEach(function(b) {
             b.style.background = '#0f172a';
@@ -528,20 +567,10 @@ $monthsNames = [
         btn.style.background = '#3b82f6';
         btn.style.color = '#fff';
         btn.style.borderColor = '#3b82f6';
-
-        document.querySelectorAll('.activity-row').forEach(function(row) {
-            if (filterType === 'all') {
-                row.style.display = '';
-            } else if (filterType === 'humans') {
-                row.style.display = row.classList.contains('row-human') ? '' : 'none';
-            } else if (filterType === 'logged') {
-                row.style.display = row.classList.contains('row-logged') ? '' : 'none';
-            } else if (filterType === 'anon') {
-                row.style.display = row.classList.contains('row-anon') ? '' : 'none';
-            } else if (filterType === 'bot') {
-                row.style.display = row.classList.contains('row-bot') ? '' : 'none';
-            }
-        });
+        _actFilter = filterType;
+        _actPage = 1;
+        renderActivityPage();
     }
+    document.addEventListener('DOMContentLoaded', renderActivityPage);
     </script>
 </div>
