@@ -347,7 +347,28 @@ $reasonLabels = [
         .ds-orders-table thead th { text-align: left; padding: 13px 14px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; background: rgba(255,255,255,0.04); border-bottom: 1px solid rgba(255,255,255,0.08); }
         .ds-orders-table tbody td { padding: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); vertical-align: middle; color: #e2e8f0; }
         .ds-orders-table tbody tr:last-child td { border-bottom: none; }
-        .ds-orders-table tbody tr:hover { background: rgba(255,255,255,0.025); }
+        .ds-orders-table tbody tr.ds-order-row:hover { background: rgba(255,255,255,0.03); }
+        @keyframes dsPulseStep {
+            0% { box-shadow: 0 0 0 0 rgba(69, 243, 255, 0.55); }
+            70% { box-shadow: 0 0 0 10px rgba(69, 243, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(69, 243, 255, 0); }
+        }
+        .ds-track-stepper { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0 16px 0; }
+        .ds-track-step { position: relative; text-align: center; z-index: 2; }
+        .ds-track-dot { width: 34px; height: 34px; margin: 0 auto 7px auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; border: 2px solid rgba(255,255,255,0.14); background: #0f172a; color: #64748b; transition: all 0.25s ease; }
+        .ds-track-step.is-done .ds-track-dot { background: rgba(16,185,129,0.2); border-color: #10b981; color: #6ee7b7; }
+        .ds-track-step.is-active .ds-track-dot { background: rgba(69,243,255,0.2); border-color: #45f3ff; color: #45f3ff; animation: dsPulseStep 2s infinite; }
+        .ds-track-label { font-size: 11px; font-weight: 700; color: #64748b; line-height: 1.3; }
+        .ds-track-step.is-done .ds-track-label { color: #a7f3d0; }
+        .ds-track-step.is-active .ds-track-label { color: #45f3ff; }
+        .ds-track-rail { position: absolute; top: 16px; left: 10%; right: 10%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 99px; z-index: 1; overflow: hidden; }
+        .ds-track-rail-fill { height: 100%; background: linear-gradient(90deg, #10b981 0%, #45f3ff 100%); border-radius: 99px; transition: width 0.45s ease; }
+        @media (max-width: 680px) {
+            .ds-track-stepper { grid-template-columns: 1fr; gap: 10px; }
+            .ds-track-rail { display: none; }
+            .ds-track-step { display: flex; align-items: center; gap: 10px; text-align: left; }
+            .ds-track-dot { margin: 0; flex-shrink: 0; }
+        }
     </style>
     <div id="meus-pedidos" style="background: rgba(15, 23, 36, 0.94); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 24px; margin-bottom: 24px;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
@@ -491,9 +512,11 @@ $reasonLabels = [
                                                 💳 Pagar / PIX
                                             </a>
                                         <?php elseif ($bucket === 'paid'): ?>
-                                            <a href="<?= $e($baseUrl) ?>/minha-conta?rastrear=<?= $e(rawurlencode($oRef)) ?>#rastreio-cliente" style="font-size: 11.5px; font-weight: 700; color: #45f3ff; text-decoration: none; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(69,243,255,0.35); background: rgba(69,243,255,0.1);">
-                                                🛰️ Rastrear
-                                            </a>
+                                            <button type="button"
+                                                    onclick="toggleOrderTrackDrawer('track-drawer-<?= $e(preg_replace('/[^a-zA-Z0-9_-]/', '_', $oRef)) ?>', this)"
+                                                    style="font-size: 11.5px; font-weight: 700; color: #45f3ff; padding: 6px 11px; border-radius: 7px; border: 1px solid rgba(69,243,255,0.4); background: rgba(69,243,255,0.12); cursor: pointer;">
+                                                🚚 Acompanhar ▾
+                                            </button>
                                         <?php endif; ?>
                                         <a href="<?= $e($disputeUrl) ?>" style="font-size: 11.5px; font-weight: 700; color: #fca5a5; text-decoration: none; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(239,68,68,0.4); background: rgba(239,68,68,0.12);">
                                             ⚖️ <?= $dispCount > 0 ? 'Ver Disputa' : 'Abrir Disputa' ?>
@@ -501,6 +524,116 @@ $reasonLabels = [
                                     </div>
                                 </td>
                             </tr>
+                            <?php if ($bucket === 'paid'): ?>
+                                <?php
+                                $drawerId = 'track-drawer-' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $oRef);
+                                $ordStatusLower = strtolower((string)($ord['status'] ?? 'paid'));
+                                $ordAeId = trim((string)($ord['aliexpress_order_id'] ?? ''));
+                                $ordTrackCode = trim((string)($ord['tracking_code'] ?? ''));
+                                $ordDeliveredAt = trim((string)($ord['sdk_delivered_at'] ?? ''));
+                                $ordSdkEvents = [];
+                                if (!empty($ord['sdk_tracking_summary']) && is_string($ord['sdk_tracking_summary'])) {
+                                    $parsedSummary = @json_decode($ord['sdk_tracking_summary'], true);
+                                    if (is_array($parsedSummary)) {
+                                        $evSource = is_array($parsedSummary['events'] ?? null) ? $parsedSummary['events'] : $parsedSummary;
+                                        foreach ($evSource as $evItem) {
+                                            if (is_array($evItem) && (!empty($evItem['event_desc']) || !empty($evItem['desc']))) {
+                                                $ordSdkEvents[] = [
+                                                    'date' => (string)($evItem['event_date'] ?? ($evItem['date'] ?? '')),
+                                                    'desc' => (string)($evItem['event_desc'] ?? ($evItem['desc'] ?? '')),
+                                                ];
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Calcula o estágio real (1 a 5) ligado aos updates de rastreio do AliExpress
+                                $motionStep = 1;
+                                if ($ordStatusLower === 'delivered' || $ordDeliveredAt !== '') {
+                                    $motionStep = 5;
+                                } elseif ($ordTrackCode !== '' && count($ordSdkEvents) > 0) {
+                                    $motionStep = 4;
+                                } elseif ($ordTrackCode !== '' || $ordStatusLower === 'shipped') {
+                                    $motionStep = 3;
+                                } elseif ($ordAeId !== '') {
+                                    $motionStep = 2;
+                                }
+                                $railPct = (int)(($motionStep - 1) * 25);
+                                $motionStages = [
+                                    1 => ['icon' => '✅', 'title' => 'Compra Aprovada'],
+                                    2 => ['icon' => '⚙️', 'title' => 'Processando Pedido'],
+                                    3 => ['icon' => '📦', 'title' => 'Enviado / Postado'],
+                                    4 => ['icon' => '🚚', 'title' => 'Em Trânsito'],
+                                    5 => ['icon' => '🎉', 'title' => 'Entregue'],
+                                ];
+                                $calmMsg = match ($motionStep) {
+                                    5 => 'Pedido entregue! Se precisar de qualquer suporte, estamos à disposição.',
+                                    4 => 'Seu pacote está em movimento! Acompanhe abaixo as últimas atualizações da transportadora.',
+                                    3 => 'Seu produto já foi postado e o código de rastreio foi gerado. As movimentações aparecem em breve.',
+                                    2 => 'Seu pedido já foi recebido pelo fornecedor e está em separação. Monitoramos o código de rastreio automaticamente a cada 2 horas.',
+                                    default => 'Pagamento confirmado com sucesso! Nossa curadoria está preparando o envio junto ao fornecedor.',
+                                };
+                                ?>
+                                <tr id="<?= $e($drawerId) ?>" class="ds-order-track-drawer" data-bucket="<?= $e($bucket) ?>" style="display: none; background: rgba(7, 12, 22, 0.9);">
+                                    <td colspan="6" style="padding: 18px 20px;">
+                                        <div style="border: 1px solid rgba(69,243,255,0.28); border-radius: 12px; padding: 18px; background: rgba(15,23,42,0.85);">
+                                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                                                <div>
+                                                    <div style="font-size: 12px; color: #94a3b8;">Acompanhamento em Tempo Real • <strong style="color: #F0D060; font-family: monospace;"><?= $e($oRef) ?></strong></div>
+                                                    <div style="font-size: 13px; color: #e2e8f0; margin-top: 3px;"><?= $e($calmMsg) ?></div>
+                                                </div>
+                                                <button type="button" onclick="toggleOrderTrackDrawer('<?= $e($drawerId) ?>')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 5px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">✕ Fechar</button>
+                                            </div>
+
+                                            <!-- Barra de Status de Movimento Animada (5 Estágios) -->
+                                            <div class="ds-track-stepper">
+                                                <div class="ds-track-rail"><div class="ds-track-rail-fill" style="width: <?= $railPct ?>%;"></div></div>
+                                                <?php foreach ($motionStages as $stNum => $stInfo): ?>
+                                                    <?php
+                                                    $stClass = $motionStep > $stNum ? 'is-done' : ($motionStep === $stNum ? 'is-active' : '');
+                                                    ?>
+                                                    <div class="ds-track-step <?= $stClass ?>">
+                                                        <div class="ds-track-dot"><?= $stInfo['icon'] ?></div>
+                                                        <div class="ds-track-label"><?= $e($stInfo['title']) ?></div>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            </div>
+
+                                            <!-- Código de Rastreio & Links -->
+                                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                                                <div style="font-size: 12.5px;">
+                                                    <span style="color: #94a3b8;">Código de Rastreio:</span>
+                                                    <?php if ($ordTrackCode !== ''): ?>
+                                                        <strong style="color: #45f3ff; font-family: monospace; margin-left: 6px;"><?= $e($ordTrackCode) ?></strong>
+                                                        <button type="button" onclick="if(navigator.clipboard){navigator.clipboard.writeText('<?= $e($ordTrackCode) ?>');this.textContent='✅ Copiado';}" style="margin-left: 6px; background: rgba(69,243,255,0.12); border: 1px solid rgba(69,243,255,0.35); color: #45f3ff; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">Copiar</button>
+                                                    <?php else: ?>
+                                                        <span style="color: #fbbf24; margin-left: 6px;">Aguardando etiqueta do fornecedor (aviso automático por e-mail assim que postar)</span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php if ($ordTrackCode !== ''): ?>
+                                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                        <a href="https://rastreamento.correios.com.br/app/index.php?objetos=<?= rawurlencode($ordTrackCode) ?>" target="_blank" rel="noopener noreferrer" style="padding: 6px 12px; border-radius: 7px; background: rgba(212,175,55,0.14); border: 1px solid rgba(212,175,55,0.45); color: #F0D060; font-size: 11.5px; font-weight: 700; text-decoration: none;">📮 Correios ↗</a>
+                                                        <a href="https://global.cainiao.com/detail.htm?mailNoList=<?= rawurlencode($ordTrackCode) ?>" target="_blank" rel="noopener noreferrer" style="padding: 6px 12px; border-radius: 7px; background: rgba(69,243,255,0.1); border: 1px solid rgba(69,243,255,0.35); color: #45f3ff; font-size: 11.5px; font-weight: 700; text-decoration: none;">🌐 Cainiao ↗</a>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+
+                                            <?php if (!empty($ordSdkEvents)): ?>
+                                                <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.06);">
+                                                    <div style="font-size: 11.5px; font-weight: 700; color: #45f3ff; margin-bottom: 6px;">🛰️ Últimas Movimentações Logísticas:</div>
+                                                    <div style="display: flex; flex-direction: column; gap: 5px; max-height: 160px; overflow-y: auto;">
+                                                        <?php foreach (array_slice($ordSdkEvents, 0, 6) as $evRow): ?>
+                                                            <div style="padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.03); border-left: 3px solid #45f3ff; font-size: 11.5px;">
+                                                                <span style="color: #94a3b8;"><?= $e($evRow['date']) ?></span> — <strong style="color: #fff;"><?= $e($evRow['desc']) ?></strong>
+                                                            </div>
+                                                        <?php endforeach; ?>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
@@ -509,7 +642,21 @@ $reasonLabels = [
                 Nenhum pedido encontrado nesta categoria.
             </div>
             <script>
+            function toggleOrderTrackDrawer(drawerId, triggerBtn) {
+                var drawer = document.getElementById(drawerId);
+                if (!drawer) return;
+                var isOpen = drawer.style.display === 'table-row';
+                document.querySelectorAll('.ds-order-track-drawer').forEach(function (d) {
+                    d.style.display = 'none';
+                });
+                if (!isOpen) {
+                    drawer.style.display = 'table-row';
+                }
+            }
             function filterCustomerOrders(tab) {
+                document.querySelectorAll('.ds-order-track-drawer').forEach(function (d) {
+                    d.style.display = 'none';
+                });
                 var rows = document.querySelectorAll('#customer-orders-list .ds-order-row');
                 var visible = 0;
                 rows.forEach(function (r) {
