@@ -348,6 +348,7 @@ $reasonLabels = [
         .ds-orders-table tbody td { padding: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); vertical-align: middle; color: #e2e8f0; }
         .ds-orders-table tbody tr:last-child td { border-bottom: none; }
         .ds-orders-table tbody tr.ds-order-row:hover { background: rgba(255,255,255,0.03); }
+        .ds-row-hidden { display: none !important; }
         @keyframes dsPulseStep {
             0% { box-shadow: 0 0 0 0 rgba(69, 243, 255, 0.55); }
             70% { box-shadow: 0 0 0 10px rgba(69, 243, 255, 0); }
@@ -363,7 +364,80 @@ $reasonLabels = [
         .ds-track-step.is-active .ds-track-label { color: #45f3ff; }
         .ds-track-rail { position: absolute; top: 16px; left: 10%; right: 10%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 99px; z-index: 1; overflow: hidden; }
         .ds-track-rail-fill { height: 100%; background: linear-gradient(90deg, #10b981 0%, #45f3ff 100%); border-radius: 99px; transition: width 0.45s ease; }
-        @media (max-width: 680px) {
+        @media (max-width: 768px) {
+            #meus-pedidos { padding: 16px 14px !important; }
+            .ds-orders-table-wrap { overflow-x: visible; border: none; background: transparent; border-radius: 0; }
+            .ds-orders-table { display: block; min-width: 0; width: 100%; }
+            .ds-orders-table thead { display: none; }
+            .ds-orders-table tbody { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+            .ds-orders-table tbody tr.ds-order-row {
+                display: block;
+                width: 100%;
+                box-sizing: border-box;
+                background: rgba(11, 17, 30, 0.96);
+                border: 1px solid rgba(255,255,255,0.11);
+                border-radius: 12px;
+                padding: 12px 14px;
+            }
+            .ds-orders-table tbody tr.ds-order-row td {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 10px;
+                padding: 8px 0;
+                min-width: 0 !important;
+                white-space: normal !important;
+                text-align: right !important;
+                border-bottom: 1px solid rgba(255,255,255,0.06);
+                word-break: break-word;
+            }
+            .ds-orders-table tbody tr.ds-order-row td:last-child { border-bottom: none; padding-bottom: 2px; }
+            .ds-orders-table tbody tr.ds-order-row td::before {
+                content: attr(data-label);
+                font-size: 11px;
+                font-weight: 800;
+                text-transform: uppercase;
+                letter-spacing: 0.4px;
+                color: #94a3b8;
+                text-align: left;
+                flex-shrink: 0;
+                padding-top: 2px;
+            }
+            .ds-orders-table tbody tr.ds-order-row td.ds-cell-stack {
+                flex-direction: column;
+                align-items: stretch;
+                text-align: left !important;
+                gap: 6px;
+            }
+            .ds-orders-table tbody tr.ds-order-row td.ds-cell-actions::before { display: none; }
+            .ds-orders-table tbody tr.ds-order-row td.ds-cell-actions > div {
+                display: flex !important;
+                width: 100%;
+                justify-content: stretch !important;
+                gap: 8px !important;
+            }
+            .ds-orders-table tbody tr.ds-order-row td.ds-cell-actions > div > a,
+            .ds-orders-table tbody tr.ds-order-row td.ds-cell-actions > div > button {
+                flex: 1 1 auto;
+                text-align: center;
+                padding: 9px 10px !important;
+                font-size: 12.5px !important;
+            }
+            .ds-orders-table tbody tr.ds-order-track-drawer {
+                display: block;
+                width: 100%;
+                box-sizing: border-box;
+                margin-top: -6px;
+                border-radius: 12px;
+                background: transparent !important;
+            }
+            .ds-orders-table tbody tr.ds-order-track-drawer td {
+                display: block;
+                width: 100%;
+                box-sizing: border-box;
+                padding: 0 !important;
+                border: none !important;
+            }
             .ds-track-stepper { grid-template-columns: 1fr; gap: 10px; }
             .ds-track-rail { display: none; }
             .ds-track-step { display: flex; align-items: center; gap: 10px; text-align: left; }
@@ -444,12 +518,12 @@ $reasonLabels = [
                             $methodLabel = strtoupper($pmRaw !== '' ? $pmRaw : ($gwRaw !== '' ? $gwRaw : 'PIX'));
                             $disputeUrl = $baseUrl . '/meus-pedidos/disputa/' . rawurlencode($oRef);
                             ?>
-                            <tr class="ds-order-row" data-bucket="<?= $e($bucket) ?>" style="display: <?= $isVisible ? 'table-row' : 'none' ?>;">
-                                <td style="white-space: nowrap;">
-                                    <div style="font-family: monospace; font-weight: 800; color: #F0D060; font-size: 13px;"><?= $e($oRef) ?></div>
+                            <tr class="ds-order-row<?= $isVisible ? '' : ' ds-row-hidden' ?>" data-bucket="<?= $e($bucket) ?>">
+                                <td data-label="Pedido" style="white-space: nowrap;">
+                                    <div style="font-family: monospace; font-weight: 800; color: #F0D060; font-size: 12.5px;"><?= $e($oRef) ?></div>
                                     <div style="font-size: 11.5px; color: #94a3b8; margin-top: 3px;"><?= $e($createdFmt) ?></div>
                                 </td>
-                                <td style="min-width: 220px;">
+                                <td data-label="Produto" class="ds-cell-stack" style="min-width: 220px;">
                                     <div style="font-weight: 700; color: #fff; line-height: 1.35;">
                                         <?= $e($ord['product_title'] ?? 'Pedido na Loja') ?>
                                     </div>
@@ -463,11 +537,11 @@ $reasonLabels = [
                                         <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">Qtd: <?= (int)$ord['quantity'] ?> un.</div>
                                     <?php endif; ?>
                                 </td>
-                                <td style="white-space: nowrap;">
+                                <td data-label="Valor" style="white-space: nowrap;">
                                     <div style="font-size: 14px; font-weight: 800; color: #5cd67d;">R$ <?= number_format((float)($ord['total_paid_brl'] ?? 0), 2, ',', '.') ?></div>
                                     <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;"><?= $e($methodLabel) ?></div>
                                 </td>
-                                <td style="min-width: 185px;">
+                                <td data-label="Status" class="ds-cell-stack" style="min-width: 185px;">
                                     <span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: <?= $badgeBg ?>; color: <?= $badgeColor ?>; margin-bottom: 6px;">
                                         <?= $badgeText ?>
                                     </span>
@@ -485,7 +559,7 @@ $reasonLabels = [
                                         <div style="font-size: 11px; color: #94a3b8;"><?= $e($ord['status'] ?? 'cancelado') ?></div>
                                     <?php endif; ?>
                                 </td>
-                                <td style="white-space: nowrap;">
+                                <td data-label="Disputa" style="white-space: nowrap;">
                                     <?php if ($dispCount > 0): ?>
                                         <?php
                                         $lastDisp = $ordDisputes[0];
@@ -505,7 +579,7 @@ $reasonLabels = [
                                         <span style="font-size: 11.5px; color: #64748b;">Sem disputa</span>
                                     <?php endif; ?>
                                 </td>
-                                <td style="text-align: right; white-space: nowrap;">
+                                <td data-label="Ações" class="ds-cell-stack ds-cell-actions" style="text-align: right; white-space: nowrap;">
                                     <div style="display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
                                         <?php if ($bucket === 'pending'): ?>
                                             <a href="<?= $e($baseUrl) ?>/checkout/sucesso/<?= $e(rawurlencode($oRef)) ?>" style="font-size: 12px; font-weight: 800; color: #0b0f17; text-decoration: none; padding: 6px 11px; border-radius: 7px; background: linear-gradient(135deg, #F0D060, #D4AF37);">
@@ -574,7 +648,7 @@ $reasonLabels = [
                                     default => 'Pagamento confirmado com sucesso! Nossa curadoria está preparando o envio junto ao fornecedor.',
                                 };
                                 ?>
-                                <tr id="<?= $e($drawerId) ?>" class="ds-order-track-drawer" data-bucket="<?= $e($bucket) ?>" style="display: none; background: rgba(7, 12, 22, 0.9);">
+                                <tr id="<?= $e($drawerId) ?>" class="ds-order-track-drawer ds-row-hidden" data-bucket="<?= $e($bucket) ?>" style="background: rgba(7, 12, 22, 0.9);">
                                     <td colspan="6" style="padding: 18px 20px;">
                                         <div style="border: 1px solid rgba(69,243,255,0.28); border-radius: 12px; padding: 18px; background: rgba(15,23,42,0.85);">
                                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
@@ -653,17 +727,17 @@ $reasonLabels = [
             function toggleOrderTrackDrawer(drawerId, triggerBtn) {
                 var drawer = document.getElementById(drawerId);
                 if (!drawer) return;
-                var isOpen = drawer.style.display === 'table-row';
+                var isOpen = !drawer.classList.contains('ds-row-hidden');
                 document.querySelectorAll('.ds-order-track-drawer').forEach(function (d) {
-                    d.style.display = 'none';
+                    d.classList.add('ds-row-hidden');
                 });
                 if (!isOpen) {
-                    drawer.style.display = 'table-row';
+                    drawer.classList.remove('ds-row-hidden');
                 }
             }
             function renderCustomerOrdersPage() {
                 document.querySelectorAll('.ds-order-track-drawer').forEach(function (d) {
-                    d.style.display = 'none';
+                    d.classList.add('ds-row-hidden');
                 });
                 var allRows = Array.prototype.slice.call(document.querySelectorAll('#customer-orders-list .ds-order-row'));
                 var matched = allRows.filter(function (r) {
@@ -677,10 +751,10 @@ $reasonLabels = [
                 var startIdx = (_dsCustPage - 1) * _dsCustPerPage;
                 var endIdx = startIdx + _dsCustPerPage;
 
-                allRows.forEach(function (r) { r.style.display = 'none'; });
+                allRows.forEach(function (r) { r.classList.add('ds-row-hidden'); });
                 matched.forEach(function (r, idx) {
                     if (idx >= startIdx && idx < endIdx) {
-                        r.style.display = 'table-row';
+                        r.classList.remove('ds-row-hidden');
                     }
                 });
 
