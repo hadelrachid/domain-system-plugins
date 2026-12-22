@@ -22,21 +22,17 @@ final class MerchantFeedItemBuilder
         $price = (float)($product->salePriceBrl ?? 0.0);
         $slug = trim((string)($product->slug ?? ''), '/');
 
-        $images = [];
-        if (is_array($product->images ?? null)) {
+        $mainImage = trim((string)($product->mainImageUrl ?? ''));
+        $image = ($mainImage !== '' && preg_match('#^https://#i', $mainImage)) ? $mainImage : '';
+        if ($image === '' && is_array($product->images ?? null)) {
             foreach ($product->images as $img) {
                 $clean = trim((string)$img);
-                if ($clean !== '' && preg_match('#^https://#i', $clean) && !in_array($clean, $images, true)) {
-                    $images[] = $clean;
+                if ($clean !== '' && preg_match('#^https://#i', $clean)) {
+                    $image = $clean;
+                    break;
                 }
             }
         }
-        $mainImage = trim((string)($product->mainImageUrl ?? ''));
-        if ($mainImage !== '' && preg_match('#^https://#i', $mainImage) && !in_array($mainImage, $images, true)) {
-            array_unshift($images, $mainImage);
-        }
-
-        $image = $images[0] ?? '';
         if ($base === '' || $price <= 0.0 || $slug === '' || $image === '') {
             return null;
         }
@@ -62,13 +58,29 @@ final class MerchantFeedItemBuilder
         $compareAt = (float)($attrs['preco_original_brl'] ?? ($attrs['original_price_brl'] ?? 0.0));
         $hasPromo = ($compareAt > $price + 0.01);
 
+        // Envia apenas a foto de capa limpa por padrão (evita que o Google Merchant reprove o item
+        // por textos/selos promocionais nas miniaturas secundárias do fornecedor). Permite 1 extra
+        // somente se explicitamente curada em attributes['merchant_additional_images'].
+        $additionalImages = [];
+        if (is_array($attrs['merchant_additional_images'] ?? null)) {
+            foreach ($attrs['merchant_additional_images'] as $extraImg) {
+                $cleanExtra = trim((string)$extraImg);
+                if ($cleanExtra !== '' && $cleanExtra !== $image && preg_match('#^https://#i', $cleanExtra) && !in_array($cleanExtra, $additionalImages, true)) {
+                    $additionalImages[] = $cleanExtra;
+                    if (count($additionalImages) >= 1) {
+                        break;
+                    }
+                }
+            }
+        }
+
         $item = [
             'id'                     => $productId,
             'title'                  => $title,
             'description'            => $cleanDescription,
             'link'                   => $base . '/produto/' . rawurlencode($slug),
             'image_link'             => $image,
-            'additional_image_links' => array_slice(array_slice($images, 1), 0, 5),
+            'additional_image_links' => $additionalImages,
             'availability'           => 'in_stock',
             'price'                  => round($hasPromo ? $compareAt : $price, 2),
             'currency'               => 'BRL',
