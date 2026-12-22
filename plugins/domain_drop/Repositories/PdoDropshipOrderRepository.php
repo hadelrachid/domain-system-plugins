@@ -123,6 +123,18 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
+    public function findById(int $id): ?array
+    {
+        if ($id <= 0) {
+            return null;
+        }
+        $stmt = $this->pdo->prepare("SELECT * FROM domain_drop_orders WHERE id = :id LIMIT 1");
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
+    }
+
     public function findByParentOrderRef(string $parentOrderRef): array
     {
         $clean = trim($parentOrderRef);

@@ -759,6 +759,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/dropship/own-product', [DropshipAdminController::class, 'createOwnProduct'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/import-browser-source', [DropshipAdminController::class, 'importBrowserSource'], 'domain_drop', ['admin']);
             $router->addRoute('GET', '/admin/dropship/orders', [DropshipAdminController::class, 'orders'], 'domain_drop', ['admin']);
+            $router->addRoute('GET', '/admin/dropship/orders/{id}', [DropshipAdminController::class, 'orderDetail'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/fulfillment', [DropshipAdminController::class, 'updateFulfillment'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/recipient', [DropshipAdminController::class, 'updateOrderRecipient'], 'domain_drop', ['admin']);
             $router->addRoute('POST', '/admin/dropship/orders/{id}/dispatch-aliexpress', [DropshipAdminController::class, 'dispatchToAliExpress'], 'domain_drop', ['admin']);

@@ -55,6 +55,10 @@ class DropshipOrderAdminController
         $csrfToken = (string)$this->session->getCsrfToken();
         $status = (string)$request->input('status', '');
         $search = (string)$request->input('q', '');
+        $activeTab = trim((string)$request->input('tab', 'all'));
+        if (!in_array($activeTab, ['all', 'awaiting_dispatch', 'shipped', 'disputes', 'delivered'], true)) {
+            $activeTab = 'all';
+        }
 
         $filters = [];
         if ($status !== '') {
@@ -110,6 +114,73 @@ class DropshipOrderAdminController
 
         ob_start();
         include dirname(__DIR__) . '/views/admin/orders.php';
+        $content = ob_get_clean();
+
+        return new ViewResponse($content ?: '');
+    }
+
+    /**
+     * Ficha dedicada do Pedido & Cliente (`/admin/dropship/orders/{id}`):
+     * separa claramente despacho AliExpress, dados do cliente/endereço/marketing e disputas/RMA.
+     */
+    public function orderDetail(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $csrfToken = (string)$this->session->getCsrfToken();
+
+        if ($this->orderRepo === null) {
+            $this->session->setFlash('error', 'Repositório de pedidos indisponível.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $order = null;
+        if (ctype_digit($id) && method_exists($this->orderRepo, 'findById')) {
+            $order = $this->orderRepo->findById((int)$id);
+        }
+        if ($order === null) {
+            $order = $this->orderRepo->findByOrderRef($id);
+        }
+        if (!is_array($order)) {
+            $this->session->setFlash('error', 'Pedido não encontrado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $ref = (string)($order['order_ref'] ?? '');
+        $email = strtolower(trim((string)($order['customer_email'] ?? '')));
+
+        $customerRecord = ($this->customerRepo !== null && $email !== '')
+            ? $this->customerRepo->findByEmail($email)
+            : null;
+        $order['is_registered_customer'] = is_array($customerRecord);
+
+        $disputesByOrder = ($this->disputeRepo !== null && $ref !== '')
+            ? $this->disputeRepo->mapByOrderRefs([$ref])
+            : [];
+        $ordDisputes = $disputesByOrder[$ref] ?? [];
+        $disputeIds = array_values(array_filter(array_map(static fn (array $d): int => (int)($d['id'] ?? 0), $ordDisputes)));
+        $returnsByDispute = ($this->returnRepo !== null && $disputeIds !== [])
+            ? $this->returnRepo->mapByDisputeIds($disputeIds)
+            : [];
+        foreach ($ordDisputes as &$dItem) {
+            $dId = (int)($dItem['id'] ?? 0);
+            $dItem['rma'] = $returnsByDispute[$dId] ?? null;
+        }
+        unset($dItem);
+
+        $slaCalc = $this->slaService ?? new OrderSlaProgressService();
+        $order['disputes'] = $ordDisputes;
+        $order['sla'] = $slaCalc->calculate($order, $ordDisputes);
+
+        $customerHistory = ($email !== '')
+            ? $this->orderRepo->findByCustomerEmail($email, 20)
+            : [];
+
+        $flash = $this->session->getFlash();
+        $flashMsg = $flash['msg'] ?? null;
+        $flashType = $flash['type'] ?? null;
+
+        ob_start();
+        include dirname(__DIR__) . '/views/admin/order_detail.php';
         $content = ob_get_clean();
 
         return new ViewResponse($content ?: '');
@@ -183,7 +254,10 @@ class DropshipOrderAdminController
             $this->session->setFlash('success', 'Status de envio do pedido atualizado com sucesso!');
         }
 
-        return Response::redirect($baseUrl . '/admin/dropship/orders');
+        $returnUrl = ((string)$request->input('return_to', '') === 'detail' && ctype_digit($id))
+            ? ($baseUrl . '/admin/dropship/orders/' . (int)$id)
+            : ($baseUrl . '/admin/dropship/orders');
+        return Response::redirect($returnUrl);
     }
 
     /**
@@ -317,7 +391,10 @@ class DropshipOrderAdminController
             $this->session->setFlash('error', "Não foi possível atualizar os dados do destinatário do pedido {$orderRef}.");
         }
 
-        return Response::redirect($baseUrl . '/admin/dropship/orders');
+        $returnUrl = ((string)$request->input('return_to', '') === 'detail' && ctype_digit($id))
+            ? ($baseUrl . '/admin/dropship/orders/' . (int)$id)
+            : ($baseUrl . '/admin/dropship/orders');
+        return Response::redirect($returnUrl);
     }
 
     /**

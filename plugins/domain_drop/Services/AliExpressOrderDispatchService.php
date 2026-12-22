@@ -639,20 +639,23 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             $phone = $rawPhone;
         }
 
-        $addressLine1 = $number !== '' ? "{$street}, {$number}" : $street;
+        $addressLine1 = $this->toAliExpressAscii($number !== '' ? "{$street}, {$number}" : $street, false);
         $addressLine2Parts = array_values(array_filter([$neighborhood, $complement]));
-        $addressLine2 = implode(' - ', $addressLine2Parts);
+        $addressLine2 = $this->toAliExpressAscii(implode(' - ', $addressLine2Parts), false);
+        $cleanName = $this->toAliExpressAscii($name, true);
+        $cleanCity = $this->toAliExpressAscii($city, false);
+        $cleanProvince = $this->toAliExpressAscii($province, false);
 
         $payload = [
             'address'        => $addressLine1,
             'address2'       => $addressLine2,
-            'city'           => $city,
-            'contact_person' => $name,
+            'city'           => $cleanCity,
+            'contact_person' => $cleanName,
             'country'        => $country,
-            'full_name'      => $name,
+            'full_name'      => $cleanName,
             'mobile_no'      => $phone,
             'phone_country'  => $phoneCountry,
-            'province'       => $province,
+            'province'       => $cleanProvince,
             'zip'            => $zip,
         ];
 
@@ -708,6 +711,46 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             }
         }
         return null;
+    }
+
+    /**
+     * Remove acentos e caracteres problemáticos para a tabela estrita de endereços/cidades
+     * da API `aliexpress.ds.order.create` (ex: "São José dos Campos" -> "Sao Jose dos Campos").
+     * Quando $uppercase=true, converte para MAIÚSCULAS (padrão Receita Federal para Nome Completo).
+     */
+    public function toAliExpressAscii(string $value, bool $uppercase = false): string
+    {
+        $clean = trim($value);
+        if ($clean === '') {
+            return '';
+        }
+
+        $transMap = [
+            'Á' => 'A', 'À' => 'A', 'Â' => 'A', 'Ã' => 'A', 'Ä' => 'A', 'Å' => 'A',
+            'á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a',
+            'É' => 'E', 'È' => 'E', 'Ê' => 'E', 'Ë' => 'E',
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'Í' => 'I', 'Ì' => 'I', 'Î' => 'I', 'Ï' => 'I',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+            'Ó' => 'O', 'Ò' => 'O', 'Ô' => 'O', 'Õ' => 'O', 'Ö' => 'O',
+            'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+            'Ú' => 'U', 'Ù' => 'U', 'Û' => 'U', 'Ü' => 'U',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+            'Ç' => 'C', 'ç' => 'c', 'Ñ' => 'N', 'ñ' => 'n',
+            'Ý' => 'Y', 'ý' => 'y', 'ÿ' => 'y',
+            'º' => '', 'ª' => '', '°' => '', '#' => '',
+        ];
+        $clean = strtr($clean, $transMap);
+        if (function_exists('iconv')) {
+            $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $clean);
+            if (is_string($converted) && trim($converted) !== '') {
+                $clean = $converted;
+            }
+        }
+        $clean = preg_replace('/[^A-Za-z0-9\s,.\-\/()]/', '', $clean) ?? $clean;
+        $clean = trim((string)preg_replace('/\s+/', ' ', $clean));
+
+        return $uppercase ? strtoupper($clean) : $clean;
     }
 
     /**
