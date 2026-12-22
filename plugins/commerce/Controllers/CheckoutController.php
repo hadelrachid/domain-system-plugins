@@ -27,6 +27,9 @@ use DomainSystem\Plugins\commerce\Services\PaymentApprovalCoordinator;
  */
 class CheckoutController
 {
+    /** Limite máximo de unidades por produto dropshipping em um único pedido (Receita Federal / fornecedor). */
+    public const MAX_DROPSHIP_QTY_PER_ITEM = 3;
+
     private SessionManagerInterface $session;
     private OrderRepositoryInterface $orderRepo;
     private PaymentGatewayRegistryInterface $gatewayRegistry;
@@ -181,7 +184,10 @@ class CheckoutController
         if ($isPhysicalOrDropship) {
             // Produtos da Loja exigem que o Cliente (ou Aluno) esteja logado; caso contrário, vai para Login/Cadastro (2 cards lado a lado)
             if ($customerId <= 0 && $studentId <= 0) {
-                $qtyParam = max(1, min(99, (int)$request->input('qty', 1)));
+                $maxQtyCap = (($course['type'] ?? '') === 'dropship_product' || $isProductRoute)
+                    ? self::MAX_DROPSHIP_QTY_PER_ITEM
+                    : 99;
+                $qtyParam = max(1, min($maxQtyCap, (int)$request->input('qty', 1)));
                 $skuParam = trim((string)$request->input('sku', ''));
                 $params = [];
                 if ($qtyParam > 1) {
@@ -301,7 +307,10 @@ class CheckoutController
         }
 
         $unitPrice = (float)($course['price'] ?? 0.0);
-        $quantity = $isPhysicalOrDropship ? max(1, min(99, (int)$request->input('qty', 1))) : 1;
+        $maxQtyCap = (($course['type'] ?? '') === 'dropship_product' || $isProductRoute)
+            ? self::MAX_DROPSHIP_QTY_PER_ITEM
+            : 99;
+        $quantity = $isPhysicalOrDropship ? max(1, min($maxQtyCap, (int)$request->input('qty', 1))) : 1;
         $standardShippingPrice = 0.0;
         if ($isPhysicalOrDropship && $resolvedItem !== null && method_exists($resolvedItem, 'getStandardShippingPrice')) {
             $standardShippingPrice = (float)$resolvedItem->getStandardShippingPrice();
@@ -482,7 +491,15 @@ class CheckoutController
         }
 
         $unitPrice = (float)($course['price'] ?? 0.0);
-        $quantity = $isPhysicalOrDropship ? max(1, min(99, (int)$request->input('quantity', 1))) : 1;
+        $rawRequestedQty = (int)$request->input('quantity', 1);
+        $isDropshipItem = (($course['type'] ?? '') === 'dropship_product') || ($itemType === 'dropship_product');
+        if ($isDropshipItem && $rawRequestedQty > self::MAX_DROPSHIP_QTY_PER_ITEM) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => 'Limite máximo de ' . self::MAX_DROPSHIP_QTY_PER_ITEM . ' unidades por produto em um único pedido (regra do fornecedor e envio seguro).',
+            ], 422);
+        }
+        $quantity = $isPhysicalOrDropship ? max(1, min($isDropshipItem ? self::MAX_DROPSHIP_QTY_PER_ITEM : 99, $rawRequestedQty)) : 1;
         $shippingMethod = trim((string)$request->input('shipping_method', 'standard'));
         $shippingPrice = 0.0;
         if ($isPhysicalOrDropship) {

@@ -260,10 +260,12 @@ $seoPluginActive = isset($GLOBALS['app'])
                 <!-- Price Card -->
                 <?php
                 $purchaseNotice = trim((string)($product->attributes['purchase_notice'] ?? ($product->attributes['observacao_compra'] ?? '')));
-                $maxPurchaseLimit = 50;
+                $isOwnInventoryProduct = str_starts_with(strtoupper(trim((string)($product->aliexpressId ?? ''))), 'OWN_');
+                $maxPurchaseLimit = $isOwnInventoryProduct ? 50 : 3;
                 if ($purchaseNotice !== '') {
                     if (preg_match('/(?:máx(?:ima)?\.?|limite(?:\s+de)?)\s*(?:de)?\s*(\d+)\s*(?:un|peça|item)/iu', $purchaseNotice, $mLim)) {
-                        $maxPurchaseLimit = max(1, (int)$mLim[1]);
+                        $noticeLimit = max(1, (int)$mLim[1]);
+                        $maxPurchaseLimit = $isOwnInventoryProduct ? $noticeLimit : min($maxPurchaseLimit, $noticeLimit);
                     }
                 }
                 ?>
@@ -1976,8 +1978,8 @@ function syncProductQuantity() {
     var subtotalEl = document.getElementById('product-qty-subtotal');
     if (!input) return;
 
-    var maxAllowed = parseInt(input.getAttribute('max') || '50', 10);
-    if (isNaN(maxAllowed) || maxAllowed < 1) maxAllowed = 50;
+    var maxAllowed = parseInt(input.getAttribute('max') || '3', 10);
+    if (isNaN(maxAllowed) || maxAllowed < 1) maxAllowed = 3;
 
     var qty = parseInt(input.value, 10);
     if (isNaN(qty) || qty < 1) qty = 1;
@@ -1985,8 +1987,8 @@ function syncProductQuantity() {
         qty = maxAllowed;
         if (typeof showDropToast === 'function') {
             showDropToast({
-                title: 'Limite da Promoção',
-                message: 'A quantidade máxima permitida para este produto é de ' + maxAllowed + ' un./comprador.',
+                title: 'Limite por Pedido',
+                message: 'A quantidade máxima permitida para este produto é de ' + maxAllowed + ' un. por pedido (limite do fornecedor / envio seguro).',
                 type: 'warning',
                 duration: 4500
             });
@@ -2057,15 +2059,15 @@ function syncProductQuantity() {
 function changeProductQuantity(delta) {
     var input = document.getElementById('product-qty-input');
     if (!input) return;
-    var maxAllowed = parseInt(input.getAttribute('max') || '50', 10);
-    if (isNaN(maxAllowed) || maxAllowed < 1) maxAllowed = 50;
+    var maxAllowed = parseInt(input.getAttribute('max') || '3', 10);
+    if (isNaN(maxAllowed) || maxAllowed < 1) maxAllowed = 3;
     var current = parseInt(input.value, 10) || 1;
     var next = current + delta;
     if (next > maxAllowed) {
         if (typeof showDropToast === 'function') {
             showDropToast({
-                title: 'Limite da Promoção',
-                message: 'A quantidade máxima permitida para este produto é de ' + maxAllowed + ' un./comprador.',
+                title: 'Limite por Pedido',
+                message: 'A quantidade máxima permitida para este produto é de ' + maxAllowed + ' un. por pedido (limite do fornecedor / envio seguro).',
                 type: 'warning',
                 duration: 4000
             });

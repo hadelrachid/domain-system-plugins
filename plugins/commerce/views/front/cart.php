@@ -56,6 +56,7 @@ $loggedIn = (bool)($isLoggedIn ?? false);
         </div>
 
         <h1>🛒 Meu Carrinho</h1>
+        <div id="ds-cart-inline-alert" class="ds-cart-alert" style="display:none;"></div>
 
         <?php if ($divergences !== []): ?>
             <div class="ds-cart-alert">
@@ -111,9 +112,10 @@ $loggedIn = (bool)($isLoggedIn ?? false);
                                 </div>
                             </div>
                             <div class="ds-cart-qty">
+                                <?php $isDropshipAtMax = ((string)($it['item_type'] ?? '') === 'dropship_product' && (int)$it['quantity'] >= 3); ?>
                                 <button type="button" onclick="updateCartQty('<?= htmlspecialchars((string)$it['item_type'], ENT_QUOTES) ?>', <?= (int)$it['item_id'] ?>, '<?= htmlspecialchars((string)$it['sku'], ENT_QUOTES) ?>', <?= (int)$it['quantity'] - 1 ?>)">−</button>
                                 <strong><?= (int)$it['quantity'] ?></strong>
-                                <button type="button" onclick="updateCartQty('<?= htmlspecialchars((string)$it['item_type'], ENT_QUOTES) ?>', <?= (int)$it['item_id'] ?>, '<?= htmlspecialchars((string)$it['sku'], ENT_QUOTES) ?>', <?= (int)$it['quantity'] + 1 ?>)">+</button>
+                                <button type="button" <?= $isDropshipAtMax ? 'disabled title="Limite máximo de 3 unidades por pedido" style="opacity:0.4; cursor:not-allowed;"' : '' ?> onclick="updateCartQty('<?= htmlspecialchars((string)$it['item_type'], ENT_QUOTES) ?>', <?= (int)$it['item_id'] ?>, '<?= htmlspecialchars((string)$it['sku'], ENT_QUOTES) ?>', <?= (int)$it['quantity'] + 1 ?>)">+</button>
                                 <button type="button" class="ds-cart-btn-link" onclick="removeCartItem('<?= htmlspecialchars((string)$it['item_type'], ENT_QUOTES) ?>', <?= (int)$it['item_id'] ?>, '<?= htmlspecialchars((string)$it['sku'], ENT_QUOTES) ?>')">Remover</button>
                             </div>
                             <div style="min-width:96px; text-align:right;">
@@ -203,7 +205,21 @@ async function postCart(path, body) {
     const fd = new FormData();
     fd.append('csrf_token', CART_CSRF);
     Object.keys(body || {}).forEach(k => fd.append(k, body[k]));
-    await fetch(CART_BASE + path, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    const res = await fetch(CART_BASE + path, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!res.ok) {
+        let msg = 'Não foi possível atualizar o carrinho.';
+        try {
+            const data = await res.json();
+            if (data && data.message) msg = data.message;
+        } catch (e) {}
+        const box = document.getElementById('ds-cart-inline-alert');
+        if (box) {
+            box.textContent = msg;
+            box.style.display = 'block';
+            box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+    }
     window.location.reload();
 }
 function updateCartQty(itemType, itemId, sku, qty) { postCart('/api/cart/update', { item_type: itemType, item_id: itemId, sku: sku, quantity: qty }); }

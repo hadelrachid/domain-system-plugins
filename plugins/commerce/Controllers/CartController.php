@@ -29,6 +29,8 @@ use Throwable;
 final class CartController
 {
     private const SESSION_CART_KEY = 'commerce_cart_session_key';
+    /** Limite máximo de unidades por produto dropshipping em um mesmo pedido (Receita Federal / fornecedor). */
+    public const MAX_DROPSHIP_QTY_PER_ITEM = 3;
     /** @var list<string> Gateways apenas de webhook externo (não aceitam cobrança direta no checkout) */
     private const WEBHOOK_ONLY_GATEWAYS = ['hotmart', 'eduzz', 'monetizze', 'clickbank'];
 
@@ -145,6 +147,26 @@ final class CartController
         $cart = $this->resolveCurrentCart();
         $cartId = (string)$cart['id'];
 
+        if ($resolvedType === 'dropship_product') {
+            $existingQty = 0;
+            foreach ((array)($cart['items'] ?? []) as $cartItem) {
+                if (
+                    (string)($cartItem['item_type'] ?? '') === $resolvedType
+                    && (int)($cartItem['item_id'] ?? 0) === $resolved->getId()
+                    && (string)($cartItem['sku'] ?? '') === $sku
+                ) {
+                    $existingQty += max(0, (int)($cartItem['quantity'] ?? 0));
+                }
+            }
+            if (($existingQty + $quantity) > self::MAX_DROPSHIP_QTY_PER_ITEM) {
+                return new JsonResponse([
+                    'success' => false,
+                    'code'    => 'max_quantity_exceeded',
+                    'message' => 'Limite máximo de ' . self::MAX_DROPSHIP_QTY_PER_ITEM . ' unidades por produto em um único pedido (regra do fornecedor e envio seguro).',
+                ], 422);
+            }
+        }
+
         $sellerName = 'Loja Oficial';
         $origin = 'UNKNOWN';
         if ($resolved instanceof SellerAwarePurchasableInterface) {
@@ -206,6 +228,14 @@ final class CartController
         $itemId = (int)$request->input('item_id', 0);
         $sku = trim((string)$request->input('sku', ''));
         $quantity = (int)$request->input('quantity', 0);
+
+        if ($itemType === 'dropship_product' && $quantity > self::MAX_DROPSHIP_QTY_PER_ITEM) {
+            return new JsonResponse([
+                'success' => false,
+                'code'    => 'max_quantity_exceeded',
+                'message' => 'Limite máximo de ' . self::MAX_DROPSHIP_QTY_PER_ITEM . ' unidades por produto em um único pedido (regra do fornecedor e envio seguro).',
+            ], 422);
+        }
 
         $cart = $this->resolveCurrentCart();
         $updated = $this->cartService->updateQuantity((string)$cart['id'], $itemType, $itemId, $sku, $quantity);
