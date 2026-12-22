@@ -409,6 +409,7 @@ class DropshipMediaAdminController
     private function filterImageUrls(array $urls): array
     {
         $clean = [];
+        $seenKeys = [];
         foreach ($urls as $raw) {
             if (!is_string($raw)) {
                 continue;
@@ -427,7 +428,18 @@ class DropshipMediaAdminController
             if (!in_array($scheme, ['http', 'https'], true)) {
                 continue;
             }
-            if (!in_array($u, $clean, true)) {
+            // Deduplica espelhos do mesmo arquivo entre ae-pic-a1.aliexpress-media.com e ae01.alicdn.com
+            $dedupKey = $u;
+            $host = strtolower((string)parse_url($u, PHP_URL_HOST));
+            $path = (string)parse_url($u, PHP_URL_PATH);
+            if (
+                (str_contains($host, 'aliexpress-media.com') || str_contains($host, 'alicdn.com'))
+                && preg_match('#/kf/([^/?\#]+)#i', $path, $kfMatch) === 1
+            ) {
+                $dedupKey = 'ae_kf:' . strtolower($kfMatch[1]);
+            }
+            if (!isset($seenKeys[$dedupKey])) {
+                $seenKeys[$dedupKey] = true;
                 $clean[] = $u;
             }
         }

@@ -2316,14 +2316,47 @@
 
         <?php
         $mediaMap = [];
+        $dedupDropMediaUrls = static function (array $rawUrls): array {
+            $result = [];
+            $seen = [];
+            foreach ($rawUrls as $raw) {
+                if (!is_string($raw)) {
+                    continue;
+                }
+                $u = trim($raw);
+                if ($u === '') {
+                    continue;
+                }
+                $key = $u;
+                $host = strtolower((string)parse_url($u, PHP_URL_HOST));
+                $path = (string)parse_url($u, PHP_URL_PATH);
+                if (
+                    (str_contains($host, 'aliexpress-media.com') || str_contains($host, 'alicdn.com'))
+                    && preg_match('#/kf/([^/?\#]+)#i', $path, $kfMatch) === 1
+                ) {
+                    $key = 'ae_kf:' . strtolower($kfMatch[1]);
+                }
+                if (!isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $result[] = $u;
+                }
+            }
+            return $result;
+        };
         foreach ($products as $p) {
             if ($p->id === null) {
                 continue;
             }
-            $imgs = !empty($p->images) ? array_values($p->images) : [];
-            if (!empty($p->mainImageUrl) && !in_array($p->mainImageUrl, $imgs, true)) {
-                array_unshift($imgs, $p->mainImageUrl);
+            $rawImgs = [];
+            if (!empty($p->mainImageUrl)) {
+                $rawImgs[] = $p->mainImageUrl;
             }
+            if (!empty($p->images) && is_array($p->images)) {
+                foreach ($p->images as $imgCandidate) {
+                    $rawImgs[] = $imgCandidate;
+                }
+            }
+            $imgs = $dedupDropMediaUrls($rawImgs);
             $vUrl = !empty($p->attributes['video_url']) ? (string)$p->attributes['video_url'] : '';
             if ($vUrl === '' && !empty($p->description) && preg_match('/<source\s+src="([^"]+\.mp4[^"]*)"/i', $p->description, $mVm)) {
                 $vUrl = $mVm[1];

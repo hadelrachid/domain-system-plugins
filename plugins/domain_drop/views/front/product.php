@@ -12,16 +12,44 @@ $refPrice = $hasPromoDiscount ? $storedCompareAt : 0.0;
 $promoDiscountPct = $hasPromoDiscount ? (int)round((1 - ($product->salePriceBrl / $refPrice)) * 100) : 0;
 $promoSavingsBrl = $hasPromoDiscount ? round($refPrice - $product->salePriceBrl, 2) : 0.0;
 $sellerInfo = $product->getSellerInfo();
-$allImages = !empty($product->images) ? array_values(array_filter($product->images)) : [];
-if ($product->hasVariants()) {
-    foreach ($product->getVariants() as $v) {
-        if ($v->isAvailable() && !empty($v->imageUrl) && !in_array($v->imageUrl, $allImages, true)) {
-            $allImages[] = $v->imageUrl;
+$rawGalleryCandidates = [];
+if (!empty($product->mainImageUrl)) {
+    $rawGalleryCandidates[] = $product->mainImageUrl;
+}
+if (!empty($product->images) && is_array($product->images)) {
+    foreach ($product->images as $imgCandidate) {
+        if (is_string($imgCandidate) && trim($imgCandidate) !== '') {
+            $rawGalleryCandidates[] = $imgCandidate;
         }
     }
 }
-if (empty($allImages) && !empty($product->mainImageUrl)) {
-    $allImages = [$product->mainImageUrl];
+if ($product->hasVariants()) {
+    foreach ($product->getVariants() as $v) {
+        if ($v->isAvailable() && !empty($v->imageUrl)) {
+            $rawGalleryCandidates[] = $v->imageUrl;
+        }
+    }
+}
+$allImages = [];
+$seenGalleryKeys = [];
+foreach ($rawGalleryCandidates as $candidateUrl) {
+    $u = trim((string)$candidateUrl);
+    if ($u === '') {
+        continue;
+    }
+    $dedupKey = $u;
+    $host = strtolower((string)parse_url($u, PHP_URL_HOST));
+    $path = (string)parse_url($u, PHP_URL_PATH);
+    if (
+        (str_contains($host, 'aliexpress-media.com') || str_contains($host, 'alicdn.com'))
+        && preg_match('#/kf/([^/?\#]+)#i', $path, $kfMatch) === 1
+    ) {
+        $dedupKey = 'ae_kf:' . strtolower($kfMatch[1]);
+    }
+    if (!isset($seenGalleryKeys[$dedupKey])) {
+        $seenGalleryKeys[$dedupKey] = true;
+        $allImages[] = $u;
+    }
 }
 $isAdult = false;
 $productWeightGrams = method_exists($product, 'getEstimatedWeightInGrams') ? $product->getEstimatedWeightInGrams() : 200;
@@ -1671,7 +1699,7 @@ function isVariantInStock(v) {
     return true;
 }
 
-function findAndApplyMatchingVariant(preferredAxis) {
+function findAndApplyMatchingVariant(preferredAxis, isInitialLoad) {
     if (!productVariants || productVariants.length === 0) return;
 
     var hasAxes = productVariationAxes && Object.keys(productVariationAxes).length > 0;
@@ -1730,8 +1758,9 @@ function findAndApplyMatchingVariant(preferredAxis) {
             buyBtn.innerHTML = '<span>Comprar Agora</span><span>➔</span>';
         }
 
-        // Se tiver imagem específica da SKU, atualiza o palco principal
-        if (matched.image_url) {
+        // Se tiver imagem específica da SKU, atualiza o palco principal apenas quando o comprador interagir
+        // (no carregamento inicial, respeita sempre a Foto Principal/Capa escolhida pelo administrador).
+        if (!isInitialLoad && matched.image_url) {
             var mainImg = document.getElementById('main-product-img');
             if (mainImg) {
                 mainImg.src = matched.image_url;
@@ -1819,7 +1848,7 @@ function initProductVariants() {
         }
     }
 
-    findAndApplyMatchingVariant();
+    findAndApplyMatchingVariant(null, true);
 }
 
 function ensureAutoSelectSingleOrValidVariant() {

@@ -136,6 +136,13 @@ final class MerchantFeedItemBuilder
             }
         }
 
+        // Remove marcações literais de Markdown (**, __, ###, listas, links [texto](url)) para meta description e Google Shopping
+        $text = preg_replace('/\[([^\]]+)\]\([^)]+\)/u', '$1', $text) ?? $text;
+        $text = preg_replace('/(?:^|\s)#{1,6}\s+/u', ' ', $text) ?? $text;
+        $text = preg_replace('/\*\*([^*]+)\*\*/u', '$1', $text) ?? $text;
+        $text = preg_replace('/__([^_]+)__/u', '$1', $text) ?? $text;
+        $text = str_replace(['`', '***', '**'], '', $text);
+
         // Remove qualquer URL externa residual e menções a AliExpress/WhatsApp/Sedex
         $text = preg_replace('#https?://\S+#i', '', $text) ?? $text;
         $text = preg_replace('/\b(?:aliexpress|whatsapp|sedex)\b/iu', '', $text) ?? $text;
