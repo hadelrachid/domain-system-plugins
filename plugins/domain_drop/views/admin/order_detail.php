@@ -236,7 +236,15 @@ if (strlen($whatsDigits) >= 10 && !str_starts_with($whatsDigits, '55')) {
             <?php if (!empty($o['aliexpress_order_id'])): ?>
                 <div style="padding: 12px 14px; border-radius: 8px; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.4); margin-bottom: 14px; font-size: 12.5px; color: #6ee7b7; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                     <span>✅ Pedido AliExpress: <strong style="color: #fff; font-family: monospace;">#<?= $e((string)$o['aliexpress_order_id']) ?></strong></span>
-                    <a href="<?= $e($aePayUrl) ?>" target="_blank" rel="noopener noreferrer" style="background: rgba(16,185,129,0.25); border: 1px solid rgba(16,185,129,0.55); color: #fff; padding: 5px 11px; border-radius: 5px; font-size: 11.5px; font-weight: 700; text-decoration: none;">Abrir no AliExpress ↗</a>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" onclick="if(navigator.clipboard){navigator.clipboard.writeText('<?= $e((string)$o['aliexpress_order_id']) ?>');this.textContent='✅ ID Copiado';}" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #e2e8f0; padding: 5px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer;">📋 Copiar ID</button>
+                        <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= $orderId ?>/check-sdk" method="POST" style="margin: 0;">
+                            <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                            <input type="hidden" name="order_ref" value="<?= $e($orderRef) ?>">
+                            <input type="hidden" name="return_to" value="detail">
+                            <button type="submit" style="background: rgba(69,243,255,0.16); border: 1px solid rgba(69,243,255,0.45); color: #45f3ff; padding: 5px 11px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer;">🔄 Consultar Status na API</button>
+                        </form>
+                    </div>
                 </div>
             <?php elseif ($ordStatus === 'dispatch_unknown'): ?>
                 <div style="padding: 12px 14px; border-radius: 8px; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; font-size: 12px; margin-bottom: 14px;">

@@ -507,14 +507,41 @@ class DropshipOrderAdminController
 
         $trackingCode = trim((string)($order['tracking_code'] ?? ''));
         $aeOrderId = trim((string)($order['aliexpress_order_id'] ?? ''));
+        $returnUrl = ((string)$request->input('return_to', '') === 'detail' && ctype_digit($id))
+            ? ($baseUrl . '/admin/dropship/orders/' . (int)$id)
+            : ($baseUrl . '/admin/dropship/orders');
+
+        // Se ainda não há código de rastreio, mas já existe ID do pedido no AliExpress, sincroniza via TrackingContainer (aliexpress.ds.order.get)
+        if ($trackingCode === '' && $aeOrderId !== '' && $this->trackingContainer !== null) {
+            try {
+                $synced = $this->trackingContainer->syncShipment($orderRef);
+                $foundCode = trim((string)($synced['tracking_code'] ?? ''));
+                $foundStatus = trim((string)($synced['status'] ?? 'awaiting_code'));
+                $msg = $foundCode !== ''
+                    ? "✅ Rastreio localizado na API AliExpress para {$orderRef}: {$foundCode} (status: {$foundStatus})."
+                    : "🛰️ Pedido #{$aeOrderId} consultado na API AliExpress (status: {$foundStatus}). O fornecedor ainda não postou o código de rastreio.";
+                if ($isAjax) {
+                    return new JsonResponse(['success' => true, 'message' => $msg, 'tracking_code' => $foundCode, 'status' => $foundStatus]);
+                }
+                $this->session->setFlash('success', $msg);
+                return Response::redirect($returnUrl);
+            } catch (Throwable $e) {
+                $errMsg = 'Falha ao consultar status do pedido na API AliExpress: ' . $e->getMessage();
+                if ($isAjax) {
+                    return new JsonResponse(['success' => false, 'message' => $errMsg], 502);
+                }
+                $this->session->setFlash('error', $errMsg);
+                return Response::redirect($returnUrl);
+            }
+        }
 
         if ($trackingCode === '' || $this->apiClient === null) {
-            $msg = 'Informe o código de rastreio do pedido antes de consultar o SDK logístico.';
+            $msg = 'Informe o código de rastreio ou o ID do pedido no AliExpress antes de consultar a API logística.';
             if ($isAjax) {
                 return new JsonResponse(['success' => false, 'message' => $msg], 422);
             }
             $this->session->setFlash('error', $msg);
-            return Response::redirect($baseUrl . '/admin/dropship/orders');
+            return Response::redirect($returnUrl);
         }
 
         try {
