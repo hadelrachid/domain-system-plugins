@@ -59,6 +59,8 @@ class DropshipOrderAdminController
         if (!in_array($activeTab, ['all', 'awaiting_dispatch', 'shipped', 'disputes', 'delivered'], true)) {
             $activeTab = 'all';
         }
+        $currentPage = max(1, (int)$request->input('page', 1));
+        $perPage = 15;
 
         $filters = [];
         if ($status !== '') {
@@ -68,7 +70,7 @@ class DropshipOrderAdminController
             $filters['search'] = $search;
         }
 
-        $orders = $this->orderRepo !== null ? $this->orderRepo->list($filters, 50, 0) : [];
+        $orders = $this->orderRepo !== null ? $this->orderRepo->list($filters, 500, 0) : [];
         $registeredCustomers = $this->customerRepo !== null ? $this->customerRepo->listAll(200, 0) : [];
         $customersByEmail = [];
         foreach ($registeredCustomers as $cust) {

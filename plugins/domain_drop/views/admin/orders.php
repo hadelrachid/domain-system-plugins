@@ -55,6 +55,15 @@ foreach ($orders as $ordItem) {
         $filteredOrders[] = $ordItem;
     }
 }
+$currentPage = max(1, (int)($currentPage ?? 1));
+$perPage = max(1, (int)($perPage ?? 15));
+$totalFiltered = count($filteredOrders);
+$totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+if ($currentPage > $totalPages) {
+    $currentPage = $totalPages;
+}
+$pageOffset = ($currentPage - 1) * $perPage;
+$pagedOrders = array_slice($filteredOrders, $pageOffset, $perPage);
 ?>
 <div class="domain-drop-orders" style="max-width: 1320px; margin: 0 auto;">
 
@@ -139,7 +148,7 @@ foreach ($orders as $ordItem) {
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($filteredOrders as $o): ?>
+                    <?php foreach ($pagedOrders as $o): ?>
                         <?php
                         $orderId = (int)($o['id'] ?? 0);
                         $orderRef = (string)($o['order_ref'] ?? '');
@@ -210,5 +219,28 @@ foreach ($orders as $ordItem) {
                 </tbody>
             </table>
         </div>
+        <?php if ($totalPages > 1): ?>
+            <?php
+            $qPart = !empty($search) ? ('&q=' . urlencode((string)$search)) : '';
+            $fromItem = $pageOffset + 1;
+            $toItem = min($pageOffset + $perPage, $totalFiltered);
+            ?>
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; font-size: 12.5px; color: #94a3b8;">
+                <span>Exibindo <strong style="color: #fff;"><?= $fromItem ?>–<?= $toItem ?></strong> de <strong style="color: #fff;"><?= $totalFiltered ?></strong> pedidos (Página <?= $currentPage ?> de <?= $totalPages ?>)</span>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <?php if ($currentPage > 1): ?>
+                        <a href="<?= $e($baseUrl) ?>/admin/dropship/orders?tab=<?= $e($activeTab) ?>&page=<?= $currentPage - 1 ?><?= $qPart ?>" style="padding: 6px 12px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; text-decoration: none; font-weight: 700;">« Anterior</a>
+                    <?php endif; ?>
+                    <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+                        <?php if ($p === 1 || $p === $totalPages || abs($p - $currentPage) <= 2): ?>
+                            <a href="<?= $e($baseUrl) ?>/admin/dropship/orders?tab=<?= $e($activeTab) ?>&page=<?= $p ?><?= $qPart ?>" style="padding: 6px 11px; border-radius: 6px; text-decoration: none; font-weight: 700; background: <?= $p === $currentPage ? 'rgba(212,175,55,0.22)' : 'rgba(255,255,255,0.05)' ?>; border: 1px solid <?= $p === $currentPage ? 'rgba(212,175,55,0.6)' : 'rgba(255,255,255,0.14)' ?>; color: <?= $p === $currentPage ? '#F0D060' : '#cbd5e1' ?>;"><?= $p ?></a>
+                        <?php endif; ?>
+                    <?php endfor; ?>
+                    <?php if ($currentPage < $totalPages): ?>
+                        <a href="<?= $e($baseUrl) ?>/admin/dropship/orders?tab=<?= $e($activeTab) ?>&page=<?= $currentPage + 1 ?><?= $qPart ?>" style="padding: 6px 12px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; text-decoration: none; font-weight: 700;">Próxima »</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
     <?php endif; ?>
 </div>

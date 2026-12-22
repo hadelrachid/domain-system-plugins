@@ -241,7 +241,7 @@ class CustomerAccountController
             'cpf'   => (string)$this->session->get('customer_cpf', ''),
         ];
 
-        $orders = $this->orderRepo->findByCustomerEmail($customerEmail, 50);
+        $orders = $this->orderRepo->findByCustomerEmail($customerEmail, 500);
         $orderRefs = array_values(array_filter(array_map(static fn (array $o): string => (string)($o['order_ref'] ?? ''), $orders)));
         $disputesByOrder = $this->disputeRepo->mapByOrderRefs($orderRefs);
 

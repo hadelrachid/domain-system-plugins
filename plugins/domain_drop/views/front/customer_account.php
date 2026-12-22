@@ -641,7 +641,15 @@ $reasonLabels = [
             <div id="customer-orders-empty-tab" style="display: none; margin-top: 12px; padding: 20px; text-align: center; background: rgba(0,0,0,0.28); border-radius: 10px; border: 1px dashed rgba(255,255,255,0.12); color: #94a3b8; font-size: 13px;">
                 Nenhum pedido encontrado nesta categoria.
             </div>
+            <div id="customer-orders-pagination" style="display: none; margin-top: 14px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: #94a3b8;">
+                <span id="customer-orders-page-info"></span>
+                <div id="customer-orders-page-buttons" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+            </div>
             <script>
+            var _dsCustTab = <?= json_encode($curTab) ?>;
+            var _dsCustPage = 1;
+            var _dsCustPerPage = 10;
+
             function toggleOrderTrackDrawer(drawerId, triggerBtn) {
                 var drawer = document.getElementById(drawerId);
                 if (!drawer) return;
@@ -653,26 +661,76 @@ $reasonLabels = [
                     drawer.style.display = 'table-row';
                 }
             }
-            function filterCustomerOrders(tab) {
+            function renderCustomerOrdersPage() {
                 document.querySelectorAll('.ds-order-track-drawer').forEach(function (d) {
                     d.style.display = 'none';
                 });
-                var rows = document.querySelectorAll('#customer-orders-list .ds-order-row');
-                var visible = 0;
-                rows.forEach(function (r) {
+                var allRows = Array.prototype.slice.call(document.querySelectorAll('#customer-orders-list .ds-order-row'));
+                var matched = allRows.filter(function (r) {
                     var b = r.getAttribute('data-bucket') || 'paid';
-                    var show = (tab === 'all' || tab === b);
-                    r.style.display = show ? 'table-row' : 'none';
-                    if (show) visible++;
+                    return (_dsCustTab === 'all' || _dsCustTab === b);
                 });
+                var total = matched.length;
+                var totalPages = Math.max(1, Math.ceil(total / _dsCustPerPage));
+                if (_dsCustPage > totalPages) _dsCustPage = totalPages;
+                if (_dsCustPage < 1) _dsCustPage = 1;
+                var startIdx = (_dsCustPage - 1) * _dsCustPerPage;
+                var endIdx = startIdx + _dsCustPerPage;
+
+                allRows.forEach(function (r) { r.style.display = 'none'; });
+                matched.forEach(function (r, idx) {
+                    if (idx >= startIdx && idx < endIdx) {
+                        r.style.display = 'table-row';
+                    }
+                });
+
                 var emptyBox = document.getElementById('customer-orders-empty-tab');
-                if (emptyBox) emptyBox.style.display = visible === 0 ? 'block' : 'none';
+                if (emptyBox) emptyBox.style.display = total === 0 ? 'block' : 'none';
+
+                var pagWrap = document.getElementById('customer-orders-pagination');
+                var infoEl = document.getElementById('customer-orders-page-info');
+                var btnsEl = document.getElementById('customer-orders-page-buttons');
+                if (pagWrap && infoEl && btnsEl) {
+                    if (totalPages <= 1) {
+                        pagWrap.style.display = 'none';
+                    } else {
+                        pagWrap.style.display = 'flex';
+                        var fromN = startIdx + 1;
+                        var toN = Math.min(endIdx, total);
+                        infoEl.textContent = 'Exibindo ' + fromN + '–' + toN + ' de ' + total + ' pedidos (Página ' + _dsCustPage + ' de ' + totalPages + ')';
+                        btnsEl.innerHTML = '';
+                        function mkBtn(label, targetPage, isActive, isDisabled) {
+                            var b = document.createElement('button');
+                            b.type = 'button';
+                            b.textContent = label;
+                            b.disabled = !!isDisabled;
+                            b.style.cssText = 'padding: 6px 11px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: ' + (isDisabled ? 'not-allowed' : 'pointer') + '; border: 1px solid ' + (isActive ? 'rgba(240,208,96,0.6)' : 'rgba(255,255,255,0.14)') + '; background: ' + (isActive ? 'rgba(240,208,96,0.22)' : 'rgba(255,255,255,0.05)') + '; color: ' + (isActive ? '#F0D060' : (isDisabled ? '#475569' : '#e2e8f0')) + ';';
+                            if (!isDisabled) {
+                                b.onclick = function () { _dsCustPage = targetPage; renderCustomerOrdersPage(); };
+                            }
+                            btnsEl.appendChild(b);
+                        }
+                        mkBtn('« Anterior', _dsCustPage - 1, false, _dsCustPage <= 1);
+                        for (var p = 1; p <= totalPages; p++) {
+                            if (p === 1 || p === totalPages || Math.abs(p - _dsCustPage) <= 2) {
+                                mkBtn(String(p), p, p === _dsCustPage, false);
+                            }
+                        }
+                        mkBtn('Próxima »', _dsCustPage + 1, false, _dsCustPage >= totalPages);
+                    }
+                }
+            }
+            function filterCustomerOrders(tab) {
+                _dsCustTab = tab;
+                _dsCustPage = 1;
+                renderCustomerOrdersPage();
                 document.querySelectorAll('.ds-order-tab').forEach(function (btn) {
                     var active = btn.getAttribute('data-tab') === tab;
                     btn.style.background = active ? 'rgba(240,208,96,0.2)' : 'rgba(255,255,255,0.04)';
                     btn.style.color = active ? '#F0D060' : '#cbd5e1';
                 });
             }
+            document.addEventListener('DOMContentLoaded', renderCustomerOrdersPage);
             </script>
         <?php endif; ?>
     </div>
