@@ -76,15 +76,15 @@ class CustomerAccountController
             return Response::redirect($baseUrl . '/cadastro' . $redirectQuery);
         }
 
-        $name = trim((string)$request->input('name', ''));
+        $name = trim((string)preg_replace('/\s+/', ' ', (string)$request->input('name', '')));
         $email = strtolower(trim((string)$request->input('email', '')));
         $cpf = preg_replace('/[^0-9.-]/', '', trim((string)$request->input('cpf', ''))) ?? '';
         $phone = trim((string)$request->input('phone', ''));
         $password = (string)$request->input('password', '');
         $confirm = (string)$request->input('password_confirm', '');
 
-        if (mb_strlen($name) < 2) {
-            $this->session->setFlash('error', 'Informe seu nome completo.');
+        if (mb_strlen($name) < 5 || !preg_match('/^\p{L}{2,}(?:\s+\p{L}+)+$/u', $name)) {
+            $this->session->setFlash('error', 'Informe seu Nome Completo (nome e sobrenome, exatamente como consta no CPF) para verificação alfandegária e nota fiscal na Receita Federal.');
             return Response::redirect($baseUrl . '/cadastro' . $redirectQuery);
         }
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {

@@ -315,6 +315,29 @@ foreach ($orders as $ordItem) {
                                 <div style="font-size: 11px; margin-top: 8px; color: #cbd5e1; display: flex; align-items: center; gap: 4px;">
                                     Fornecedor: <strong><?= $slaOrigin === 'BR' ? (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::br(14, 10) . ' ' . $e($o['seller_name'] ?: 'Distribuidor BR (7d)')) : (\DomainSystem\Plugins\domain_drop\Helpers\FlagHelper::cn(14, 10) . ' ' . $e($o['seller_name'] ?: 'Fornecedor China') . ' (' . (int)($sla['expected_days'] ?? 25) . 'd)') ?></strong>
                                 </div>
+
+                                <?php
+                                $recipientModalPayload = json_encode([
+                                    'id'           => (int)($o['id'] ?? 0),
+                                    'order_ref'    => (string)($o['order_ref'] ?? ''),
+                                    'name'         => (string)($o['customer_name'] ?? ''),
+                                    'cpf'          => (string)($o['customer_document'] ?? ($shipAddr['cpf'] ?? '')),
+                                    'phone'        => (string)($shipAddr['phone'] ?? ''),
+                                    'street'       => (string)($shipAddr['street'] ?? ''),
+                                    'number'       => (string)($shipAddr['number'] ?? ''),
+                                    'complement'   => (string)($shipAddr['complement'] ?? ''),
+                                    'neighborhood' => (string)($shipAddr['neighborhood'] ?? ''),
+                                    'city'         => (string)($shipAddr['city'] ?? ''),
+                                    'state'        => (string)($shipAddr['state'] ?? ''),
+                                    'zip'          => (string)($shipAddr['zip'] ?? ''),
+                                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+                                ?>
+                                <button type="button"
+                                        data-recipient="<?= $e($recipientModalPayload) ?>"
+                                        onclick="openEditRecipientModal(this)"
+                                        style="margin-top: 8px; background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.4); color: #93c5fd; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                                    ✏️ Editar Nome / CPF / Endereço
+                                </button>
                             </td>
 
                             <td style="padding: 14px 16px;">
@@ -661,6 +684,144 @@ function confirmAliExpressAutoPay(ev, form) {
         });
         return false;
     }
-    return window.confirm(msg);
+    ev.preventDefault();
+    openDsOrderConfirmModal(msg, function() {
+        form.submit();
+    });
+    return false;
+}
+
+var _dsPendingConfirmCallback = null;
+function openDsOrderConfirmModal(message, onConfirm) {
+    var modal = document.getElementById('dsOrderConfirmModal');
+    var msgEl = document.getElementById('dsOrderConfirmMessage');
+    if (!modal || !msgEl) {
+        if (typeof onConfirm === 'function') onConfirm();
+        return;
+    }
+    msgEl.textContent = message;
+    _dsPendingConfirmCallback = onConfirm;
+    modal.style.display = 'flex';
+}
+function closeDsOrderConfirmModal() {
+    var modal = document.getElementById('dsOrderConfirmModal');
+    if (modal) modal.style.display = 'none';
+    _dsPendingConfirmCallback = null;
+}
+function executeDsOrderConfirm() {
+    var cb = _dsPendingConfirmCallback;
+    closeDsOrderConfirmModal();
+    if (typeof cb === 'function') cb();
+}
+
+function openEditRecipientModal(btn) {
+    var raw = btn.getAttribute('data-recipient') || '{}';
+    var data = {};
+    try { data = JSON.parse(raw); } catch (e) {}
+    var form = document.getElementById('editOrderRecipientForm');
+    if (!form) return;
+    form.action = <?= json_encode($baseUrl . '/admin/dropship/orders/', JSON_UNESCAPED_SLASHES) ?> + (data.id || 0) + '/recipient';
+    document.getElementById('rec_order_ref').value = data.order_ref || '';
+    document.getElementById('rec_order_ref_label').textContent = data.order_ref || '';
+    document.getElementById('rec_customer_name').value = data.name || '';
+    document.getElementById('rec_customer_document').value = data.cpf || '';
+    document.getElementById('rec_phone').value = data.phone || '';
+    document.getElementById('rec_zip').value = data.zip || '';
+    document.getElementById('rec_street').value = data.street || '';
+    document.getElementById('rec_number').value = data.number || '';
+    document.getElementById('rec_complement').value = data.complement || '';
+    document.getElementById('rec_neighborhood').value = data.neighborhood || '';
+    document.getElementById('rec_city').value = data.city || '';
+    document.getElementById('rec_state').value = data.state || '';
+    var modal = document.getElementById('editOrderRecipientModal');
+    if (modal) modal.style.display = 'flex';
+}
+function closeEditRecipientModal() {
+    var modal = document.getElementById('editOrderRecipientModal');
+    if (modal) modal.style.display = 'none';
 }
 </script>
+
+<!-- Modal Estilizado: Editar Dados do Destinatário (Nome Completo / CPF / Endereço) -->
+<div id="editOrderRecipientModal" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.82); backdrop-filter: blur(4px); z-index: 9999; align-items: center; justify-content: center; padding: 16px;" onclick="if(event.target===this) closeEditRecipientModal();">
+    <div style="background: #0f172a; border: 1px solid rgba(59,130,246,0.4); border-radius: 12px; width: 100%; max-width: 560px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.65); color: #e2e8f0;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+            <div>
+                <h3 style="margin: 0; font-size: 16px; color: #fff;">✏️ Editar Destinatário &amp; CPF</h3>
+                <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">Pedido: <strong id="rec_order_ref_label" style="color: #F0D060; font-family: monospace;"></strong></div>
+            </div>
+            <button type="button" onclick="closeEditRecipientModal()" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <div style="background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.35); border-radius: 8px; padding: 9px 12px; font-size: 11.5px; color: #fde68a; margin-bottom: 14px; line-height: 1.4;">
+            Para aprovação na Receita Federal / AliExpress, informe o <strong>Nome Completo exatamente como consta no CPF</strong> (sem abreviações).
+        </div>
+        <form id="editOrderRecipientForm" method="POST" action="" style="display: flex; flex-direction: column; gap: 10px;">
+            <input type="hidden" name="csrf_token" value="<?= $e($csrfToken ?? '') ?>">
+            <input type="hidden" id="rec_order_ref" name="order_ref" value="">
+            <div>
+                <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Nome Completo (igual ao CPF) *</label>
+                <input id="rec_customer_name" type="text" name="customer_name" required style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">CPF / CNPJ</label>
+                    <input id="rec_customer_document" type="text" name="customer_document" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Telefone / WhatsApp</label>
+                    <input id="rec_phone" type="text" name="phone" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px;">
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">CEP</label>
+                    <input id="rec_zip" type="text" name="zip" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Rua / Logradouro</label>
+                    <input id="rec_street" type="text" name="street" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 10px;">
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Número</label>
+                    <input id="rec_number" type="text" name="number" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Complemento</label>
+                    <input id="rec_complement" type="text" name="complement" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Bairro</label>
+                    <input id="rec_neighborhood" type="text" name="neighborhood" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px;">
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Cidade</label>
+                    <input id="rec_city" type="text" name="city" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">UF</label>
+                    <input id="rec_state" type="text" name="state" maxlength="2" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px; text-transform: uppercase;">
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;">
+                <button type="button" onclick="closeEditRecipientModal()" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 8px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer;">Cancelar</button>
+                <button type="submit" style="background: linear-gradient(135deg, #3b82f6, #2563eb); border: none; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 12.5px; font-weight: 800; cursor: pointer;">💾 Salvar Dados</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Estilizado de Confirmação (Substitui window.confirm nativo do navegador) -->
+<div id="dsOrderConfirmModal" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.82); backdrop-filter: blur(4px); z-index: 10000; align-items: center; justify-content: center; padding: 16px;" onclick="if(event.target===this) closeDsOrderConfirmModal();">
+    <div style="background: #0f172a; border: 1px solid rgba(212,175,55,0.45); border-radius: 12px; width: 100%; max-width: 440px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.7); color: #e2e8f0;">
+        <h3 style="margin: 0 0 10px 0; font-size: 15.5px; color: #F0D060;">🚀 Confirmar Despacho no AliExpress</h3>
+        <p id="dsOrderConfirmMessage" style="margin: 0 0 18px 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;"></p>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" onclick="closeDsOrderConfirmModal()" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; padding: 8px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer;">Cancelar</button>
+            <button type="button" onclick="executeDsOrderConfirm()" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 12.5px; font-weight: 800; cursor: pointer;">Sim, Enviar</button>
+        </div>
+    </div>
+</div>

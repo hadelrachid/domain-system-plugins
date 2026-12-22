@@ -133,8 +133,9 @@ $reasonLabels = [
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px;">
                     <div>
-                        <label for="acc_name" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Nome Completo do Destinatário *</label>
-                        <input id="acc_name" type="text" name="name" value="<?= $e($customerName) ?>" required placeholder="Seu nome completo" style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #06090e; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13.5px;">
+                        <label for="acc_name" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Nome Completo do Destinatário (igual ao CPF) *</label>
+                        <input id="acc_name" type="text" name="name" value="<?= $e($customerName) ?>" required placeholder="Nome completo sem abreviações (igual ao CPF)" style="width: 100%; box-sizing: border-box; padding: 10px 12px; background: #06090e; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 13.5px;">
+                        <div style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Usado na conferência alfandegária e emissão fiscal junto à Receita Federal.</div>
                     </div>
                     <div>
                         <label for="acc_phone" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Telefone / WhatsApp de Contato</label>

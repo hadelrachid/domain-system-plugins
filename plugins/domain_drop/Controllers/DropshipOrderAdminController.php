@@ -187,6 +187,124 @@ class DropshipOrderAdminController
     }
 
     /**
+     * Atualiza Nome Completo, CPF/CNPJ, Telefone e Endereço de Entrega de um pedido
+     * para correção de validação alfandegária/Receita Federal antes do despacho ao AliExpress.
+     */
+    public function updateRecipient(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+
+        if (!$this->verifyCsrf($request)) {
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $orderRef = trim((string)$request->input('order_ref', ''));
+        if ($this->orderRepo === null || $orderRef === '') {
+            $this->session->setFlash('error', 'Pedido inválido para atualização de destinatário.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $existingOrder = $this->orderRepo->findByOrderRef($orderRef);
+        if ($existingOrder === null) {
+            $this->session->setFlash('error', "Pedido {$orderRef} não encontrado.");
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $customerName = trim((string)preg_replace('/\s+/', ' ', (string)$request->input('customer_name', '')));
+        $customerDocRaw = trim((string)$request->input('customer_document', ''));
+        $customerDocDigits = preg_replace('/\D/', '', $customerDocRaw) ?: '';
+        $phone = trim((string)$request->input('phone', ''));
+        $street = trim((string)$request->input('street', ''));
+        $number = trim((string)$request->input('number', ''));
+        $complement = trim((string)$request->input('complement', ''));
+        $neighborhood = trim((string)$request->input('neighborhood', ''));
+        $city = trim((string)$request->input('city', ''));
+        $state = strtoupper(trim((string)$request->input('state', '')));
+        $zip = trim((string)$request->input('zip', ''));
+
+        if (mb_strlen($customerName) < 5 || !preg_match('/^\p{L}{2,}(?:\s+\p{L}+)+$/u', $customerName)) {
+            $this->session->setFlash('error', 'Informe o Nome Completo do destinatário (nome e sobrenome, exatamente como consta no CPF).');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        if ($customerDocDigits !== '' && strlen($customerDocDigits) !== 11 && strlen($customerDocDigits) !== 14) {
+            $this->session->setFlash('error', 'CPF (11 dígitos) ou CNPJ (14 dígitos) inválido.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $existingShipAddr = [];
+        if (!empty($existingOrder['shipping_address'])) {
+            if (is_array($existingOrder['shipping_address'])) {
+                $existingShipAddr = $existingOrder['shipping_address'];
+            } elseif (is_string($existingOrder['shipping_address'])) {
+                $decoded = @json_decode($existingOrder['shipping_address'], true);
+                if (is_array($decoded)) {
+                    $existingShipAddr = $decoded;
+                }
+            }
+        }
+
+        $mergedShipAddr = array_merge($existingShipAddr, [
+            'name'         => $customerName,
+            'cpf'          => $customerDocDigits !== '' ? $customerDocDigits : ($existingShipAddr['cpf'] ?? ''),
+            'phone'        => $phone !== '' ? $phone : ($existingShipAddr['phone'] ?? ''),
+            'street'       => $street !== '' ? $street : ($existingShipAddr['street'] ?? ''),
+            'number'       => $number !== '' ? $number : ($existingShipAddr['number'] ?? ''),
+            'complement'   => $complement,
+            'neighborhood' => $neighborhood !== '' ? $neighborhood : ($existingShipAddr['neighborhood'] ?? ''),
+            'city'         => $city !== '' ? $city : ($existingShipAddr['city'] ?? ''),
+            'state'        => $state !== '' ? $state : ($existingShipAddr['state'] ?? ''),
+            'zip'          => $zip !== '' ? $zip : ($existingShipAddr['zip'] ?? ''),
+        ]);
+        // Remove cache de dossiê formatado para regenerar com os novos dados
+        unset($mergedShipAddr['formatted_clipboard']);
+        if (isset($mergedShipAddr['dossier']['customer']) && is_array($mergedShipAddr['dossier']['customer'])) {
+            $mergedShipAddr['dossier']['customer']['name'] = $customerName;
+            if ($customerDocDigits !== '') {
+                $mergedShipAddr['dossier']['customer']['cpf'] = $customerDocDigits;
+            }
+            if ($phone !== '') {
+                $mergedShipAddr['dossier']['customer']['phone'] = $phone;
+            }
+        }
+
+        $saved = false;
+        if (method_exists($this->orderRepo, 'updateRecipientData')) {
+            $saved = (bool)$this->orderRepo->updateRecipientData(
+                $orderRef,
+                $customerName,
+                $customerDocDigits !== '' ? $customerDocDigits : null,
+                $mergedShipAddr
+            );
+        }
+
+        // Sincroniza também o cadastro do cliente no DomainDrop (quando existente)
+        $customerEmail = strtolower(trim((string)($existingOrder['customer_email'] ?? '')));
+        if ($saved && $this->customerRepo !== null && $customerEmail !== '') {
+            try {
+                $cust = $this->customerRepo->findByEmail($customerEmail);
+                if ($cust !== null && !empty($cust['id']) && method_exists($this->customerRepo, 'updateProfile')) {
+                    $this->customerRepo->updateProfile((int)$cust['id'], [
+                        'name'  => $customerName,
+                        'cpf'   => $customerDocDigits !== '' ? $customerDocDigits : ($cust['cpf'] ?? null),
+                        'phone' => $phone !== '' ? $phone : ($cust['phone'] ?? null),
+                    ]);
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        if ($saved) {
+            $this->session->setFlash('success', "✅ Dados do destinatário do pedido {$orderRef} atualizados! Você já pode reenviar para o AliExpress.");
+        } else {
+            $this->session->setFlash('error', "Não foi possível atualizar os dados do destinatário do pedido {$orderRef}.");
+        }
+
+        return Response::redirect($baseUrl . '/admin/dropship/orders');
+    }
+
+    /**
      * Despacha um pedido pago para o AliExpress via API oficial (`aliexpress.ds.order.create` + Auto Pay).
      * Ação sempre controlada manualmente pelo administrador com CSRF + confirmação na UI.
      */

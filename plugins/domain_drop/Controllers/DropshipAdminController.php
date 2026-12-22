@@ -565,6 +565,11 @@ class DropshipAdminController
         return $this->getOrderController()->updateFulfillment($request, $id);
     }
 
+    public function updateOrderRecipient(Request $request, string $id): ResponseInterface
+    {
+        return $this->getOrderController()->updateRecipient($request, $id);
+    }
+
     public function dispatchToAliExpress(Request $request, string $id): ResponseInterface
     {
         return $this->getOrderController()->dispatchToAliExpress($request, $id);

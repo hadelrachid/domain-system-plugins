@@ -213,7 +213,7 @@ if ($hasMercadoPago) {
 
             <h3 style="margin-top:0; font-size:16px;">Dados do Comprador &amp; Entrega</h3>
             <div class="ds-co-grid">
-                <div><label>Nome completo</label><input type="text" name="customer_name" value="<?= htmlspecialchars($prefill['name'] ?? '') ?>" required></div>
+                <div><label>Nome completo (igual ao CPF)</label><input type="text" name="customer_name" placeholder="Nome completo sem abreviações" value="<?= htmlspecialchars($prefill['name'] ?? '') ?>" required></div>
                 <div><label>E-mail</label><input type="email" name="customer_email" value="<?= htmlspecialchars($prefill['email'] ?? '') ?>" required></div>
                 <div id="co-cpf-wrap" style="<?= $addrProfile['cpf_required'] ? '' : 'display:none;' ?>"><label>CPF</label><input type="text" name="customer_cpf" id="co-cpf" placeholder="000.000.000-00" value="<?= htmlspecialchars($prefill['cpf'] ?? '') ?>" <?= $addrProfile['cpf_required'] ? 'required' : '' ?>></div>
                 <div><label>Telefone / WhatsApp *</label><input type="tel" name="customer_phone" id="co-phone" placeholder="<?= htmlspecialchars($addrProfile['phone_placeholder']) ?>" value="<?= htmlspecialchars($prefill['phone'] ?? '') ?>" required></div>

@@ -371,8 +371,8 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                             <span>👤</span> 1. Dados do Comprador
                         </h3>
                         <div class="ds-field-group">
-                            <label for="payer_name" class="ds-field-label">Nome Completo</label>
-                            <input type="text" id="payer_name" name="payer_name" value="<?= $userName !== 'Aluno' ? $userName : '' ?>" placeholder="Seu nome completo" class="ds-field-input" required>
+                            <label for="payer_name" class="ds-field-label">Nome Completo <span style="font-weight: 400; color: #94a3b8; font-size: 0.78rem;">(exatamente como no CPF)</span></label>
+                            <input type="text" id="payer_name" name="payer_name" value="<?= $userName !== 'Aluno' ? $userName : '' ?>" placeholder="Nome completo sem abreviações (igual ao CPF)" class="ds-field-input" required>
                         </div>
                         <div class="ds-field-row ds-field-row-2">
                             <div>

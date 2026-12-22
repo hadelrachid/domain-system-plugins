@@ -186,8 +186,11 @@ $isCheckoutRedirect = str_contains($redirectVal, '/checkout/');
                     <?php endif; ?>
 
                     <div>
-                        <label for="reg-name" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Nome Completo *</label>
-                        <input id="reg-name" type="text" name="name" required value="<?= $e($prefillName ?? '') ?>" placeholder="Ex.: Maria Oliveira" style="width: 100%; box-sizing: border-box; padding: 11px 14px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 14px;">
+                        <label for="reg-name" style="display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px;">Nome Completo (igual ao CPF) *</label>
+                        <input id="reg-name" type="text" name="name" required value="<?= $e($prefillName ?? '') ?>" placeholder="Ex.: Maria Aparecida Oliveira (sem abreviações)" style="width: 100%; box-sizing: border-box; padding: 11px 14px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; color: #fff; font-size: 14px;">
+                        <div style="font-size: 11px; color: #94a3b8; margin-top: 4px; line-height: 1.35;">
+                            Obrigatório informar nome e sobrenome idênticos ao CPF para verificação de compra no exterior e nota fiscal junto à Receita Federal.
+                        </div>
                     </div>
 
                     <div>

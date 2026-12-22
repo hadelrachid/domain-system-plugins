@@ -260,7 +260,7 @@ $isFailed = in_array($orderStatus, ['failed', 'cancelled', 'refunded'], true);
             </div>
             <div class="info-row">
                 <span style="color: var(--text-muted);">Frete com Seguro:</span>
-                <span style="color: #fff; font-weight: 600;">Curadoria AliExpress Brasil (Rastreado)</span>
+                <span style="color: #fff; font-weight: 600;">Curadoria Oficial RachidD (Rastreado)</span>
             </div>
         </div>
 

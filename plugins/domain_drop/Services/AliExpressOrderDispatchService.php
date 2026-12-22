@@ -254,9 +254,13 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
 
             // Recusa explícita não-estoque da API AliExpress: seguro liberar a trava para permitir correção e nova tentativa.
             $this->orderRepo->releaseDispatchClaim($orderRef, 'paid');
+            $friendlyMessage = "AliExpress recusou o pedido ({$errCode}): {$errMsg}";
+            if (stripos($errCode, 'CPF_BIRTHDAY_NO_MATCH') !== false || stripos($errCode, 'DELIVERY_ADDRESS_CPF') !== false) {
+                $friendlyMessage .= ' — Verifique se o Nome Completo está idêntico ao cadastro do CPF na Receita Federal (sem abreviações) usando o botão "Editar Nome / CPF / Endereço" e confira também a data de nascimento na sua conta AliExpress.';
+            }
             return [
                 'success'    => false,
-                'message'    => "AliExpress recusou o pedido ({$errCode}): {$errMsg}",
+                'message'    => $friendlyMessage,
                 'error_code' => $errCode,
             ];
         }

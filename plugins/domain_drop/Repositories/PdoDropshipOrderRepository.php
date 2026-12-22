@@ -416,6 +416,32 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
         return $stmt->rowCount() >= 1;
     }
 
+    /**
+     * Atualiza dados do destinatário (Nome Completo, CPF/CNPJ e endereço de entrega JSON)
+     * para correção operacional antes do despacho ao fornecedor/Receita Federal.
+     *
+     * @param array<string, mixed> $shippingAddress
+     */
+    public function updateRecipientData(
+        string $orderRef,
+        string $customerName,
+        ?string $customerDocument,
+        array $shippingAddress
+    ): bool {
+        $encodedAddr = json_encode($shippingAddress, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $sql = 'UPDATE domain_drop_orders SET customer_name = :name, customer_document = :doc, shipping_address = :addr, updated_at = :updated_at WHERE order_ref = :ref';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            ':name'       => trim($customerName),
+            ':doc'        => ($customerDocument !== null && trim($customerDocument) !== '') ? trim($customerDocument) : null,
+            ':addr'       => $encodedAddr !== false ? $encodedAddr : null,
+            ':updated_at' => date('Y-m-d H:i:s'),
+            ':ref'        => $orderRef,
+        ]);
+
+        return $stmt->rowCount() >= 1;
+    }
+
     public function list(array $filters = [], int $limit = 50, int $offset = 0): array
     {
         $where = [];
