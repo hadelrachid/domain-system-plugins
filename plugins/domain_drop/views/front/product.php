@@ -213,7 +213,7 @@ $seoPluginActive = isset($GLOBALS['app'])
                     $shippingFee = (float)($product->attributes['frete_valor'] ?? 0.0);
                     ?>
                     <span style="background: <?= $isFreeShipping ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)' ?>; border: 1px solid <?= $isFreeShipping ? 'rgba(16,185,129,0.3)' : 'rgba(56,189,248,0.3)' ?>; color: <?= $isFreeShipping ? '#34d399' : '#38bdf8' ?>; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                        <span>🚚 <?= $isFreeShipping ? 'Frete Grátis Disponível • Opção Sedex' : ('Frete ' . htmlspecialchars((string)$prodFmt($shippingFee), ENT_QUOTES, 'UTF-8') . ' • Opção Sedex') ?></span>
+                        <span>🚚 <?= $isFreeShipping ? ('Frete Grátis Disponível' . ($isNational ? ' • Opção Sedex' : ' • Envio Rastreado')) : ('Frete ' . htmlspecialchars((string)$prodFmt($shippingFee), ENT_QUOTES, 'UTF-8') . ($isNational ? ' • Opção Sedex' : ' • Envio Rastreado')) ?></span>
                     </span>
                 </div>
 
@@ -538,7 +538,8 @@ $seoPluginActive = isset($GLOBALS['app'])
                                 </div>
                             </div>
 
-                            <!-- Opção 2: Envio Expresso Prioritário -->
+                            <?php if ($isNational): ?>
+                            <!-- Opção 2: Envio Expresso Prioritário (Disponível apenas para Estoque no Brasil) -->
                             <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px 12px;">
                                 <div>
                                     <div style="font-size: 12.5px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
@@ -548,13 +549,14 @@ $seoPluginActive = isset($GLOBALS['app'])
                                         </span>
                                     </div>
                                     <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
-                                        <?= $isNational ? 'Despacho prioritário no mesmo dia (<strong>2 a 4 dias úteis</strong>)' : 'Despacho urgente com prioridade aduaneira (<strong>10 a 15 dias úteis</strong>)' ?>
+                                        Despacho prioritário no mesmo dia (<strong>2 a 4 dias úteis</strong>)
                                     </div>
                                 </div>
                                 <div style="text-align: right; padding-left: 10px;">
                                     <span id="product-shipping-express-badge" style="font-size: 12.5px; font-weight: 800; color: #45f3ff;" data-price-brl="<?= htmlspecialchars((string)$productExpressPrice, ENT_QUOTES, 'UTF-8') ?>" data-price-prefix="+ ">+ <?= htmlspecialchars((string)$prodFmt($productExpressPrice), ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                             </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
