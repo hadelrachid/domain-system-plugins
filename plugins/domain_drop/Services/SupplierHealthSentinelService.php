@@ -195,9 +195,15 @@ final class SupplierHealthSentinelService
             ];
         }
 
-        // Erro explícito estruturado na resposta da API
-        $errCode = trim((string)($rawResponse['error_response']['code'] ?? ($rawResponse['error_code'] ?? '')));
-        $errMsg = trim((string)($rawResponse['error_response']['msg'] ?? ($rawResponse['error_msg'] ?? '')));
+        // Erro explícito estruturado na resposta da API (incluindo rsp_code/rsp_msg do envelope IOP)
+        $iopEnvelope = is_array($rawResponse['aliexpress_ds_product_get_response'] ?? null)
+            ? $rawResponse['aliexpress_ds_product_get_response']
+            : [];
+        $iopRspCode = trim((string)($iopEnvelope['rsp_code'] ?? ''));
+        $iopRspMsg = trim((string)($iopEnvelope['rsp_msg'] ?? ''));
+
+        $errCode = trim((string)($rawResponse['error_response']['code'] ?? ($rawResponse['error_code'] ?? ($iopRspCode !== '' && $iopRspCode !== '200' ? $iopRspCode : ''))));
+        $errMsg = trim((string)($rawResponse['error_response']['msg'] ?? ($rawResponse['error_msg'] ?? ($iopRspCode !== '' && $iopRspCode !== '200' ? $iopRspMsg : ''))));
         $combinedErr = trim($errCode . ' ' . $errMsg);
         if ($combinedErr !== '') {
             if ($this->isFactualOfflineError($combinedErr)) {
@@ -224,6 +230,23 @@ final class SupplierHealthSentinelService
         // Desembrulha payload padrão IOP (`aliexpress_ds_product_get_response.result`) se presente
         $result = $rawResponse['aliexpress_ds_product_get_response']['result']
             ?? ($rawResponse['result'] ?? $rawResponse);
+
+        // Quando o envelope IOP confirma HTTP/API 200 (Call succeeds) mas `result` vem explicitamente vazio,
+        // significa que o anúncio foi ocultado/removido ou bloqueado para o país de destino (BR).
+        if (
+            $iopRspCode === '200'
+            && (!is_array($result) || $result === [])
+        ) {
+            $reason = 'Anúncio ocultado, removido ou indisponível para o Brasil no fornecedor (API 200 sem dados do item).';
+            $this->pauseProductWithHealth($product, self::HEALTH_OFFLINE, $reason, $checkedAt);
+            return [
+                'action'      => 'paused_offline',
+                'health'      => self::HEALTH_OFFLINE,
+                'status'      => 'paused',
+                'reason'      => $reason,
+                'total_stock' => 0,
+            ];
+        }
         if (
             !is_array($result)
             || isset($result['raw_response'])
@@ -341,7 +364,7 @@ final class SupplierHealthSentinelService
         }
 
         return preg_match(
-            '/ITEM_NOT_FOUND|PRODUCT_NOT_FOUND|PRODUCT_OFFLINE|ITEM_OFFLINE|PRODUCT_DELETED|ITEM_NOT_EXIST|NOT_EXIST|INVALID_ITEM|PAGE NOT FOUND|\bproduct\b.*\boffline\b|\bitem\b.*\boffline\b|HTTP\s+404|\b404\s+not\s+found\b/i',
+            '/ITEM_NOT_FOUND|PRODUCT_NOT_FOUND|PRODUCT_OFFLINE|ITEM_OFFLINE|PRODUCT_DELETED|ITEM_NOT_EXIST|NOT_EXIST|INVALID_ITEM|INVALID_PRODUCT|PRODUCT_NOT_AVAILABLE|ITEM_NOT_AVAILABLE|NOT_AVAILABLE|CANNOT_BE_SOLD|CANNOT_SHIP|NO_VALID_SKU|PRODUCT_REMOVED|ITEM_REMOVED|DELISTED|UNAVAILABLE|SOLD_OUT|PAGE NOT FOUND|PÁGINA NÃO ENCONTRADA|PAGINA NAO ENCONTRADA|\bproduct\b.*\boffline\b|\bitem\b.*\boffline\b|\bproduct\b.*\bnot\s+available\b|\bitem\b.*\bnot\s+available\b|HTTP\s+404|\b404\s+not\s+found\b/i',
             $errorText
         ) === 1;
     }
