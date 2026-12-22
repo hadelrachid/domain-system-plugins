@@ -526,6 +526,10 @@ final class CartController
         if (empty($shippingAddress['country'])) {
             $shippingAddress['country'] = strtoupper(trim((string)($request->input('shipping_country', '') ?: $activeCountry)));
         }
+        $reqBirthDate = trim((string)($request->input('customer_birth_date') ?? ($request->input('birth_date') ?? '')));
+        if ($reqBirthDate !== '') {
+            $shippingAddress['birth_date'] = $reqBirthDate;
+        }
 
         $orderId = $this->orderRepo->createOrder([
             'user_id'        => $userId,

@@ -663,6 +663,10 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         bool $tryToPay = true,
         ?string $payCurrency = null
     ): array {
+        // Extrai eventual data de nascimento (`_trade_birthday` ou `birthday`) sem vazar chave extra no logistics_address
+        $rawBirthday = (string)($logisticsAddress['_trade_birthday'] ?? ($logisticsAddress['birthday'] ?? ''));
+        unset($logisticsAddress['_trade_birthday'], $logisticsAddress['birthday']);
+
         $placeOrderDto = [
             'logistics_address' => $logisticsAddress,
             'product_items'     => $productItems,
@@ -672,14 +676,24 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             ? strtoupper(trim($payCurrency))
             : $this->defaultTargetCurrency;
 
-        // Quando tryToPay=false, omite o bloco payment para evitar recusa em contas sem acordo Auto Pay habilitado
-        $extendRequest = $tryToPay
-            ? json_encode([
-                'payment' => [
-                    'pay_currency' => $resolvedPayCurrency,
-                    'try_to_pay'   => 'true',
-                ],
-            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        // Monta ds_extend_request conforme especificação oficial IOP (`dropshiper.docx`):
+        // - trade_extra_param.birthday (DDMMYYYY, 8 dígitos) para validação CPF/Receita Federal BR
+        // - payment (omitido quando tryToPay=false para evitar recusa em contas sem Auto Pay)
+        $extendPayload = [];
+        $cleanBirthday = preg_replace('/\D/', '', $rawBirthday) ?: '';
+        if (strlen($cleanBirthday) === 8) {
+            $extendPayload['trade_extra_param'] = [
+                'birthday' => $cleanBirthday,
+            ];
+        }
+        if ($tryToPay) {
+            $extendPayload['payment'] = [
+                'pay_currency' => $resolvedPayCurrency,
+                'try_to_pay'   => 'true',
+            ];
+        }
+        $extendRequest = $extendPayload !== []
+            ? (json_encode($extendPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}')
             : '{}';
 
         $params = [

@@ -703,6 +703,7 @@ class CheckoutController
                 'customer_document' => $payerCpf,
                 'shipping_address'  => [
                     'country'         => strtoupper(trim((string)($request->input('shipping_country') ?: \DomainSystem\Plugins\commerce\Services\CommerceCurrencyResolver::resolveActiveCountry()))),
+                    'birth_date'      => trim((string)($request->input('payer_birth_date') ?? ($request->input('birth_date') ?? ($this->session->get('customer_birth_date') ?: '')))),
                     'zip'             => $request->input('shipping_zip'),
                     'street'          => $request->input('shipping_street') ?? $request->input('shipping_address'),
                     'number'          => $request->input('shipping_number'),

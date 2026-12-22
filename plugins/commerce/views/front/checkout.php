@@ -384,6 +384,12 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                                 <input type="tel" id="payer_phone" name="payer_phone" value="<?= !empty($savedPhone) ? $savedPhone : $userPhone ?>" inputmode="tel" maxlength="<?= $addrProfile['is_br'] ? 15 : 24 ?>" placeholder="<?= htmlspecialchars($addrProfile['phone_placeholder']) ?>" oninput="formatPhoneInput(this)" class="ds-field-input" required>
                             </div>
                         </div>
+                        <?php if ($addrProfile['is_br']): ?>
+                        <div class="ds-field-group" style="margin-top: 10px;">
+                            <label for="payer_birth_date" class="ds-field-label">Data de Nascimento <span style="font-weight: 400; color: #94a3b8; font-size: 0.78rem;">(igual ao CPF — exigência alfandegária)</span></label>
+                            <input type="date" id="payer_birth_date" name="payer_birth_date" value="<?= htmlspecialchars((string)($savedCustomerAddress['birth_date'] ?? ($userBirthDate ?? '')), ENT_QUOTES, 'UTF-8') ?>" class="ds-field-input" style="color-scheme: dark;" required>
+                        </div>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Endereço de Entrega com ViaCEP -->
@@ -1073,6 +1079,7 @@ $effectiveThumb = !empty($courseImage) ? $courseImage : $fallbackThumb;
                 payer_name: (payerNameEl && payerNameEl.value.trim()) ? payerNameEl.value.trim() : <?= json_encode(html_entity_decode($userName, ENT_QUOTES, 'UTF-8'), JSON_UNESCAPED_UNICODE) ?>,
                 payer_email: (payerEmailEl && payerEmailEl.value.trim()) ? payerEmailEl.value.trim() : <?= json_encode(html_entity_decode($userEmail, ENT_QUOTES, 'UTF-8'), JSON_UNESCAPED_UNICODE) ?>,
                 payer_phone: payerPhoneEl ? payerPhoneEl.value.trim() : '',
+                payer_birth_date: document.getElementById('payer_birth_date') ? document.getElementById('payer_birth_date').value.trim() : '',
                 shipping_zip: shipZipEl ? shipZipEl.value.trim() : '',
                 shipping_address: shipAddrEl ? shipAddrEl.value.trim() : '',
                 shipping_number: shipNumEl ? shipNumEl.value.trim() : '',

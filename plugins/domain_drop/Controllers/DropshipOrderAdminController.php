@@ -214,6 +214,18 @@ class DropshipOrderAdminController
         $customerName = trim((string)preg_replace('/\s+/', ' ', (string)$request->input('customer_name', '')));
         $customerDocRaw = trim((string)$request->input('customer_document', ''));
         $customerDocDigits = preg_replace('/\D/', '', $customerDocRaw) ?: '';
+        $birthDateRaw = trim((string)$request->input('birth_date', ''));
+        $birthDateIso = '';
+        if ($birthDateRaw !== '') {
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $birthDateRaw, $bm) === 1 && checkdate((int)$bm[2], (int)$bm[3], (int)$bm[1])) {
+                $birthDateIso = $birthDateRaw;
+            } elseif (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $birthDateRaw, $bm) === 1 && checkdate((int)$bm[2], (int)$bm[1], (int)$bm[3])) {
+                $birthDateIso = "{$bm[3]}-{$bm[2]}-{$bm[1]}";
+            } else {
+                $this->session->setFlash('error', 'Data de nascimento inválida. Informe uma data válida (DD/MM/AAAA).');
+                return Response::redirect($baseUrl . '/admin/dropship/orders');
+            }
+        }
         $phone = trim((string)$request->input('phone', ''));
         $street = trim((string)$request->input('street', ''));
         $number = trim((string)$request->input('number', ''));
@@ -248,6 +260,7 @@ class DropshipOrderAdminController
         $mergedShipAddr = array_merge($existingShipAddr, [
             'name'         => $customerName,
             'cpf'          => $customerDocDigits !== '' ? $customerDocDigits : ($existingShipAddr['cpf'] ?? ''),
+            'birth_date'   => $birthDateIso !== '' ? $birthDateIso : ($existingShipAddr['birth_date'] ?? ''),
             'phone'        => $phone !== '' ? $phone : ($existingShipAddr['phone'] ?? ''),
             'street'       => $street !== '' ? $street : ($existingShipAddr['street'] ?? ''),
             'number'       => $number !== '' ? $number : ($existingShipAddr['number'] ?? ''),
@@ -263,6 +276,9 @@ class DropshipOrderAdminController
             $mergedShipAddr['dossier']['customer']['name'] = $customerName;
             if ($customerDocDigits !== '') {
                 $mergedShipAddr['dossier']['customer']['cpf'] = $customerDocDigits;
+            }
+            if ($birthDateIso !== '') {
+                $mergedShipAddr['dossier']['customer']['birth_date'] = $birthDateIso;
             }
             if ($phone !== '') {
                 $mergedShipAddr['dossier']['customer']['phone'] = $phone;

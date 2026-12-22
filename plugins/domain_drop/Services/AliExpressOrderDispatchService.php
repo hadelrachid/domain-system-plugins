@@ -160,21 +160,31 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
             ];
         }
 
+        $birthday = $this->extractAliExpressBirthday($order, $shipAddr);
+
         try {
             if ($this->apiClient instanceof AliExpressOrderCreatorInterface) {
-                $response = $this->apiClient->createDropshipOrder($logisticsAddress, $productItems, $tryToPay, $resolvedPayCurrency);
+                $addressForCreator = $logisticsAddress;
+                if ($birthday !== null) {
+                    $addressForCreator['_trade_birthday'] = $birthday;
+                }
+                $response = $this->apiClient->createDropshipOrder($addressForCreator, $productItems, $tryToPay, $resolvedPayCurrency);
             } else {
+                $extendPayload = [
+                    'payment' => [
+                        'pay_currency' => $resolvedPayCurrency,
+                        'try_to_pay'   => $tryToPay ? 'true' : 'false',
+                    ],
+                ];
+                if ($birthday !== null) {
+                    $extendPayload['trade_extra_param'] = ['birthday' => $birthday];
+                }
                 $raw = $this->apiClient->execute('aliexpress.ds.order.create', [
                     'param_place_order_request4_open_api_d_t_o' => json_encode([
                         'logistics_address' => $logisticsAddress,
                         'product_items'     => $productItems,
                     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    'ds_extend_request' => json_encode([
-                        'payment' => [
-                            'pay_currency' => $resolvedPayCurrency,
-                            'try_to_pay'   => $tryToPay ? 'true' : 'false',
-                        ],
-                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'ds_extend_request' => json_encode($extendPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ]);
                 $response = $raw['aliexpress_ds_order_create_response'] ?? $raw;
             }
@@ -651,6 +661,53 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         }
 
         return $payload;
+    }
+
+    /**
+     * Extrai e normaliza a data de nascimento do destinatário no formato oficial
+     * exigido em `ds_extend_request.trade_extra_param.birthday` (`DDMMYYYY`, 8 dígitos).
+     *
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $shipAddr
+     */
+    private function extractAliExpressBirthday(array $order, array $shipAddr): ?string
+    {
+        $candidates = [
+            $shipAddr['birth_date'] ?? null,
+            $shipAddr['birthday'] ?? null,
+            $order['customer_birth_date'] ?? null,
+            $order['birth_date'] ?? null,
+            is_array($shipAddr['dossier']['customer'] ?? null) ? ($shipAddr['dossier']['customer']['birth_date'] ?? null) : null,
+        ];
+        foreach ($candidates as $raw) {
+            $val = trim((string)$raw);
+            if ($val === '') {
+                continue;
+            }
+            // Formato ISO YYYY-MM-DD (ex: 1985-08-25 -> 25081985)
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $val, $m) === 1) {
+                if (checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+                    return $m[3] . $m[2] . $m[1];
+                }
+            }
+            // Formato BR DD/MM/YYYY (ex: 25/08/1985 -> 25081985)
+            if (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $val, $m) === 1) {
+                if (checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
+                    return $m[1] . $m[2] . $m[3];
+                }
+            }
+            // Já em 8 dígitos DDMMYYYY
+            $digits = preg_replace('/\D/', '', $val) ?: '';
+            if (strlen($digits) === 8) {
+                $d = (int)substr($digits, 0, 2);
+                $mo = (int)substr($digits, 2, 2);
+                $y = (int)substr($digits, 4, 4);
+                if (checkdate($mo, $d, $y)) {
+                    return $digits;
+                }
+            }
+        }
+        return null;
     }
 
     /**

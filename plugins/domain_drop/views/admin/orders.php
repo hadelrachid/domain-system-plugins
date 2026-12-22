@@ -298,6 +298,18 @@ foreach ($orders as $ordItem) {
                                         CPF: <strong style="color: #fff;"><?= $e($o['customer_document']) ?></strong>
                                     </div>
                                 <?php endif; ?>
+                                <?php
+                                $orderBirthRaw = trim((string)($shipAddr['birth_date'] ?? ($shipAddr['birthday'] ?? '')));
+                                $orderBirthFormatted = $orderBirthRaw;
+                                if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $orderBirthRaw, $obm) === 1) {
+                                    $orderBirthFormatted = "{$obm[3]}/{$obm[2]}/{$obm[1]}";
+                                }
+                                ?>
+                                <?php if ($orderBirthFormatted !== ''): ?>
+                                    <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">
+                                        Nascimento: <strong style="color: #fde68a;"><?= $e($orderBirthFormatted) ?></strong>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if (!empty($shipAddr['phone'])): ?>
                                     <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">
                                         Tel/WhatsApp: <strong style="color: #45f3ff;"><?= $e($shipAddr['phone']) ?></strong>
@@ -322,6 +334,7 @@ foreach ($orders as $ordItem) {
                                     'order_ref'    => (string)($o['order_ref'] ?? ''),
                                     'name'         => (string)($o['customer_name'] ?? ''),
                                     'cpf'          => (string)($o['customer_document'] ?? ($shipAddr['cpf'] ?? '')),
+                                    'birth_date'   => (string)($shipAddr['birth_date'] ?? ''),
                                     'phone'        => (string)($shipAddr['phone'] ?? ''),
                                     'street'       => (string)($shipAddr['street'] ?? ''),
                                     'number'       => (string)($shipAddr['number'] ?? ''),
@@ -725,6 +738,8 @@ function openEditRecipientModal(btn) {
     document.getElementById('rec_order_ref_label').textContent = data.order_ref || '';
     document.getElementById('rec_customer_name').value = data.name || '';
     document.getElementById('rec_customer_document').value = data.cpf || '';
+    var birthEl = document.getElementById('rec_birth_date');
+    if (birthEl) birthEl.value = data.birth_date || '';
     document.getElementById('rec_phone').value = data.phone || '';
     document.getElementById('rec_zip').value = data.zip || '';
     document.getElementById('rec_street').value = data.street || '';
@@ -762,10 +777,14 @@ function closeEditRecipientModal() {
                 <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Nome Completo (igual ao CPF) *</label>
                 <input id="rec_customer_name" type="text" name="customer_name" required style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
             </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
                 <div>
                     <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">CPF / CNPJ</label>
                     <input id="rec_customer_document" type="text" name="customer_document" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; color: #fde68a; margin-bottom: 4px; font-weight: 700;">Data de Nascimento *</label>
+                    <input id="rec_birth_date" type="date" name="birth_date" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(251,191,36,0.45); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px; color-scheme: dark;">
                 </div>
                 <div>
                     <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Telefone / WhatsApp</label>
