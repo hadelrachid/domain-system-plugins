@@ -25,11 +25,24 @@ final class BlogMarkdownRenderer
     }
 
     /**
+     * Converte sequências literais `\n` / `\r\n` (ex.: geradas por JSON duplo em blueprints de IA/MCP)
+     * em quebras de linha reais antes do parse estrutural de Markdown.
+     */
+    public static function normalizeEscapedNewlines(string $text): string
+    {
+        if (!str_contains($text, '\\n') && !str_contains($text, '\\r')) {
+            return $text;
+        }
+        return str_replace(['\\r\\n', '\\n', '\\r'], "\n", $text);
+    }
+
+    /**
      * Detecta rapidamente se o texto contém blocos estruturais Markdown
      * (títulos #, tabelas |...|, citações > ou listas - / * / 1.).
      */
     public function hasBlockSyntax(string $text): bool
     {
+        $text = self::normalizeEscapedNewlines($text);
         return preg_match('/(?:^|\n)\s*(?:#{1,4}\s+|>\s+|(?:\*|-|\d+\.)\s+|\|[^\n]+\|)/u', $text) === 1;
     }
 
@@ -38,6 +51,7 @@ final class BlogMarkdownRenderer
      */
     public function render(string $markdown, string $styleAttr = ''): string
     {
+        $markdown = self::normalizeEscapedNewlines($markdown);
         $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", trim($markdown)));
         $count = count($lines);
         $i = 0;

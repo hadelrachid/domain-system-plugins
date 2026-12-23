@@ -28,7 +28,7 @@ final class ParagraphBlockRenderer implements ContentBlockRendererInterface
 
     public function render(ContentBlockDto $block, array $context = []): string
     {
-        $text = trim((string)($block->data['text'] ?? ''));
+        $text = BlogMarkdownRenderer::normalizeEscapedNewlines(trim((string)($block->data['text'] ?? '')));
         if ($text === '') {
             return '';
         }
