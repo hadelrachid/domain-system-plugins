@@ -489,12 +489,35 @@ $seoPluginActive = isset($GLOBALS['app'])
                 <div id="buy-availability-feedback" style="display: none; margin: -10px 0 18px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;"></div>
 
                 <!-- Simulador de Frete & Prazos por CEP -->
+                <?php
+                    $customDelivery = trim(strip_tags((string)($product->attributes['delivery_estimate'] ?? '')));
+                    $originBadge = $isNational ? '🇧🇷 Brasil' : '🇨🇳 China';
+                ?>
                 <div class="product-shipping-calc-box" style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 16px; margin-bottom: 22px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 6px;">
                         <span style="font-size: 13px; font-weight: 700; color: #fff; display: inline-flex; align-items: center; gap: 7px;">
                             <span>🚚</span> <span>Calcular Frete &amp; Prazo de Entrega</span>
                         </span>
                         <a href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener noreferrer" style="font-size: 11px; color: #94a3b8; text-decoration: underline;" onmouseover="this.style.color='#F0D060'" onmouseout="this.style.color='#94a3b8'">Não sei meu CEP</a>
+                    </div>
+
+                    <!-- Prazo Estimado Sempre Visível (independente do cálculo de CEP) -->
+                    <div class="product-delivery-estimate-banner" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: <?= $isFreeShipping ? 'rgba(0,210,132,0.08)' : 'rgba(56,189,248,0.08)' ?>; border: 1px solid <?= $isFreeShipping ? 'rgba(0,210,132,0.32)' : 'rgba(56,189,248,0.32)' ?>; border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: 12.5px; color: #e2e8f0;">
+                        <span style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <span>📅</span>
+                            <?php if ($customDelivery !== ''): ?>
+                                <span>Entrega estimada: <strong style="color: #fff;"><?= htmlspecialchars($customDelivery, ENT_QUOTES, 'UTF-8') ?></strong> <span style="color: #94a3b8; font-size: 11.5px;">(<?= $originBadge ?>)</span></span>
+                            <?php elseif ($isNational): ?>
+                                <span>Prazo estimado: <strong style="color: #fff;">3 a 7 dias úteis</strong> <span style="color: #94a3b8; font-size: 11.5px;">(Estoque 🇧🇷 Brasil)</span></span>
+                            <?php else: ?>
+                                <span>Prazo estimado: <strong style="color: #fff;">15 a 25 dias úteis</strong> <span style="color: #94a3b8; font-size: 11.5px;">(Envio Internacional 🇨🇳 China)</span></span>
+                            <?php endif; ?>
+                        </span>
+                        <?php if ($isFreeShipping): ?>
+                            <span style="font-size: 11.5px; font-weight: 800; color: #00d284; text-transform: uppercase;">Frete Grátis</span>
+                        <?php else: ?>
+                            <span style="font-size: 11.5px; font-weight: 800; color: #38bdf8;"><?= htmlspecialchars((string)$prodFmt($shippingFee), ENT_QUOTES, 'UTF-8') ?></span>
+                        <?php endif; ?>
                     </div>
 
                     <div style="display: flex; gap: 8px; align-items: center;">
@@ -518,10 +541,6 @@ $seoPluginActive = isset($GLOBALS['app'])
                                         <span>📦</span> <span>Frete Padrão com Rastreamento</span>
                                     </div>
                                     <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
-                                        <?php
-                                            $customDelivery = trim(strip_tags((string)($product->attributes['delivery_estimate'] ?? '')));
-                                            $originBadge = $isNational ? '🇧🇷 Brasil' : '🇨🇳 China';
-                                        ?>
                                         <?php if ($customDelivery !== ''): ?>
                                             Entrega estimada: <strong style="color: #fff;"><?= htmlspecialchars($customDelivery, ENT_QUOTES, 'UTF-8') ?></strong> (Envio: <?= $originBadge ?>)
                                         <?php elseif ($isNational): ?>
