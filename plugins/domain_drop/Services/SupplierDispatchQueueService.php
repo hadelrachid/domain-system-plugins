@@ -137,9 +137,10 @@ final class SupplierDispatchQueueService
                 continue;
             }
 
-            // dispatch_unknown NUNCA deve ser reenfileirado automaticamente (risco de compra dupla!)
-            if (in_array($status, [SupplierOrderStatus::DISPATCH_UNKNOWN->value, 'dispatch_unknown'], true)) {
+            // dispatch_unknown e stock_conflict NUNCA devem ser reenfileirados automaticamente (risco de compra dupla ou estoque zerado)
+            if (in_array($status, [SupplierOrderStatus::DISPATCH_UNKNOWN->value, 'dispatch_unknown', 'stock_conflict'], true)) {
                 $failed++;
+                $this->recordTerminalCooldown($orderRef);
                 if ($onAlert !== null) {
                     $onAlert($orderRef, $res);
                 }
@@ -155,6 +156,7 @@ final class SupplierDispatchQueueService
                 $requeue[] = $item;
             } else {
                 $failed++;
+                $this->recordTerminalCooldown($orderRef);
                 if ($onAlert !== null) {
                     $onAlert($orderRef, $res);
                 }
@@ -229,6 +231,52 @@ final class SupplierDispatchQueueService
     /**
      * @param list<array<string, mixed>> $items
      */
+    /**
+     * Registra cooldown (6h) após falha terminal (ex.: 3 tentativas esgotadas ou stock_conflict)
+     * para impedir re-enfileiramento infinito pelo reconciliador do cron-tick.
+     */
+    public function recordTerminalCooldown(string $orderRef, int $ttlSeconds = 21600): void
+    {
+        $cleanRef = trim($orderRef);
+        if ($cleanRef === '') {
+            return;
+        }
+        $cooldownFile = $this->queuePath . '.cooldown.json';
+        $this->withLock(static function () use ($cooldownFile, $cleanRef, $ttlSeconds): void {
+            $now = time();
+            $map = [];
+            if (is_file($cooldownFile)) {
+                $decoded = json_decode((string)@file_get_contents($cooldownFile), true);
+                if (is_array($decoded)) {
+                    foreach ($decoded as $k => $exp) {
+                        if ((int)$exp > $now) {
+                            $map[(string)$k] = (int)$exp;
+                        }
+                    }
+                }
+            }
+            $map[$cleanRef] = $now + max(60, $ttlSeconds);
+            @file_put_contents($cooldownFile, json_encode($map, JSON_UNESCAPED_SLASHES), LOCK_EX);
+        });
+    }
+
+    public function isInTerminalCooldown(string $orderRef): bool
+    {
+        $cleanRef = trim($orderRef);
+        if ($cleanRef === '') {
+            return false;
+        }
+        $cooldownFile = $this->queuePath . '.cooldown.json';
+        if (!is_file($cooldownFile)) {
+            return false;
+        }
+        $decoded = json_decode((string)@file_get_contents($cooldownFile), true);
+        if (!is_array($decoded)) {
+            return false;
+        }
+        return isset($decoded[$cleanRef]) && (int)$decoded[$cleanRef] > time();
+    }
+
     private function writeItemsAtomic(array $items): void
     {
         $payload = json_encode(

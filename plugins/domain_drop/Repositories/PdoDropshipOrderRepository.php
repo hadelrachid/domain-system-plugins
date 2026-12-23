@@ -365,7 +365,7 @@ class PdoDropshipOrderRepository implements DropshipOrderRepositoryInterface
 
     public function releaseDispatchClaim(string $orderRef, string $newStatus = 'paid'): bool
     {
-        $allowed = in_array($newStatus, ['paid', 'dispatch_unknown'], true) ? $newStatus : 'dispatch_unknown';
+        $allowed = in_array($newStatus, ['paid', 'dispatch_unknown', 'stock_conflict'], true) ? $newStatus : 'dispatch_unknown';
         $stmt = $this->pdo->prepare(
             "UPDATE domain_drop_orders
                 SET status = :status, updated_at = :updated_at

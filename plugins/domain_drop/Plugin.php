@@ -207,62 +207,109 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 preferredShipFrom: $aePreferredShipFrom
             );
 
-            // Renovação automática 30 minutos antes do vencimento (conforme documentação oficial AliExpress)
+            // Renovação automática 30 minutos antes do vencimento com flock exclusivo + cooldown em falha (evita thundering herd / auto-DoS)
             if ($appKey !== '' && $appSecret !== '' && $accessToken !== null && $refreshToken !== null
                 && $expiresAt > 0 && time() >= ($expiresAt - 1800)
                 && ($refreshExpiresAt === 0 || time() < $refreshExpiresAt)
             ) {
-                try {
-                    $refreshed = $client->refreshAccessToken($refreshToken);
-                    if (!empty($refreshed['access_token'])) {
-                        $newToken = (string)$refreshed['access_token'];
-                        $newRefreshToken = !empty($refreshed['refresh_token']) ? (string)$refreshed['refresh_token'] : null;
-
-                        // Normalização rigorosa de expiração (Claude Audit Item 4)
-                        if (isset($refreshed['expires_in']) && (int)$refreshed['expires_in'] > 0) {
-                            $newAccessExpiresAt = time() + (int)$refreshed['expires_in'];
-                        } elseif (isset($refreshed['expire_time'])) {
-                            $rawExpires = (int)$refreshed['expire_time'];
-                            $newAccessExpiresAt = $rawExpires > 100000000000 ? (int)round($rawExpires / 1000) : $rawExpires;
-                        } else {
-                            $newAccessExpiresAt = time() + 2592000;
+                $rootDir = dirname($configFile, 3);
+                $cooldownFile = $rootDir . '/storage/cache/aliexpress_token_refresh_cooldown.ts';
+                $cooldownUntil = is_file($cooldownFile) ? (int)trim((string)@file_get_contents($cooldownFile)) : 0;
+                $lockDir = $rootDir . '/storage/locks';
+                if (!is_dir($lockDir)) {
+                    @mkdir($lockDir, 0775, true);
+                }
+                $refreshLockFp = ($cooldownUntil <= time()) ? @fopen($lockDir . '/aliexpress_token_refresh.lock', 'c+') : false;
+                if ($refreshLockFp !== false && @flock($refreshLockFp, LOCK_EX | LOCK_NB)) {
+                    try {
+                        // Re-lê config sob lock para confirmar se outro worker já renovou o token
+                        $freshCfg = \DomainSystem\Plugins\domain_drop\Services\AtomicConfigStorage::read($configFile);
+                        $freshExp = (int)($freshCfg['access_token_expires_at'] ?? 0);
+                        $freshTok = !empty($freshCfg['access_token']) ? trim((string)$freshCfg['access_token']) : null;
+                        if ($freshTok !== null && $freshExp > (time() + 1800)) {
+                            return new AliExpressApiClient(
+                                appKey: $appKey,
+                                appSecret: $appSecret,
+                                gatewayUrl: $syncGateway,
+                                timeout: 15,
+                                accessToken: $freshTok,
+                                defaultShipToCountry: $aeCountry,
+                                defaultTargetCurrency: $aeCurrency,
+                                defaultTargetLanguage: $aeLang,
+                                defaultLocale: $aeLocale,
+                                preferredShipFrom: $aePreferredShipFrom
+                            );
                         }
 
-                        $newRefreshExpiresAt = null;
-                        if (isset($refreshed['refresh_expires_in']) && (int)$refreshed['refresh_expires_in'] > 0) {
-                            $newRefreshExpiresAt = time() + (int)$refreshed['refresh_expires_in'];
-                        } elseif (isset($refreshed['refresh_token_valid_time'])) {
-                            $rVal = (int)$refreshed['refresh_token_valid_time'];
-                            $newRefreshExpiresAt = $rVal > 100000000000 ? (int)round($rVal / 1000) : $rVal;
+                        $refreshed = $client->refreshAccessToken($refreshToken);
+                        if (!empty($refreshed['access_token'])) {
+                            $newToken = (string)$refreshed['access_token'];
+                            $newRefreshToken = !empty($refreshed['refresh_token']) ? (string)$refreshed['refresh_token'] : null;
+
+                            // Normalização rigorosa em 3 formatos (ms epoch / seg epoch / segundos relativos)
+                            $normalizeExpiry = static function (int $raw): int {
+                                if ($raw > 100000000000) {
+                                    return (int)round($raw / 1000);
+                                }
+                                if ($raw > 1000000000) {
+                                    return $raw;
+                                }
+                                return $raw > 0 ? (time() + $raw) : (time() + 2592000);
+                            };
+
+                            if (isset($refreshed['expires_in']) && (int)$refreshed['expires_in'] > 0) {
+                                $newAccessExpiresAt = time() + (int)$refreshed['expires_in'];
+                            } elseif (isset($refreshed['expire_time'])) {
+                                $newAccessExpiresAt = $normalizeExpiry((int)$refreshed['expire_time']);
+                            } else {
+                                $newAccessExpiresAt = time() + 2592000;
+                            }
+
+                            $newRefreshExpiresAt = null;
+                            if (isset($refreshed['refresh_expires_in']) && (int)$refreshed['refresh_expires_in'] > 0) {
+                                $newRefreshExpiresAt = time() + (int)$refreshed['refresh_expires_in'];
+                            } elseif (isset($refreshed['refresh_token_valid_time'])) {
+                                $newRefreshExpiresAt = $normalizeExpiry((int)$refreshed['refresh_token_valid_time']);
+                            }
+
+                            \DomainSystem\Plugins\domain_drop\Services\AtomicConfigStorage::update($configFile, function (array $cfg) use ($newToken, $newRefreshToken, $newAccessExpiresAt, $newRefreshExpiresAt): array {
+                                $cfg['access_token'] = $newToken;
+                                if ($newRefreshToken !== null) {
+                                    $cfg['refresh_token'] = $newRefreshToken;
+                                }
+                                $cfg['access_token_expires_at'] = $newAccessExpiresAt;
+                                if ($newRefreshExpiresAt !== null) {
+                                    $cfg['refresh_token_expires_at'] = $newRefreshExpiresAt;
+                                }
+                                return $cfg;
+                            });
+                            if (is_file($cooldownFile)) {
+                                @unlink($cooldownFile);
+                            }
+
+                            return new AliExpressApiClient(
+                                appKey: $appKey,
+                                appSecret: $appSecret,
+                                gatewayUrl: $syncGateway,
+                                timeout: 15,
+                                accessToken: $newToken,
+                                defaultShipToCountry: $aeCountry,
+                                defaultTargetCurrency: $aeCurrency,
+                                defaultTargetLanguage: $aeLang,
+                                defaultLocale: $aeLocale,
+                                preferredShipFrom: $aePreferredShipFrom
+                            );
                         }
-
-                        \DomainSystem\Plugins\domain_drop\Services\AtomicConfigStorage::update($configFile, function (array $cfg) use ($newToken, $newRefreshToken, $newAccessExpiresAt, $newRefreshExpiresAt): array {
-                            $cfg['access_token'] = $newToken;
-                            if ($newRefreshToken !== null) {
-                                $cfg['refresh_token'] = $newRefreshToken;
-                            }
-                            $cfg['access_token_expires_at'] = $newAccessExpiresAt;
-                            if ($newRefreshExpiresAt !== null) {
-                                $cfg['refresh_token_expires_at'] = $newRefreshExpiresAt;
-                            }
-                            return $cfg;
-                        });
-
-                        return new AliExpressApiClient(
-                            appKey: $appKey,
-                            appSecret: $appSecret,
-                            gatewayUrl: $syncGateway,
-                            timeout: 15,
-                            accessToken: $newToken,
-                            defaultShipToCountry: $aeCountry,
-                            defaultTargetCurrency: $aeCurrency,
-                            defaultTargetLanguage: $aeLang,
-                            defaultLocale: $aeLocale,
-                            preferredShipFrom: $aePreferredShipFrom
-                        );
+                    } catch (Throwable $e) {
+                        @mkdir(dirname($cooldownFile), 0775, true);
+                        @file_put_contents($cooldownFile, (string)(time() + 300), LOCK_EX);
+                        error_log("[DomainDrop Token Refresh] Falha na renovação automática do access_token (cooldown 5min ativado): " . $e->getMessage());
+                    } finally {
+                        @flock($refreshLockFp, LOCK_UN);
+                        @fclose($refreshLockFp);
                     }
-                } catch (Throwable $e) {
-                    error_log("[DomainDrop Token Refresh] Falha na renovação automática do access_token: " . $e->getMessage());
+                } elseif ($refreshLockFp !== false) {
+                    @fclose($refreshLockFp);
                 }
             }
 

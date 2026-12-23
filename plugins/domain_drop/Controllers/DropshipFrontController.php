@@ -956,7 +956,13 @@ class DropshipFrontController
                         $poRef = trim((string)($po['order_ref'] ?? ''));
                         $poAeOrderId = trim((string)($po['aliexpress_order_id'] ?? ''));
                         $poProductAeId = trim((string)($po['aliexpress_product_id'] ?? ''));
-                        if ($poRef !== '' && $poAeOrderId === '' && $poProductAeId !== '' && !str_starts_with(strtoupper($poProductAeId), 'OWN_')) {
+                        if (
+                            $poRef !== ''
+                            && $poAeOrderId === ''
+                            && $poProductAeId !== ''
+                            && !str_starts_with(strtoupper($poProductAeId), 'OWN_')
+                            && !$this->dispatchQueue->isInTerminalCooldown($poRef)
+                        ) {
                             $this->dispatchQueue->enqueue($poRef, true);
                             $reconciledOrphans++;
                         }

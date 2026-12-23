@@ -249,7 +249,7 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                             'action_required' => 'refund_or_customer_replacement',
                             'detected_at'     => gmdate('c'),
                         ];
-                        $this->orderRepo->updateOrderDossier($orderRef, $existingDossier);
+                        $this->orderRepo->updateOrderDossier($orderRef, ['fulfillment_dossier' => $existingDossier]);
                     } catch (Throwable) {
                     }
                 }
@@ -637,7 +637,8 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
 
         $phoneCountry = self::COUNTRY_PHONE_CODES[$country] ?? '+1';
         $dialDigits = ltrim($phoneCountry, '+');
-        if ($dialDigits !== '' && str_starts_with($rawPhone, $dialDigits) && strlen($rawPhone) > (strlen($dialDigits) + 8)) {
+        $minLengthWithDial = ($country === 'BR') ? 12 : (strlen($dialDigits) + 9);
+        if ($dialDigits !== '' && str_starts_with($rawPhone, $dialDigits) && strlen($rawPhone) >= $minLengthWithDial) {
             $rawPhone = substr($rawPhone, strlen($dialDigits));
         }
 

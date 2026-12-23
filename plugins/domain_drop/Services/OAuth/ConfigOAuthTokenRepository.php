@@ -48,11 +48,19 @@ final class ConfigOAuthTokenRepository implements OAuthTokenRepositoryInterface
             return null;
         }
 
+        $now = time();
         $expiresAt = (int)($config['access_token_expires_at'] ?? 0);
-        $expiresIn = max(0, $expiresAt - time());
+        if ($expiresAt > 0 && $expiresAt <= $now) {
+            // Preserva expiração real para que AliExpressToken::isExpired() retorne true
+            $expiresIn = 1;
+            $createdAt = $expiresAt - 1;
+        } else {
+            $expiresIn = $expiresAt > 0 ? ($expiresAt - $now) : 0;
+            $createdAt = $now;
+        }
 
         $refreshExpiresAt = (int)($config['refresh_token_expires_at'] ?? 0);
-        $refreshExpiresIn = max(0, $refreshExpiresAt - time());
+        $refreshExpiresIn = $refreshExpiresAt > 0 ? max(0, $refreshExpiresAt - $now) : 0;
 
         return new AliExpressToken(
             accessToken:      $at,
@@ -60,7 +68,7 @@ final class ConfigOAuthTokenRepository implements OAuthTokenRepositoryInterface
             expiresIn:        $expiresIn,
             refreshExpiresIn: $refreshExpiresIn,
             account:          (string)($config['oauth_account'] ?? ''),
-            createdAt:        time()
+            createdAt:        $createdAt
         );
     }
 

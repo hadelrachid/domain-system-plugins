@@ -154,6 +154,10 @@ abstract class AbstractTrackingContainer implements TrackingContainerInterface
 
         $remote = $provider->fetchTracking($shipment);
         if (!is_array($remote)) {
+            // Atualiza last_synced_at mesmo em retorno nulo (ex.: awaiting_code) para evitar starvation na fila
+            $this->shipmentRepo->updateTrackingState($orderRef, [
+                'last_synced_at' => date('Y-m-d H:i:s'),
+            ]);
             return $shipment;
         }
 

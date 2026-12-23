@@ -266,12 +266,26 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
             return null;
         }
 
-        if (empty($response) || isset($response['error_response'])) {
+        if (empty($response) || isset($response['error_response']) || isset($response['raw_response'])) {
             return null;
         }
 
-        $result = $response['aliexpress_ds_product_get_response']['result']
-            ?? ($response['result'] ?? $response);
+        $envelope = is_array($response['aliexpress_ds_product_get_response'] ?? null)
+            ? $response['aliexpress_ds_product_get_response']
+            : null;
+        if ($envelope !== null) {
+            $rspCode = trim((string)($envelope['rsp_code'] ?? ''));
+            if ($rspCode !== '' && $rspCode !== '200' && $rspCode !== '0') {
+                return null;
+            }
+            $result = $envelope['result'] ?? null;
+        } elseif (array_key_exists('result', $response)) {
+            $result = $response['result'];
+        } elseif (isset($response['ae_item_base_info_dto']) || isset($response['ae_item_sku_info_dtos'])) {
+            $result = $response;
+        } else {
+            return null;
+        }
         if (!is_array($result) || empty($result)) {
             return null;
         }
@@ -319,7 +333,17 @@ final class LiveStockGuardService implements StockAvailabilityGuardInterface
             if (!is_array($skuRow)) {
                 continue;
             }
-            $rowStock = (int)($skuRow['sku_available_stock'] ?? ($skuRow['ipm_sku_stock'] ?? 0));
+            if (array_key_exists('sku_available_stock', $skuRow)) {
+                $rowStock = (int)$skuRow['sku_available_stock'];
+            } elseif (array_key_exists('ipm_sku_stock', $skuRow)) {
+                $rowStock = (int)$skuRow['ipm_sku_stock'];
+            } elseif (array_key_exists('sku_stock', $skuRow)) {
+                $rowStock = is_bool($skuRow['sku_stock'])
+                    ? ($skuRow['sku_stock'] ? 1 : 0)
+                    : (int)$skuRow['sku_stock'];
+            } else {
+                $rowStock = 0;
+            }
             $totalStock += max(0, $rowStock);
 
             if ($normalizedReqSku !== '') {

@@ -127,7 +127,20 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
     {
         $text = mb_strtolower($lastDesc, 'UTF-8');
         if ($text === '' && $events === []) {
-            return AbstractTrackingContainer::STATUS_IN_TRANSIT;
+            return AbstractTrackingContainer::STATUS_LABEL_CREATED;
+        }
+        // Avalia falhas/exceções ANTES de 'delivered'/'entregue' para evitar falso positivo em 'undelivered'/'not delivered'/'não entregue'
+        if (
+            str_contains($text, 'undelivered')
+            || str_contains($text, 'not delivered')
+            || str_contains($text, 'não entregue')
+            || str_contains($text, 'nao entregue')
+            || str_contains($text, 'devolvido')
+            || str_contains($text, 'extraviado')
+            || str_contains($text, 'failed')
+            || str_contains($text, 'exception')
+        ) {
+            return AbstractTrackingContainer::STATUS_EXCEPTION;
         }
         if (str_contains($text, 'entregue') || str_contains($text, 'delivered') || str_contains($text, 'signed')) {
             return AbstractTrackingContainer::STATUS_DELIVERED;
@@ -137,9 +150,6 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
         }
         if (str_contains($text, 'alfândega') || str_contains($text, 'alfandega') || str_contains($text, 'customs') || str_contains($text, 'fiscaliza')) {
             return AbstractTrackingContainer::STATUS_CUSTOMS;
-        }
-        if (str_contains($text, 'devolvido') || str_contains($text, 'extraviado') || str_contains($text, 'failed') || str_contains($text, 'exception')) {
-            return AbstractTrackingContainer::STATUS_EXCEPTION;
         }
         return AbstractTrackingContainer::STATUS_IN_TRANSIT;
     }
