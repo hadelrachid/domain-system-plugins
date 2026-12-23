@@ -63,7 +63,8 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
         private readonly DropshipOrderRepositoryInterface $orderRepo,
         private readonly ?DropshipCatalogRepositoryInterface $catalogRepo = null,
         private readonly ?TrackingContainerInterface $trackingContainer = null,
-        ?ProductFulfillmentPolicyInterface $policy = null
+        ?ProductFulfillmentPolicyInterface $policy = null,
+        private readonly ?DropshipCustomerNotificationService $notificationService = null
     ) {
         $this->policy = $policy ?? new ProductFulfillmentPolicy();
     }
@@ -380,6 +381,18 @@ final class AliExpressOrderDispatchService implements AliExpressOrderDispatchSer
                 $this->orderRepo->updateOrderDossier($orderRef, ['fulfillment_dossier' => $existingDossier]);
             } catch (Throwable) {
                 // Não interrompe retorno de sucesso após pedido criado no AliExpress
+            }
+        }
+
+        // Etapa 2 de 4: notifica o cliente somente quando o fornecedor confirma efetivamente o pedido/Auto Pay
+        if (
+            $this->notificationService !== null
+            && $supplierStatus === \DomainSystem\Plugins\domain_drop\Contracts\SupplierOrderStatus::PAYMENT_CONFIRMED
+        ) {
+            try {
+                $this->notificationService->notifyOrderConfirmedBySupplier($order);
+            } catch (Throwable $e) {
+                error_log("[AliExpressOrderDispatchService] Falha ao notificar confirmação do fornecedor para {$orderRef}: " . $e->getMessage());
             }
         }
 

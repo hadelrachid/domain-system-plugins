@@ -17,6 +17,8 @@ use Throwable;
  */
 final class CustomerNotificationOutboxService
 {
+    public const DEFAULT_LEASE_SECONDS = 120;
+
     private string $storagePath;
 
     public function __construct(?string $storagePath = null)
@@ -37,7 +39,8 @@ final class CustomerNotificationOutboxService
         string $to,
         string $subject,
         string $html,
-        ?EmailSenderInterface $mailer
+        ?EmailSenderInterface $mailer,
+        ?int $nowTs = null
     ): bool {
         $key = strtolower(trim($idempotencyKey));
         $cleanTo = trim($to);
@@ -45,11 +48,37 @@ final class CustomerNotificationOutboxService
             return false;
         }
 
-        // 1. Verifica idempotência: se já foi enviado com sucesso, nunca envia duplicado
-        $alreadySent = $this->withLockedState(static function (array &$state) use ($key): bool {
-            return isset($state[$key]) && ($state[$key]['status'] ?? '') === 'sent';
+        $now = $nowTs ?? time();
+
+        // 1. Claim atômico sob flock: impede envio duplicado tanto se já enviado quanto se outro worker detém lease ativo
+        $claimState = $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $html, $now): string {
+            $existing = $state[$key] ?? null;
+            if (is_array($existing)) {
+                $st = (string)($existing['status'] ?? '');
+                if ($st === 'sent') {
+                    return 'already_sent';
+                }
+                if ($st === 'processing' && (int)($existing['lease_until'] ?? 0) > $now) {
+                    return 'in_flight';
+                }
+            }
+
+            $state[$key] = [
+                'key'           => $key,
+                'to'            => $cleanTo,
+                'subject'       => $subject,
+                'html'          => $html,
+                'status'        => 'processing',
+                'attempts'      => (int)($state[$key]['attempts'] ?? 0),
+                'last_error'    => $state[$key]['last_error'] ?? null,
+                'next_retry_at' => 0,
+                'lease_until'   => $now + self::DEFAULT_LEASE_SECONDS,
+                'sent_at'       => null,
+                'updated_at'    => gmdate('c', $now),
+            ];
+            return 'claimed';
         });
-        if ($alreadySent) {
+        if ($claimState === 'already_sent' || $claimState === 'in_flight') {
             return true;
         }
 
@@ -58,7 +87,7 @@ final class CustomerNotificationOutboxService
         if ($mailer !== null) {
             try {
                 $mailer->send($cleanTo, $subject, $html);
-                $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject): bool {
+                $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $now): bool {
                     $state[$key] = [
                         'key'           => $key,
                         'to'            => $cleanTo,
@@ -68,8 +97,9 @@ final class CustomerNotificationOutboxService
                         'attempts'      => (int)($state[$key]['attempts'] ?? 0) + 1,
                         'last_error'    => null,
                         'next_retry_at' => 0,
-                        'sent_at'       => gmdate('c'),
-                        'updated_at'    => gmdate('c'),
+                        'lease_until'   => 0,
+                        'sent_at'       => gmdate('c', $now),
+                        'updated_at'    => gmdate('c', $now),
                     ];
                     return true;
                 });
@@ -81,8 +111,8 @@ final class CustomerNotificationOutboxService
             $error = 'Mailer (core.mailer) indisponível no momento.';
         }
 
-        // 3. Falha SMTP ou mailer ausente: persiste na fila para retry automático sem perder o evento
-        $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $html, $error): bool {
+        // 3. Falha SMTP ou mailer ausente: libera lease e persiste na fila para retry automático sem perder o evento
+        $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $html, $error, $now): bool {
             $prevAttempts = (int)($state[$key]['attempts'] ?? 0);
             $attempts = $prevAttempts + 1;
             $state[$key] = [
@@ -93,9 +123,10 @@ final class CustomerNotificationOutboxService
                 'status'        => 'pending',
                 'attempts'      => $attempts,
                 'last_error'    => $error,
-                'next_retry_at' => time() + min(1800, 60 * $attempts),
+                'next_retry_at' => $now + min(1800, 60 * $attempts),
+                'lease_until'   => 0,
                 'sent_at'       => null,
-                'updated_at'    => gmdate('c'),
+                'updated_at'    => gmdate('c', $now),
             ];
             return true;
         });
@@ -117,13 +148,17 @@ final class CustomerNotificationOutboxService
         $candidates = $this->withLockedState(static function (array &$state) use ($now, $safeLimit): array {
             $picked = [];
             foreach ($state as $key => $entry) {
-                if (!is_array($entry) || ($entry['status'] ?? '') !== 'pending') {
+                if (!is_array($entry)) {
                     continue;
                 }
-                if ((int)($entry['next_retry_at'] ?? 0) > $now) {
+                $st = (string)($entry['status'] ?? '');
+                $isDuePending = ($st === 'pending' && (int)($entry['next_retry_at'] ?? 0) <= $now);
+                $isExpiredProcessing = ($st === 'processing' && (int)($entry['lease_until'] ?? 0) <= $now);
+                if (!$isDuePending && !$isExpiredProcessing) {
                     continue;
                 }
                 $state[$key]['status'] = 'processing';
+                $state[$key]['lease_until'] = $now + self::DEFAULT_LEASE_SECONDS;
                 $state[$key]['updated_at'] = gmdate('c', $now);
                 $picked[] = $entry;
                 if (count($picked) >= $safeLimit) {
@@ -165,6 +200,7 @@ final class CustomerNotificationOutboxService
                         $state[$key]['html'] = '';
                         $state[$key]['last_error'] = null;
                         $state[$key]['next_retry_at'] = 0;
+                        $state[$key]['lease_until'] = 0;
                         $state[$key]['sent_at'] = gmdate('c', $now);
                         $state[$key]['updated_at'] = gmdate('c', $now);
                     }
@@ -177,6 +213,7 @@ final class CustomerNotificationOutboxService
                         $attempts = (int)($state[$key]['attempts'] ?? 0) + 1;
                         $state[$key]['attempts'] = $attempts;
                         $state[$key]['last_error'] = $err;
+                        $state[$key]['lease_until'] = 0;
                         $state[$key]['updated_at'] = gmdate('c', $now);
                         if ($attempts >= $safeMax) {
                             $state[$key]['status'] = 'failed';

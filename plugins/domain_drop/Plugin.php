@@ -559,7 +559,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 orderRepo: $runtime->make(DropshipOrderRepositoryInterface::class),
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
                 trackingContainer: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class),
-                policy: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class)
+                policy: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface::class),
+                notificationService: $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class)
             );
         });
 
