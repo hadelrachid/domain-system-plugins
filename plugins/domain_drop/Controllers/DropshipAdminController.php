@@ -214,11 +214,12 @@ class DropshipAdminController
         }
 
         $limit = max(1, min(50, (int)$request->input('limit', 25)));
+        $staleAfter = max(0, min(86400, (int)$request->input('stale_after', 0)));
         $sentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
             $this->catalogRepo,
             $this->apiClient
         );
-        $summary = $sentinel->sweepPublishedBatch($limit, 0);
+        $summary = $sentinel->sweepPublishedBatch($limit, $staleAfter);
 
         $pausedTotal = (int)$summary['offline'] + (int)$summary['out_of_stock'];
         $msg = sprintf(

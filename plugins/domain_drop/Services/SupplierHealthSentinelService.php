@@ -79,6 +79,7 @@ final class SupplierHealthSentinelService
         // Prioriza os nunca verificados ou verificados há mais tempo
         usort($candidates, static fn (array $a, array $b): int => $a['ts'] <=> $b['ts']);
 
+        $batchSlice = array_slice($candidates, 0, $batchSize);
         $summary = [
             'checked'          => 0,
             'ok'               => 0,
@@ -86,9 +87,11 @@ final class SupplierHealthSentinelService
             'out_of_stock'     => 0,
             'transient_errors' => 0,
             'skipped'          => 0,
+            'candidates_total' => count($candidates),
+            'remaining'        => max(0, count($candidates) - count($batchSlice)),
         ];
 
-        foreach (array_slice($candidates, 0, $batchSize) as $entry) {
+        foreach ($batchSlice as $entry) {
             /** @var DropshipProductDto $product */
             $product = $entry['product'];
             $res = $this->checkProduct($product, false);

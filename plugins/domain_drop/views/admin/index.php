@@ -1075,6 +1075,32 @@
             </button>
         </div>
 
+        <!-- Barra de Progresso em Tempo Real da Sentinela de Fornecedores -->
+        <div id="supplier-health-progress-box" style="display: none; margin-bottom: 14px; padding: 14px 16px; border-radius: 10px; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.35);">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #e2e8f0;">
+                    <span id="sh-progress-icon">🩺</span>
+                    <span id="sh-progress-title">Verificando fornecedores na API oficial do AliExpress...</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span id="sh-progress-pct" style="font-family: monospace; font-size: 12.5px; font-weight: 800; color: #38bdf8;">0%</span>
+                    <button type="button" id="sh-btn-stop" onclick="stopSupplierHealthSweep()" style="padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5;">⏹ Parar</button>
+                    <button type="button" id="sh-btn-reload" onclick="window.location.reload()" style="display: none; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7;">🔄 Atualizar Catálogo</button>
+                    <button type="button" id="sh-btn-close" onclick="document.getElementById('supplier-health-progress-box').style.display='none'" style="display: none; padding: 4px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1;">✕</button>
+                </div>
+            </div>
+            <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; margin-bottom: 10px;">
+                <div id="sh-progress-bar" style="width: 4%; height: 100%; background: linear-gradient(90deg, #38bdf8 0%, #10b981 100%); border-radius: 99px; transition: width 0.35s ease;"></div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #94a3b8; align-items: center;">
+                <span id="sh-stat-checked" style="color: #e2e8f0; font-weight: 700;">Verificados: 0 / 0</span>
+                <span id="sh-stat-ok" style="color: #34d399; font-weight: 700;">✅ OK: 0</span>
+                <span id="sh-stat-offline" style="color: #f87171; font-weight: 700;">🔴 Offline: 0</span>
+                <span id="sh-stat-oos" style="color: #fbbf24; font-weight: 700;">📦 Esgotados: 0</span>
+                <span id="sh-stat-err" style="color: #94a3b8;">⚠️ Temporários: 0</span>
+            </div>
+        </div>
+
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
             <form action="<?= $baseUrl ?>/admin/dropship" method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; flex: 1;">
                 <?php if ($currStatus !== ''): ?>
@@ -5239,34 +5265,139 @@
             }
         };
 
+        var _shSweepCancelled = false;
+        window.stopSupplierHealthSweep = function() {
+            _shSweepCancelled = true;
+            var titleEl = document.getElementById('sh-progress-title');
+            if (titleEl) titleEl.textContent = 'Interrompendo após o lote atual...';
+        };
+
         window.runSupplierHealthSweepNow = async function(btn) {
             var origHtml = btn ? btn.innerHTML : '';
+            _shSweepCancelled = false;
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verificando...'; }
+
+            var box = document.getElementById('supplier-health-progress-box');
+            var bar = document.getElementById('sh-progress-bar');
+            var pctEl = document.getElementById('sh-progress-pct');
+            var iconEl = document.getElementById('sh-progress-icon');
+            var titleEl = document.getElementById('sh-progress-title');
+            var stopBtn = document.getElementById('sh-btn-stop');
+            var reloadBtn = document.getElementById('sh-btn-reload');
+            var closeBtn = document.getElementById('sh-btn-close');
+            var sChecked = document.getElementById('sh-stat-checked');
+            var sOk = document.getElementById('sh-stat-ok');
+            var sOff = document.getElementById('sh-stat-offline');
+            var sOos = document.getElementById('sh-stat-oos');
+            var sErr = document.getElementById('sh-stat-err');
+
+            if (box) { box.style.display = 'block'; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+            if (bar) { bar.style.width = '5%'; bar.style.background = 'linear-gradient(90deg, #38bdf8 0%, #10b981 100%)'; }
+            if (pctEl) pctEl.textContent = '0%';
+            if (iconEl) iconEl.textContent = '🩺';
+            if (titleEl) titleEl.textContent = 'Iniciando varredura na API oficial do AliExpress...';
+            if (stopBtn) stopBtn.style.display = 'inline-block';
+            if (reloadBtn) reloadBtn.style.display = 'none';
+            if (closeBtn) closeBtn.style.display = 'none';
+
+            var totals = { checked: 0, ok: 0, offline: 0, out_of_stock: 0, transient_errors: 0 };
+            var grandTotal = 0;
+            var batchSize = 5;
+            var startedMs = Date.now();
+            var batchIndex = 0;
+            var hadError = false;
+
+            function updateUi(isDone) {
+                var denom = Math.max(grandTotal, totals.checked, 1);
+                var pct = isDone && !_shSweepCancelled ? 100 : Math.min(99, Math.max(5, Math.round((totals.checked / denom) * 100)));
+                if (grandTotal === 0 && isDone) pct = 100;
+                if (bar) bar.style.width = pct + '%';
+                if (pctEl) pctEl.textContent = pct + '%';
+                if (sChecked) sChecked.textContent = 'Verificados: ' + totals.checked + (grandTotal > 0 ? (' / ' + grandTotal) : '');
+                if (sOk) sOk.textContent = '✅ OK: ' + totals.ok;
+                if (sOff) sOff.textContent = '🔴 Offline: ' + totals.offline;
+                if (sOos) sOos.textContent = '📦 Esgotados: ' + totals.out_of_stock;
+                if (sErr) sErr.textContent = '⚠️ Temporários: ' + totals.transient_errors;
+            }
+
             try {
-                var fd = new FormData();
-                fd.append('csrf_token', csrfTok);
-                fd.append('limit', '25');
-                var r = await fetch(baseAdmin + '/sentinel/health-sweep', {
-                    method: 'POST',
-                    body: fd,
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                });
-                var d = await r.json();
-                if (typeof MessageToast !== 'undefined') {
-                    if (d && d.success) {
-                        if (d.paused_total > 0) {
-                            MessageToast.warning(d.message);
-                        } else {
-                            MessageToast.success(d.message);
-                        }
-                    } else {
-                        MessageToast.error((d && d.message) || 'Falha na varredura.');
+                while (!_shSweepCancelled) {
+                    var fd = new FormData();
+                    fd.append('csrf_token', csrfTok);
+                    fd.append('limit', String(batchSize));
+                    var staleSec = batchIndex === 0 ? 0 : Math.max(15, Math.ceil((Date.now() - startedMs) / 1000) + 10);
+                    fd.append('stale_after', String(staleSec));
+
+                    if (titleEl) {
+                        titleEl.textContent = grandTotal > 0
+                            ? ('Verificando lote ' + (batchIndex + 1) + ' na API do AliExpress (' + totals.checked + ' de ' + grandTotal + ')...')
+                            : 'Consultando produtos publicados na API oficial do AliExpress...';
+                    }
+
+                    var r = await fetch(baseAdmin + '/sentinel/health-sweep', {
+                        method: 'POST',
+                        body: fd,
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    var d = await r.json();
+                    if (!d || !d.success || !d.summary) {
+                        hadError = true;
+                        if (typeof MessageToast !== 'undefined') MessageToast.error((d && d.message) || 'Falha na varredura.');
+                        break;
+                    }
+
+                    var sum = d.summary;
+                    if (batchIndex === 0) {
+                        grandTotal = parseInt(sum.candidates_total || sum.checked || 0, 10);
+                    }
+                    totals.checked += parseInt(sum.checked || 0, 10);
+                    totals.ok += parseInt(sum.ok || 0, 10);
+                    totals.offline += parseInt(sum.offline || 0, 10);
+                    totals.out_of_stock += parseInt(sum.out_of_stock || 0, 10);
+                    totals.transient_errors += parseInt(sum.transient_errors || 0, 10);
+
+                    updateUi(false);
+
+                    var remaining = parseInt(sum.remaining || 0, 10);
+                    batchIndex++;
+                    if (remaining <= 0 || parseInt(sum.checked || 0, 10) === 0 || batchIndex >= 80) {
+                        break;
                     }
                 }
-                if (d && d.success && d.paused_total > 0) {
-                    setTimeout(function() { window.location.reload(); }, 1200);
+
+                updateUi(true);
+                var pausedTotal = totals.offline + totals.out_of_stock;
+                if (stopBtn) stopBtn.style.display = 'none';
+                if (closeBtn) closeBtn.style.display = 'inline-block';
+                if (pausedTotal > 0 && reloadBtn) reloadBtn.style.display = 'inline-block';
+
+                if (hadError) {
+                    if (iconEl) iconEl.textContent = '⚠️';
+                    if (titleEl) titleEl.textContent = 'Varredura interrompida por erro de comunicação.';
+                    if (bar) bar.style.background = '#f59e0b';
+                } else if (_shSweepCancelled) {
+                    if (iconEl) iconEl.textContent = '⏹';
+                    if (titleEl) titleEl.textContent = 'Varredura pausada manualmente (' + totals.checked + ' verificado(s)).';
+                } else {
+                    if (iconEl) iconEl.textContent = pausedTotal > 0 ? '🔴' : '✅';
+                    if (titleEl) {
+                        titleEl.textContent = pausedTotal > 0
+                            ? ('Concluído! ' + pausedTotal + ' produto(s) pausado(s) e movido(s) para "Atenção / Prontos para Excluir".')
+                            : ('Concluído! Todos os ' + totals.checked + ' produto(s) verificados estão ativos.');
+                    }
+                    var finalMsg = 'Sentinela concluída: ' + totals.checked + ' verificado(s) | ' + totals.ok + ' OK | ' + totals.offline + ' offline | ' + totals.out_of_stock + ' esgotado(s).';
+                    if (typeof MessageToast !== 'undefined') {
+                        if (pausedTotal > 0) {
+                            MessageToast.warning(finalMsg);
+                        } else {
+                            MessageToast.success(finalMsg);
+                        }
+                    }
                 }
             } catch (e) {
+                if (stopBtn) stopBtn.style.display = 'none';
+                if (closeBtn) closeBtn.style.display = 'inline-block';
+                if (titleEl) titleEl.textContent = 'Erro de comunicação ao executar Sentinela.';
                 if (typeof MessageToast !== 'undefined') MessageToast.error('Erro de comunicação ao executar Sentinela.');
             } finally {
                 if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
