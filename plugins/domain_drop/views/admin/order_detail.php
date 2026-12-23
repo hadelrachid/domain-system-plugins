@@ -302,13 +302,15 @@ if (strlen($whatsDigits) >= 10 && !str_starts_with($whatsDigits, '55')) {
                 <div>
                     <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Status do Pedido</label>
                     <select name="status" style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 7px 9px; border-radius: 5px; font-size: 12px;">
-                        <option value="paid" <?= $ordStatus === 'paid' ? 'selected' : '' ?>>Pago</option>
-                        <option value="dispatching" <?= $ordStatus === 'dispatching' ? 'selected' : '' ?>>Enviando ao AliExpress...</option>
+                        <option value="paid" <?= $ordStatus === 'paid' ? 'selected' : '' ?>>✅ 1. Pago (Aprovado)</option>
+                        <option value="processing" <?= $ordStatus === 'processing' ? 'selected' : '' ?>>⚙️ 2. Em Processamento / Separação</option>
+                        <option value="dispatching" <?= $ordStatus === 'dispatching' ? 'selected' : '' ?>>🚀 Enviando ao AliExpress...</option>
                         <option value="dispatch_unknown" <?= $ordStatus === 'dispatch_unknown' ? 'selected' : '' ?>>⚠️ Conferir no AliExpress</option>
-                        <option value="shipped" <?= $ordStatus === 'shipped' ? 'selected' : '' ?>>Enviado</option>
-                        <option value="delivered" <?= $ordStatus === 'delivered' ? 'selected' : '' ?>>Entregue</option>
-                        <option value="refunded" <?= $ordStatus === 'refunded' ? 'selected' : '' ?>>Reembolsado</option>
-                        <option value="cancelled" <?= $ordStatus === 'cancelled' ? 'selected' : '' ?>>Cancelado</option>
+                        <option value="shipped" <?= $ordStatus === 'shipped' ? 'selected' : '' ?>>📦 3. Enviado / Postado</option>
+                        <option value="in_transit" <?= $ordStatus === 'in_transit' ? 'selected' : '' ?>>🚚 4. Em Trânsito</option>
+                        <option value="delivered" <?= $ordStatus === 'delivered' ? 'selected' : '' ?>>🎉 5. Entregue</option>
+                        <option value="refunded" <?= $ordStatus === 'refunded' ? 'selected' : '' ?>>↩️ Reembolsado</option>
+                        <option value="cancelled" <?= $ordStatus === 'cancelled' ? 'selected' : '' ?>>❌ Cancelado</option>
                     </select>
                 </div>
                 <div>

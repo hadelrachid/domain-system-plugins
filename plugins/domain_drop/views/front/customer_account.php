@@ -621,15 +621,15 @@ $reasonLabels = [
                                     }
                                 }
 
-                                // Calcula o estágio real (1 a 5) ligado aos updates de rastreio do AliExpress
+                                // Calcula o estágio real (1 a 5) compatível com Dropshipping (AliExpress) e Estoque Próprio (manual)
                                 $motionStep = 1;
                                 if ($ordStatusLower === 'delivered' || $ordDeliveredAt !== '') {
                                     $motionStep = 5;
-                                } elseif ($ordTrackCode !== '' && count($ordSdkEvents) > 0) {
+                                } elseif ($ordStatusLower === 'in_transit' || ($ordTrackCode !== '' && count($ordSdkEvents) > 0)) {
                                     $motionStep = 4;
                                 } elseif ($ordTrackCode !== '' || $ordStatusLower === 'shipped') {
                                     $motionStep = 3;
-                                } elseif ($ordAeId !== '') {
+                                } elseif ($ordStatusLower === 'processing' || $ordAeId !== '') {
                                     $motionStep = 2;
                                 }
                                 $railPct = (int)(($motionStep - 1) * 25);

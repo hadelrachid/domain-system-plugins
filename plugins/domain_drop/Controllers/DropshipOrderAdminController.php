@@ -253,6 +253,22 @@ class DropshipOrderAdminController
                 }
             }
 
+            // Notificações transacionais para avanço manual de status (ex.: Estoque Próprio em casa)
+            if ($this->notificationService !== null && is_array($existingOrder)) {
+                $prevStatus = strtolower(trim((string)($existingOrder['status'] ?? '')));
+                $newStatusLower = strtolower(trim($status));
+                $existingOrder['order_ref'] = $orderRef;
+                if (
+                    $newStatusLower === 'processing'
+                    && !in_array($prevStatus, ['processing', 'shipped', 'in_transit', 'delivered'], true)
+                ) {
+                    $this->notificationService->notifyOrderConfirmedBySupplier($existingOrder);
+                } elseif ($newStatusLower === 'delivered' && $prevStatus !== 'delivered') {
+                    $finalTrack = $tracking !== '' ? $tracking : trim((string)($existingOrder['tracking_code'] ?? ''));
+                    $this->notificationService->notifyOrderDelivered($existingOrder, $finalTrack);
+                }
+            }
+
             $this->session->setFlash('success', 'Status de envio do pedido atualizado com sucesso!');
         }
 
