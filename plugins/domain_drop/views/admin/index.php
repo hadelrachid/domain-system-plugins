@@ -1235,8 +1235,8 @@
     <?php endif; ?>
 
     <!-- Modal de Edição de Preço (Clean / Responsivo / Tempo Real) -->
-    <div id="priceEditModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 9999; justify-content: center; align-items: center; padding: 20px;">
-        <div style="background: #111722; border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; max-width: 520px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.8); overflow: hidden; animation: dsModalIn 0.2s ease;">
+    <div id="priceEditModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 9999; justify-content: center; align-items: center; padding: 16px;">
+        <div style="background: #111722; border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; max-width: 660px; max-height: 92vh; overflow-y: auto; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.8); animation: dsModalIn 0.2s ease;">
             
             <div style="background: rgba(245, 158, 11, 0.08); border-bottom: 1px solid rgba(255,255,255,0.08); padding: 18px 24px; display: flex; justify-content: space-between; align-items: center;">
                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -1328,6 +1328,33 @@
                         </div>
                     </div>
                     <div id="modalPromoPreview" style="margin-top: 7px; font-size: 11.5px; color: #94a3b8;">Sem desconto promocional ativo.</div>
+                </div>
+
+                <!-- Tabela de Preço & Margem Individual por Variação (Tags de Ajustes) -->
+                <div id="modalVariantsPricingSection" style="display: none; margin-bottom: 18px; padding: 14px; border-radius: 10px; background: rgba(56, 189, 248, 0.05); border: 1px solid rgba(56, 189, 248, 0.28);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                        <div>
+                            <div style="font-size: 12.5px; font-weight: 800; color: #38bdf8;">🎛️ Preço &amp; Margem por Variação (Tags de Ajustes)</div>
+                            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Defina o custo e o % de lucro de cada capacidade/modelo. O menor preço vira o preço inicial da vitrine.</div>
+                        </div>
+                        <div style="display: inline-flex; align-items: center; gap: 5px;">
+                            <input type="number" id="modalAllVariantsMarkupPct" value="100" min="0" max="500" step="5" style="width: 60px; background: #090d14; border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; padding: 4px 6px; border-radius: 5px; font-size: 11.5px; font-weight: 700; text-align: center; font-family: monospace;">
+                            <button type="button" onclick="applyMarkupToAllVariants()" style="background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; padding: 4px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;">Aplicar % em todas</button>
+                        </div>
+                    </div>
+                    <div style="max-height: 240px; overflow-y: auto; border-radius: 7px; border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.28);">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                            <thead>
+                                <tr style="background: rgba(255,255,255,0.04); color: #94a3b8; font-size: 10.5px; text-transform: uppercase;">
+                                    <th style="text-align: left; padding: 7px 8px;">Variação</th>
+                                    <th style="text-align: right; padding: 7px 6px; width: 98px;">Custo (R$)</th>
+                                    <th style="text-align: center; padding: 7px 6px; width: 74px;">Markup %</th>
+                                    <th style="text-align: right; padding: 7px 8px; width: 104px;">Venda (R$)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modalVariantsPricingBody"></tbody>
+                        </table>
+                    </div>
                 </div>
 
                 <!-- Painel de Lucratividade em Tempo Real -->
@@ -2077,8 +2104,94 @@
             if (pctEl) pctEl.value = (effPromoPct > 0 && effCompare > effSaleBrl + 0.01) ? effPromoPct : 0;
 
             recalcMargin();
+            renderModalVariantsPricing(cached && Array.isArray(cached.variants) ? cached.variants : []);
             var modal = document.getElementById('priceEditModal');
             modal.style.display = 'flex';
+        }
+
+        function renderModalVariantsPricing(variants) {
+            var sec = document.getElementById('modalVariantsPricingSection');
+            var tbody = document.getElementById('modalVariantsPricingBody');
+            if (!sec || !tbody) return;
+            tbody.innerHTML = '';
+            if (!Array.isArray(variants) || variants.length === 0) {
+                sec.style.display = 'none';
+                return;
+            }
+            sec.style.display = 'block';
+            variants.forEach(function (v, idx) {
+                var cBrl = parseFloat(v.cost_brl || 0);
+                var pBrl = parseFloat(v.price_brl || 0);
+                var mkPct = (cBrl > 0 && pBrl > 0) ? Math.round(((pBrl / cBrl) - 1) * 100) : 100;
+                var tr = document.createElement('tr');
+                tr.setAttribute('data-sku-id', String(v.sku_id || ''));
+                tr.style.borderTop = '1px solid rgba(255,255,255,0.06)';
+                tr.innerHTML =
+                    '<td style="padding: 6px 8px; color: #e2e8f0; font-weight: 700; word-break: break-word;">' + String(v.label || v.sku_id || ('Variação ' + (idx + 1))).replace(/</g, '&lt;') + '</td>' +
+                    '<td style="padding: 6px 6px; text-align: right;"><input type="text" inputmode="decimal" class="vp-cost" value="' + cBrl.toFixed(2) + '" oninput="onVariantCostOrMarkupChange(this)" style="width: 86px; background: #090d14; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 4px 6px; border-radius: 5px; font-size: 12px; font-family: monospace; text-align: right;"></td>' +
+                    '<td style="padding: 6px 6px; text-align: center;"><input type="number" step="1" min="0" max="1000" class="vp-markup" value="' + mkPct + '" oninput="onVariantCostOrMarkupChange(this)" style="width: 62px; background: #090d14; border: 1px solid rgba(245,158,11,0.4); color: #fbbf24; padding: 4px 5px; border-radius: 5px; font-size: 12px; font-weight: 700; font-family: monospace; text-align: center;"></td>' +
+                    '<td style="padding: 6px 8px; text-align: right;"><input type="text" inputmode="decimal" class="vp-sale" value="' + pBrl.toFixed(2) + '" oninput="onVariantSaleChange(this)" style="width: 90px; background: #090d14; border: 1px solid rgba(92,214,125,0.45); color: #5cd67d; padding: 4px 6px; border-radius: 5px; font-size: 12px; font-weight: 800; font-family: monospace; text-align: right;"></td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        function onVariantCostOrMarkupChange(el) {
+            var tr = el ? el.closest('tr') : null;
+            if (!tr) return;
+            var cost = parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0');
+            var mk = parseFloat((tr.querySelector('.vp-markup') || {}).value || '0');
+            if (isNaN(mk) || mk < 0) mk = 0;
+            var saleEl = tr.querySelector('.vp-sale');
+            if (cost > 0 && saleEl) {
+                saleEl.value = (cost * (1 + (mk / 100))).toFixed(2);
+            }
+            syncBasePriceFromLowestVariant();
+        }
+
+        function onVariantSaleChange(el) {
+            var tr = el ? el.closest('tr') : null;
+            if (!tr) return;
+            var cost = parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0');
+            var sale = parseBrlNumber((tr.querySelector('.vp-sale') || {}).value || '0');
+            var mkEl = tr.querySelector('.vp-markup');
+            if (cost > 0 && sale > 0 && mkEl) {
+                mkEl.value = String(Math.round(((sale / cost) - 1) * 100));
+            }
+            syncBasePriceFromLowestVariant();
+        }
+
+        function applyMarkupToAllVariants() {
+            var pct = parseFloat((document.getElementById('modalAllVariantsMarkupPct') || {}).value || '100');
+            if (isNaN(pct) || pct < 0) pct = 0;
+            document.querySelectorAll('#modalVariantsPricingBody tr').forEach(function (tr) {
+                var mkEl = tr.querySelector('.vp-markup');
+                if (mkEl) {
+                    mkEl.value = String(Math.round(pct));
+                    onVariantCostOrMarkupChange(mkEl);
+                }
+            });
+        }
+
+        function syncBasePriceFromLowestVariant() {
+            var rows = document.querySelectorAll('#modalVariantsPricingBody tr');
+            if (!rows || rows.length === 0) return;
+            var minSale = null;
+            var minCost = null;
+            rows.forEach(function (tr) {
+                var s = parseBrlNumber((tr.querySelector('.vp-sale') || {}).value || '0');
+                var c = parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0');
+                if (s > 0 && (minSale === null || s < minSale)) {
+                    minSale = s;
+                    minCost = c;
+                }
+            });
+            if (minSale !== null) {
+                document.getElementById('modalSaleBrl').value = minSale.toFixed(2);
+                if (minCost !== null && minCost > 0) {
+                    document.getElementById('modalCostBrl').value = minCost.toFixed(2);
+                }
+                recalcMargin();
+            }
         }
 
         function applyPromoDiscount(pct) {
@@ -2239,6 +2352,22 @@
             const normPct = pctInput ? Math.max(0, Math.min(80, parseInt(pctInput.value || '0', 10) || 0)) : 0;
             formData.set('compare_at_price_brl', normCmp > normSale + 0.01 ? normCmp.toFixed(2) : '0');
             formData.set('promo_discount_percent', String(normCmp > normSale + 0.01 ? normPct : 0));
+
+            var variantRows = document.querySelectorAll('#modalVariantsPricingBody tr');
+            if (variantRows && variantRows.length > 0) {
+                var variantPayload = [];
+                variantRows.forEach(function (tr) {
+                    var skuId = tr.getAttribute('data-sku-id') || '';
+                    var vCost = parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0');
+                    var vSale = parseBrlNumber((tr.querySelector('.vp-sale') || {}).value || '0');
+                    if (skuId !== '' && vSale > 0) {
+                        variantPayload.push({ sku_id: skuId, cost_brl: Number(vCost.toFixed(2)), price_brl: Number(vSale.toFixed(2)) });
+                    }
+                });
+                if (variantPayload.length > 0) {
+                    formData.set('variant_prices_json', JSON.stringify(variantPayload));
+                }
+            }
             formData.append('ajax', '1');
 
             fetch(form.action, {
@@ -2283,6 +2412,17 @@
                         window.dropshipProductsMedia[String(id)].saleBrl = parseFloat(data.sale_price_brl || normSale);
                         window.dropshipProductsMedia[String(id)].compareAtBrl = savedCompare;
                         window.dropshipProductsMedia[String(id)].promoDiscountPct = savedPct;
+                        if (Array.isArray(variantPayload) && variantPayload.length > 0 && Array.isArray(window.dropshipProductsMedia[String(id)].variants)) {
+                            var vpBySku = {};
+                            variantPayload.forEach(function (vp) { vpBySku[String(vp.sku_id)] = vp; });
+                            window.dropshipProductsMedia[String(id)].variants.forEach(function (v) {
+                                var hit = vpBySku[String(v.sku_id)];
+                                if (hit) {
+                                    v.cost_brl = hit.cost_brl;
+                                    v.price_brl = hit.price_brl;
+                                }
+                            });
+                        }
                     }
 
                     closePriceModal();
@@ -2507,6 +2647,21 @@
                 'freteValor'         => (float)$freteValor,
                 'shipFrom'           => (string)($p->attributes['ship_from'] ?? ($isBr ? 'BR' : ($isCn ? 'CN' : 'UNKNOWN'))),
                 'deliveryEstimate'   => (string)($p->attributes['delivery_estimate'] ?? ''),
+                'variants'           => array_values(array_map(static function ($v) use ($rate): array {
+                    $labelParts = [];
+                    foreach ((array)$v->options as $val) {
+                        if (trim((string)$val) !== '') {
+                            $labelParts[] = trim((string)$val);
+                        }
+                    }
+                    return [
+                        'sku_id'    => (string)$v->skuId,
+                        'label'     => !empty($labelParts) ? implode(' / ', $labelParts) : (string)$v->skuId,
+                        'cost_brl'  => round((float)$v->costPriceUsd * $rate, 2),
+                        'price_brl' => round((float)$v->priceBrl, 2),
+                        'stock'     => (int)$v->stock,
+                    ];
+                }, $p->getVariants())),
             ];
         }
         ?>

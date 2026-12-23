@@ -815,6 +815,55 @@ class DropshipAdminController
         }
 
         $attrs = $product->attributes;
+        // Preços individuais por variação (Capacidade / Cor / Tamanho / Voltagem)
+        $rawVariantPrices = trim((string)$request->input('variant_prices_json', ''));
+        if ($rawVariantPrices !== '' && !empty($attrs['variants']) && is_array($attrs['variants'])) {
+            $decodedVp = json_decode($rawVariantPrices, true);
+            if (is_array($decodedVp)) {
+                $vpMap = [];
+                foreach ($decodedVp as $vpRow) {
+                    if (!is_array($vpRow)) {
+                        continue;
+                    }
+                    $vSku = trim((string)($vpRow['sku_id'] ?? ''));
+                    $vSale = round((float)($vpRow['price_brl'] ?? 0.0), 2);
+                    $vCostBrl = round(max(0.0, (float)($vpRow['cost_brl'] ?? 0.0)), 2);
+                    if ($vSku !== '' && $vSale > 0.0) {
+                        $vpMap[$vSku] = ['price_brl' => $vSale, 'cost_brl' => $vCostBrl];
+                    }
+                }
+                if ($vpMap !== []) {
+                    $lowestSale = null;
+                    $lowestCostBrl = null;
+                    foreach ($attrs['variants'] as $vIdx => $vRow) {
+                        if (!is_array($vRow)) {
+                            continue;
+                        }
+                        $vSku = trim((string)($vRow['sku_id'] ?? ''));
+                        if (isset($vpMap[$vSku])) {
+                            $attrs['variants'][$vIdx]['price_brl'] = $vpMap[$vSku]['price_brl'];
+                            if ($vpMap[$vSku]['cost_brl'] > 0.0 && $rate > 0.0) {
+                                $attrs['variants'][$vIdx]['cost_price_usd'] = round($vpMap[$vSku]['cost_brl'] / $rate, 2);
+                            }
+                        }
+                        $curPrice = (float)($attrs['variants'][$vIdx]['price_brl'] ?? 0.0);
+                        if ($curPrice > 0.0 && ($lowestSale === null || $curPrice < $lowestSale)) {
+                            $lowestSale = $curPrice;
+                            $lowestCostBrl = isset($vpMap[$vSku]) && $vpMap[$vSku]['cost_brl'] > 0.0
+                                ? $vpMap[$vSku]['cost_brl']
+                                : round((float)($attrs['variants'][$vIdx]['cost_price_usd'] ?? 0.0) * $rate, 2);
+                        }
+                    }
+                    if ($lowestSale !== null && $lowestSale > 0.0) {
+                        $salePriceBrl = round($lowestSale, 2);
+                        if ($lowestCostBrl !== null && $lowestCostBrl > 0.0) {
+                            $finalCostBrl = round($lowestCostBrl, 2);
+                            $finalCostUsd = $rate > 0.0 ? round($finalCostBrl / $rate, 2) : $finalCostUsd;
+                        }
+                    }
+                }
+            }
+        }
         $attrs['cost_price_brl'] = round($finalCostBrl, 2);
         if ($finalCostBrl > 0.0 && $salePriceBrl > 0.0) {
             $customMult = round($salePriceBrl / $finalCostBrl, 4);
@@ -1296,8 +1345,25 @@ class DropshipAdminController
             }
         }
 
+        $recalculatedSaleBrl = $product->salePriceBrl;
+        $recalculatedCostUsd = $product->costPriceUsd;
         if (!empty($newVariants)) {
             $attributes['variants'] = $newVariants;
+            $minVarPrice = null;
+            $minVarCostUsd = null;
+            foreach ($newVariants as $nv) {
+                $vp = (float)($nv['price_brl'] ?? 0.0);
+                if ($vp > 0.0 && ($minVarPrice === null || $vp < $minVarPrice)) {
+                    $minVarPrice = $vp;
+                    $minVarCostUsd = (float)($nv['cost_price_usd'] ?? $product->costPriceUsd);
+                }
+            }
+            if ($minVarPrice !== null && $minVarPrice > 0.0) {
+                $recalculatedSaleBrl = round($minVarPrice, 2);
+                if ($minVarCostUsd !== null && $minVarCostUsd > 0.0) {
+                    $recalculatedCostUsd = round($minVarCostUsd, 2);
+                }
+            }
         } else {
             unset($attributes['variants']);
         }
@@ -1318,8 +1384,8 @@ class DropshipAdminController
             aliexpressId: $product->aliexpressId,
             title: $finalTitle,
             slug: $product->slug,
-            costPriceUsd: $product->costPriceUsd,
-            salePriceBrl: $product->salePriceBrl,
+            costPriceUsd: $recalculatedCostUsd,
+            salePriceBrl: $recalculatedSaleBrl,
             mainImageUrl: $product->mainImageUrl,
             images: $product->images,
             category: $product->category,
