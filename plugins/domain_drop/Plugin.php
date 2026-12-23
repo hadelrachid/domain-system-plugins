@@ -80,6 +80,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->provideHook('domain_drop.resolve_api_client');
         $os->provideHook('domain_drop.register_tracking_providers');
         $os->provideHook('domain_drop.tracking.updated');
+        $os->provideHook('domain_drop.product.unavailable');
+        $os->provideHook('domain_drop.product.available');
         $os->provideHook('media.resolve_url');
         $os->provideHook('media.ingest.enqueue');
         $os->provideHook('media.ingest.tick');
@@ -611,7 +613,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 ownInventoryService: $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface::class),
                 trackingContainer: $runtime->has(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
                     ? $runtime->make(\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface::class)
-                    : null
+                    : null,
+                events: $runtime->getLink('core.events')
             );
         });
 
@@ -665,7 +668,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->singleton(\DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService::class, function () use ($runtime) {
             return new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
                 catalogRepo: $runtime->make(DropshipCatalogRepositoryInterface::class),
-                apiClient: $runtime->make(AliExpressApiClientInterface::class)
+                apiClient: $runtime->make(AliExpressApiClientInterface::class),
+                events: $runtime->getLink('core.events')
             );
         });
 
@@ -709,7 +713,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifier */
                     $notifier = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);
                     return $notifier->drainPendingOutbox($limit);
-                }
+                },
+                events: $runtime->getLink('core.events')
             );
         });
 

@@ -54,43 +54,45 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
                     $stmt = $this->pdo->prepare(
                         'UPDATE blog_posts SET type = :type, title = :title, slug = :slug, excerpt = :excerpt,
                          cover_image_url = :cover, category = :category, tags_json = :tags, blocks_json = :blocks,
-                         status = :status, published_at = :pub_at, updated_at = :upd_at
+                         status = :status, published_at = :pub_at, updated_at = :upd_at, linked_product_id = :linked_pid
                          WHERE id = :id'
                     );
                     $stmt->execute([
-                        ':type'     => $post->type,
-                        ':title'    => $post->title,
-                        ':slug'     => $uniqueSlug,
-                        ':excerpt'  => $post->excerpt,
-                        ':cover'    => $post->coverImageUrl,
-                        ':category' => $post->category,
-                        ':tags'     => $tagsJson,
-                        ':blocks'   => $blocksJson,
-                        ':status'   => $post->status,
-                        ':pub_at'   => $publishedAt,
-                        ':upd_at'   => $now,
-                        ':id'       => $post->id,
+                        ':type'       => $post->type,
+                        ':title'      => $post->title,
+                        ':slug'       => $uniqueSlug,
+                        ':excerpt'    => $post->excerpt,
+                        ':cover'      => $post->coverImageUrl,
+                        ':category'   => $post->category,
+                        ':tags'       => $tagsJson,
+                        ':blocks'     => $blocksJson,
+                        ':status'     => $post->status,
+                        ':pub_at'     => $publishedAt,
+                        ':upd_at'     => $now,
+                        ':linked_pid' => ($post->linkedProductId !== null && $post->linkedProductId > 0) ? $post->linkedProductId : null,
+                        ':id'         => $post->id,
                     ]);
                     return $post->id;
                 }
 
                 $stmt = $this->pdo->prepare(
-                    'INSERT INTO blog_posts (type, title, slug, excerpt, cover_image_url, category, tags_json, blocks_json, status, published_at, created_at, updated_at)
-                     VALUES (:type, :title, :slug, :excerpt, :cover, :category, :tags, :blocks, :status, :pub_at, :cre_at, :upd_at)'
+                    'INSERT INTO blog_posts (type, title, slug, excerpt, cover_image_url, category, tags_json, blocks_json, status, published_at, created_at, updated_at, linked_product_id)
+                     VALUES (:type, :title, :slug, :excerpt, :cover, :category, :tags, :blocks, :status, :pub_at, :cre_at, :upd_at, :linked_pid)'
                 );
                 $stmt->execute([
-                    ':type'     => $post->type,
-                    ':title'    => $post->title,
-                    ':slug'     => $uniqueSlug,
-                    ':excerpt'  => $post->excerpt,
-                    ':cover'    => $post->coverImageUrl,
-                    ':category' => $post->category,
-                    ':tags'     => $tagsJson,
-                    ':blocks'   => $blocksJson,
-                    ':status'   => $post->status,
-                    ':pub_at'   => $publishedAt,
-                    ':cre_at'   => $now,
-                    ':upd_at'   => $now,
+                    ':type'       => $post->type,
+                    ':title'      => $post->title,
+                    ':slug'       => $uniqueSlug,
+                    ':excerpt'    => $post->excerpt,
+                    ':cover'      => $post->coverImageUrl,
+                    ':category'   => $post->category,
+                    ':tags'       => $tagsJson,
+                    ':blocks'     => $blocksJson,
+                    ':status'     => $post->status,
+                    ':pub_at'     => $publishedAt,
+                    ':cre_at'     => $now,
+                    ':upd_at'     => $now,
+                    ':linked_pid' => ($post->linkedProductId !== null && $post->linkedProductId > 0) ? $post->linkedProductId : null,
                 ]);
 
                 return (int)$this->pdo->lastInsertId();
@@ -301,7 +303,7 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
         $markerFile = null;
         if ($driver !== 'sqlite' && defined('DOMAIN_SYSTEM_ROOT')) {
-            $markerFile = DOMAIN_SYSTEM_ROOT . '/storage/cache/domain_blog_posts_schema_v1.ok';
+            $markerFile = DOMAIN_SYSTEM_ROOT . '/storage/cache/domain_blog_posts_schema_v2.ok';
             if (is_file($markerFile)) {
                 $this->schemaEnsured = true;
                 return;
@@ -329,11 +331,17 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
                     status VARCHAR(32) NOT NULL DEFAULT \'draft\',
                     published_at DATETIME NULL,
                     created_at DATETIME NOT NULL,
-                    updated_at DATETIME NOT NULL
+                    updated_at DATETIME NOT NULL,
+                    linked_product_id INTEGER NULL
                 )'
             );
+            try {
+                $this->pdo->exec('ALTER TABLE blog_posts ADD COLUMN linked_product_id INTEGER NULL');
+            } catch (\Throwable) {
+            }
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_status_type ON blog_posts (status, type)');
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_category ON blog_posts (category)');
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_linked_product ON blog_posts (linked_product_id)');
         } else {
             $this->pdo->exec(
                 'CREATE TABLE IF NOT EXISTS blog_posts (
@@ -350,10 +358,20 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
                     published_at DATETIME NULL,
                     created_at DATETIME NOT NULL,
                     updated_at DATETIME NOT NULL,
+                    linked_product_id INT UNSIGNED NULL,
                     INDEX idx_blog_status_type (status, type),
-                    INDEX idx_blog_category (category)
+                    INDEX idx_blog_category (category),
+                    INDEX idx_blog_linked_product (linked_product_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
             );
+            try {
+                $this->pdo->exec('ALTER TABLE blog_posts ADD COLUMN linked_product_id INT UNSIGNED NULL');
+            } catch (\Throwable) {
+            }
+            try {
+                $this->pdo->exec('ALTER TABLE blog_posts ADD INDEX idx_blog_linked_product (linked_product_id)');
+            } catch (\Throwable) {
+            }
         }
         $this->schemaEnsured = true;
         if ($markerFile !== null) {

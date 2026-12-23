@@ -33,8 +33,31 @@ final readonly class BlogPostDto
         public ?string $publishedAt = null,
         public ?int $id = null,
         public ?string $createdAt = null,
-        public ?string $updatedAt = null
+        public ?string $updatedAt = null,
+        public ?int $linkedProductId = null
     ) {
+    }
+
+    /**
+     * Retorna todos os IDs de produto vinculados a este artigo (campo explícito + blocos `product_offer`).
+     *
+     * @return list<int>
+     */
+    public function getAllLinkedProductIds(): array
+    {
+        $ids = [];
+        if ($this->linkedProductId !== null && $this->linkedProductId > 0) {
+            $ids[$this->linkedProductId] = true;
+        }
+        foreach ($this->blocks as $block) {
+            if ($block->type === 'product_offer') {
+                $pid = (int)($block->data['product_id'] ?? 0);
+                if ($pid > 0) {
+                    $ids[$pid] = true;
+                }
+            }
+        }
+        return array_keys($ids);
     }
 
     private const PT_TRANSLITERATION = [
@@ -112,7 +135,8 @@ final readonly class BlogPostDto
             publishedAt: !empty($row['published_at']) ? (string)$row['published_at'] : null,
             id: isset($row['id']) ? (int)$row['id'] : null,
             createdAt: !empty($row['created_at']) ? (string)$row['created_at'] : null,
-            updatedAt: !empty($row['updated_at']) ? (string)$row['updated_at'] : null
+            updatedAt: !empty($row['updated_at']) ? (string)$row['updated_at'] : null,
+            linkedProductId: (isset($row['linked_product_id']) && (int)$row['linked_product_id'] > 0) ? (int)$row['linked_product_id'] : null
         );
     }
 }

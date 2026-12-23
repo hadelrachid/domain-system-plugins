@@ -49,6 +49,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('theme.layout.data');
         $os->listenHook('theme.home.data');
         $os->listenHook('domain_mcp.register');
+        $os->listenHook('domain_drop.product.unavailable');
+        $os->listenHook('domain_drop.product.available');
         $os->provideHook('domain_blog.blocks.register');
     }
 
@@ -416,6 +418,42 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 );
             } catch (Throwable $e) {
                 error_log('[DomainBlog][domain_mcp.register] ' . $e->getMessage());
+            }
+        });
+
+        $runtime->singleton(\DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService::class, static function () use ($runtime): \DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService {
+            return new \DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService(
+                repo: $runtime->make(BlogPostRepositoryInterface::class),
+                config: $runtime->make(\DomainSystem\Plugins\domain_blog\Contracts\BlogAiConfigurationInterface::class)
+            );
+        });
+
+        // Ponte desacoplada DomainDrop -> DomainBlog (pausa/reativa artigos vinculados via eventos do Core OS)
+        $runtime->onHook('domain_drop.product.unavailable', static function ($payload) use ($runtime): void {
+            $productId = is_array($payload) ? (int)($payload['product_id'] ?? 0) : 0;
+            if ($productId <= 0) {
+                return;
+            }
+            try {
+                /** @var \DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService $sync */
+                $sync = $runtime->make(\DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService::class);
+                $sync->handleProductUnavailable($productId, (string)($payload['reason'] ?? ''));
+            } catch (Throwable $e) {
+                error_log('[DomainBlog][product.unavailable] ' . $e->getMessage());
+            }
+        });
+
+        $runtime->onHook('domain_drop.product.available', static function ($payload) use ($runtime): void {
+            $productId = is_array($payload) ? (int)($payload['product_id'] ?? 0) : 0;
+            if ($productId <= 0) {
+                return;
+            }
+            try {
+                /** @var \DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService $sync */
+                $sync = $runtime->make(\DomainSystem\Plugins\domain_blog\Services\LinkedProductPostSyncService::class);
+                $sync->handleProductAvailable($productId);
+            } catch (Throwable $e) {
+                error_log('[DomainBlog][product.available] ' . $e->getMessage());
             }
         });
     }

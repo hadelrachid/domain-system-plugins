@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_drop\Services;
 
+use DomainSystem\Core\Contracts\EventDispatcherInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipCatalogRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\ProductFulfillmentPolicyInterface;
@@ -31,7 +32,8 @@ final class SupplierHealthSentinelService
     public function __construct(
         private readonly DropshipCatalogRepositoryInterface $catalogRepo,
         private readonly AliExpressApiClientInterface $apiClient,
-        ?ProductFulfillmentPolicyInterface $policy = null
+        ?ProductFulfillmentPolicyInterface $policy = null,
+        private readonly ?EventDispatcherInterface $events = null
     ) {
         $this->policy = $policy ?? new ProductFulfillmentPolicy();
     }
@@ -344,6 +346,18 @@ final class SupplierHealthSentinelService
 
         $this->persistProductState($product, $attrs, $newStatus);
 
+        if ($newStatus === 'published' && $product->status !== 'published' && $this->events !== null) {
+            try {
+                $this->events->dispatch('domain_drop.product.available', [
+                    'product_id'    => (int)($product->id ?? 0),
+                    'aliexpress_id' => (string)$product->aliexpressId,
+                    'slug'          => (string)$product->slug,
+                    'source'        => 'sentinel',
+                ]);
+            } catch (Throwable) {
+            }
+        }
+
         return [
             'action'      => 'ok',
             'health'      => self::HEALTH_OK,
@@ -382,6 +396,19 @@ final class SupplierHealthSentinelService
         $attrs['supplier_health_consecutive_failures'] = 0;
 
         $this->persistProductState($product, $attrs, 'paused');
+
+        if ($this->events !== null) {
+            try {
+                $this->events->dispatch('domain_drop.product.unavailable', [
+                    'product_id'    => (int)($product->id ?? 0),
+                    'aliexpress_id' => (string)$product->aliexpressId,
+                    'slug'          => (string)$product->slug,
+                    'reason'        => $health,
+                    'source'        => 'sentinel',
+                ]);
+            } catch (Throwable) {
+            }
+        }
     }
 
     private function recordTransientFailure(DropshipProductDto $product, string $errorMsg, string $checkedAt): void

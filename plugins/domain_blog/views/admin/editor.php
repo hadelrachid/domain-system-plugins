@@ -225,9 +225,16 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
                 </div>
             </div>
 
-            <div>
-                <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Tags (separadas por vírgula)</label>
-                <input type="text" name="tags" value="<?= $esc(implode(', ', $post->tags)) ?>" placeholder="meias, moda, review, oferta" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px;">
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Tags (separadas por vírgula)</label>
+                    <input type="text" name="tags" value="<?= $esc(implode(', ', $post->tags)) ?>" placeholder="meias, moda, review, oferta" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12px; color: #fbbf24; margin-bottom: 4px; font-weight: 600;">🔗 ID do Produto / Card Vinculado (Opcional)</label>
+                    <input type="number" min="1" step="1" name="linked_product_id" value="<?= ($post->linkedProductId !== null && $post->linkedProductId > 0) ? (int)$post->linkedProductId : '' ?>" placeholder="Ex: 1344" style="width: 100%; background: #0c1117; border: 1px solid rgba(245,158,11,0.4); color: #fde68a; padding: 9px 12px; border-radius: 6px; box-sizing: border-box; font-family: monospace;">
+                    <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">Se o produto sair do ar na loja, este artigo pausa automaticamente.</div>
+                </div>
             </div>
 
             <div>

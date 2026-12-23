@@ -42,7 +42,8 @@ class DropshipFrontController
         private readonly ?\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderDispatchServiceInterface $orderDispatcher = null,
         ?callable $mediaIngestTicker = null,
-        ?callable $notificationOutboxDrainer = null
+        ?callable $notificationOutboxDrainer = null,
+        private readonly ?\DomainSystem\Core\Contracts\EventDispatcherInterface $events = null
     ) {
         $this->mediaIngestTicker = $mediaIngestTicker;
         $this->notificationOutboxDrainer = $notificationOutboxDrainer;
@@ -1033,7 +1034,9 @@ class DropshipFrontController
             try {
                 $healthSentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
                     $this->catalogRepo,
-                    $this->apiClient
+                    $this->apiClient,
+                    null,
+                    $this->events
                 );
                 $supplierHealthStats = $healthSentinel->sweepPublishedBatch(5, 43200);
             } catch (Throwable $e) {

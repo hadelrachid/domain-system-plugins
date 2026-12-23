@@ -298,9 +298,11 @@ final class BlogAdminController
             'anthropic_api_key'   => (string)$request->input('anthropic_api_key', ''),
             'anthropic_model'     => (string)$request->input('anthropic_model', ''),
             'clear_anthropic_key' => $request->input('clear_anthropic_key', '') !== '',
-            'deepseek_api_key'    => (string)$request->input('deepseek_api_key', ''),
-            'deepseek_model'      => (string)$request->input('deepseek_model', ''),
-            'clear_deepseek_key'  => $request->input('clear_deepseek_key', '') !== '',
+            'deepseek_api_key'                  => (string)$request->input('deepseek_api_key', ''),
+            'deepseek_model'                    => (string)$request->input('deepseek_model', ''),
+            'clear_deepseek_key'                => $request->input('clear_deepseek_key', '') !== '',
+            'auto_pause_on_product_unavailable' => $request->input('auto_pause_on_product_unavailable', '') !== '',
+            'auto_resume_on_product_available'  => $request->input('auto_resume_on_product_available', '') !== '',
         ]);
 
         if ($ok) {
@@ -570,6 +572,9 @@ final class BlogAdminController
             $safeCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath((string)$request->input('cover_image_url', ''));
             $categoryName = trim((string)$request->input('category', 'Geral')) ?: 'Geral';
 
+            $rawLinkedProductId = (int)$request->input('linked_product_id', 0);
+            $linkedProductId = $rawLinkedProductId > 0 ? $rawLinkedProductId : null;
+
             $post = new BlogPostDto(
                 title: $title,
                 slug: $slug,
@@ -581,7 +586,8 @@ final class BlogAdminController
                 blocks: $blocks,
                 status: $status,
                 publishedAt: $existing?->publishedAt,
-                id: $id > 0 ? $id : null
+                id: $id > 0 ? $id : null,
+                linkedProductId: $linkedProductId
             );
 
             $savedId = $this->repo->save($post);

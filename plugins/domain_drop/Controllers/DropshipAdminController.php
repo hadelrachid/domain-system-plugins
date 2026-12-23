@@ -60,7 +60,8 @@ class DropshipAdminController
         ?callable $refundExecutor = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipReturnRepositoryInterface $returnRepo = null,
         private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\OwnInventoryServiceInterface $ownInventoryService = null,
-        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null
+        private readonly ?\DomainSystem\Plugins\domain_drop\Contracts\TrackingContainerInterface $trackingContainer = null,
+        private readonly ?\DomainSystem\Core\Contracts\EventDispatcherInterface $events = null
     ) {
         $this->refundExecutor = $refundExecutor;
         $root = $basePath ?? (defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4));
@@ -187,7 +188,9 @@ class DropshipAdminController
 
         $sentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
             $this->catalogRepo,
-            $this->apiClient
+            $this->apiClient,
+            null,
+            $this->events
         );
         $res = $sentinel->checkProduct($product, true);
 
@@ -217,7 +220,9 @@ class DropshipAdminController
         $staleAfter = max(0, min(86400, (int)$request->input('stale_after', 0)));
         $sentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
             $this->catalogRepo,
-            $this->apiClient
+            $this->apiClient,
+            null,
+            $this->events
         );
         $summary = $sentinel->sweepPublishedBatch($limit, $staleAfter);
 
@@ -1445,6 +1450,18 @@ class DropshipAdminController
         $this->catalogRepo->updateStatus($productId, $normalizedStatus);
 
         $isLive = ($normalizedStatus === 'published');
+        if ($this->events !== null) {
+            try {
+                $this->events->dispatch($isLive ? 'domain_drop.product.available' : 'domain_drop.product.unavailable', [
+                    'product_id'    => $productId,
+                    'aliexpress_id' => (string)$product->aliexpressId,
+                    'slug'          => (string)$product->slug,
+                    'reason'        => $isLive ? 'published' : 'hidden_by_admin',
+                    'source'        => 'admin',
+                ]);
+            } catch (\Throwable) {
+            }
+        }
         $msg = $isLive
             ? "✅ Produto '{$product->title}' carregado e ativo para venda no site!"
             : "⏳ Produto '{$product->title}' movido para Quarentena/Revisão (oculto da vitrine).";
@@ -1497,6 +1514,18 @@ class DropshipAdminController
         $updatedCount = $this->catalogRepo->batchUpdateStatus($ids, $targetStatus);
 
         $isLive = ($targetStatus === 'published');
+        if ($this->events !== null && $updatedCount > 0) {
+            foreach ($ids as $pid) {
+                try {
+                    $this->events->dispatch($isLive ? 'domain_drop.product.available' : 'domain_drop.product.unavailable', [
+                        'product_id' => $pid,
+                        'reason'     => $isLive ? 'published' : 'hidden_by_admin_batch',
+                        'source'     => 'admin_batch',
+                    ]);
+                } catch (\Throwable) {
+                }
+            }
+        }
         $msg = $isLive
             ? "🚀 {$updatedCount} produtos foram carregados com sucesso e já estão no ar no site!"
             : "⏸️ {$updatedCount} produtos foram movidos para Quarentena / Revisão (ocultos da vitrine).";

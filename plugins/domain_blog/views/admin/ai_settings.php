@@ -148,8 +148,34 @@ $providers = is_array($aiSummary['providers'] ?? null) ? $aiSummary['providers']
             </section>
         <?php endforeach; ?>
 
+        <!-- Sincronização Automática com Produtos (DomainDrop) -->
+        <?php
+        $autoPauseLinked = !array_key_exists('auto_pause_on_product_unavailable', $aiSummary ?? [])
+            || !empty($aiSummary['auto_pause_on_product_unavailable']);
+        $autoResumeLinked = !array_key_exists('auto_resume_on_product_available', $aiSummary ?? [])
+            || !empty($aiSummary['auto_resume_on_product_available']);
+        ?>
+        <section style="background: #141a22; border: 1px solid rgba(245,158,11,0.35); border-radius: 10px; padding: 16px 18px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+                <strong style="color: #fde68a; font-size: 14px;">🔗 Ponte Automática com Produtos da Loja (DomainDrop)</strong>
+            </div>
+            <p style="margin: 0 0 12px; font-size: 12.5px; color: #94a3b8; line-height: 1.5;">
+                Quando a Sentinela de Fornecedores ou o admin ocultar/pausar um produto fora do ar, o DomainBlog pode pausar automaticamente os artigos vinculados àquele ID de produto (tanto pelo campo <em>ID do Produto Vinculado</em> quanto pelos cards <code>product_offer</code> do artigo).
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <label style="display: flex; align-items: center; gap: 9px; font-size: 13px; color: #e2e8f0; cursor: pointer;">
+                    <input type="checkbox" name="auto_pause_on_product_unavailable" value="1" <?= $autoPauseLinked ? 'checked' : '' ?>>
+                    <span><strong>Pausar automaticamente</strong> artigos publicados quando o produto vinculado sair do ar ou for ocultado</span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 9px; font-size: 13px; color: #cbd5e1; cursor: pointer;">
+                    <input type="checkbox" name="auto_resume_on_product_available" value="1" <?= $autoResumeLinked ? 'checked' : '' ?>>
+                    <span><strong>Reativar automaticamente</strong> artigos pausados quando o produto vinculado voltar ao ar</span>
+                </label>
+            </div>
+        </section>
+
         <div style="display: flex; justify-content: flex-end; gap: 10px;">
-            <button type="submit" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 11px 22px; border-radius: 8px; font-size: 13.5px; font-weight: 800; cursor: pointer;">💾 Salvar Configurações de IA</button>
+            <button type="submit" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 11px 22px; border-radius: 8px; font-size: 13.5px; font-weight: 800; cursor: pointer;">💾 Salvar Configurações</button>
         </div>
     </form>
 

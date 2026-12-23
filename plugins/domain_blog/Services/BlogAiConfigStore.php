@@ -74,15 +74,22 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
             ];
         }
 
+        $cfg = $this->loadConfig();
         $activeReady = $active !== self::PROVIDER_LOCAL && ($providersSummary[$active]['has_key'] ?? false);
         $activeModel = $active !== self::PROVIDER_LOCAL ? ($providersSummary[$active]['model'] ?? '') : 'local';
 
         return [
-            'active_provider' => $active,
-            'active_label'    => self::PROVIDER_LABELS[$active] ?? 'Modo Estruturado Local',
-            'active_model'    => $activeModel,
-            'active_ready'    => $activeReady,
-            'providers'       => $providersSummary,
+            'active_provider'                   => $active,
+            'active_label'                      => self::PROVIDER_LABELS[$active] ?? 'Modo Estruturado Local',
+            'active_model'                      => $activeModel,
+            'active_ready'                      => $activeReady,
+            'providers'                         => $providersSummary,
+            'auto_pause_on_product_unavailable' => array_key_exists('auto_pause_on_product_unavailable', $cfg)
+                ? (bool)$cfg['auto_pause_on_product_unavailable']
+                : true,
+            'auto_resume_on_product_available'  => array_key_exists('auto_resume_on_product_available', $cfg)
+                ? (bool)$cfg['auto_resume_on_product_available']
+                : true,
         ];
     }
 
@@ -143,6 +150,12 @@ final class BlogAiConfigStore implements BlogAiConfigurationInterface
         $existing['providers'] = $providersCfg;
         $existing['gemini_api_key'] = (string)($providersCfg[self::PROVIDER_GEMINI]['api_key'] ?? '');
         $existing['gemini_model'] = (string)($providersCfg[self::PROVIDER_GEMINI]['model'] ?? self::DEFAULT_MODELS[self::PROVIDER_GEMINI]);
+        if (array_key_exists('auto_pause_on_product_unavailable', $input)) {
+            $existing['auto_pause_on_product_unavailable'] = (bool)$input['auto_pause_on_product_unavailable'];
+        }
+        if (array_key_exists('auto_resume_on_product_available', $input)) {
+            $existing['auto_resume_on_product_available'] = (bool)$input['auto_resume_on_product_available'];
+        }
         $existing['updated_at'] = date('Y-m-d H:i:s');
 
         $encoded = json_encode($existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
