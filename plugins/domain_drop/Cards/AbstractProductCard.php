@@ -190,19 +190,28 @@ abstract class AbstractProductCard implements ProductCardInterface
 
     protected function renderStoreInfo(): string
     {
-        if (empty($this->product->attributes['store_name'])) {
-            return '';
-        }
-        $name = htmlspecialchars((string)$this->product->attributes['store_name'], ENT_QUOTES, 'UTF-8');
+        $id = (int)($this->product->id ?? 0);
+        $hasStore = !empty($this->product->attributes['store_name']);
+        $name = $hasStore ? htmlspecialchars((string)$this->product->attributes['store_name'], ENT_QUOTES, 'UTF-8') : '';
         $url = !empty($this->product->attributes['store_url']) ? htmlspecialchars((string)$this->product->attributes['store_url'], ENT_QUOTES, 'UTF-8') : '';
 
-        $html = '<div style="font-size: 11px; color: #a78bfa; margin-bottom: 6px; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">';
-        $html .= '<i class="fas fa-store" style="font-size: 10px;"></i> ';
-        if ($url !== '') {
-            $html .= '<a href="' . $url . '" target="_blank" rel="noopener noreferrer" style="color: #a78bfa; text-decoration: none; font-weight: 500;" title="Abrir loja do vendedor no AliExpress">' . $name . '</a>';
-        } else {
-            $html .= '<span style="font-weight: 500;">' . $name . '</span>';
+        $html = '<div style="font-size: 11px; color: #a78bfa; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px;">';
+        $html .= '<div style="display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">';
+        if ($hasStore) {
+            $html .= '<i class="fas fa-store" style="font-size: 10px; flex-shrink: 0;"></i> ';
+            if ($url !== '') {
+                $html .= '<a href="' . $url . '" target="_blank" rel="noopener noreferrer" style="color: #a78bfa; text-decoration: none; font-weight: 500; overflow: hidden; text-overflow: ellipsis;" title="Abrir loja do vendedor no AliExpress">' . $name . '</a>';
+            } else {
+                $html .= '<span style="font-weight: 500; overflow: hidden; text-overflow: ellipsis;">' . $name . '</span>';
+            }
         }
+        $html .= '</div>';
+
+        if ($id > 0) {
+            $copyJs = "navigator.clipboard.writeText('" . $id . "').then(function(){ if(typeof MessageToast!=='undefined'){ MessageToast.success('ID #" . $id . " copiado! Cole no campo Produto Vinculado do DomainBlog.'); } });";
+            $html .= '<button type="button" onclick="' . $copyJs . '" title="Copiar ID interno #' . $id . ' para vincular no DomainBlog" style="flex-shrink: 0; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.4); color: #fde68a; font-family: monospace; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">ID #' . $id . ' 📋</button>';
+        }
+
         $html .= '</div>';
 
         return $html;
