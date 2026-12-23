@@ -42,6 +42,7 @@ class DropshipCustomerNotificationService
 
         $subject = "✅ Pagamento Confirmado — Pedido #{$orderRef} - {$this->storeName}";
         $progressBar = $this->renderProgressBarHtml(1);
+        $timelineCard = $this->renderDeliveryTimelineCardHtml($order, true);
 
         $message = <<<HTML
 <!DOCTYPE html>
@@ -78,6 +79,8 @@ class DropshipCustomerNotificationService
                         Prazo Estimado de Entrega: <strong style="color: #ffffff;">{$expectedDaysLabel}</strong>
                     </div>
                 </div>
+
+                {$timelineCard}
 
                 <p style="font-size: 14px; line-height: 1.6; color: #cbd5e1; margin: 0 0 28px;">
                     Assim que o produto for postado pela transportadora, nós lhe enviaremos outro e-mail com o seu <strong>Código de Rastreamento</strong> oficial.
@@ -123,6 +126,7 @@ HTML;
 
         $subject = "⚙️ Pedido #{$orderRef} Confirmado e em Separação — {$this->storeName}";
         $progressBar = $this->renderProgressBarHtml(2);
+        $timelineCard = $this->renderDeliveryTimelineCardHtml($order, true);
 
         $message = <<<HTML
 <!DOCTYPE html>
@@ -151,6 +155,7 @@ HTML;
                     <strong>Produto:</strong> {$productTitle}<br>
                     <strong>Status atual:</strong> Confirmado • Aguardando postagem e etiqueta de rastreio
                 </div>
+                {$timelineCard}
                 <p style="font-size: 13.5px; line-height: 1.6; color: #94a3b8; margin: 0 0 24px;">
                     Nosso sistema monitora automaticamente a postagem. Assim que a transportadora liberar o código de rastreio, você receberá o próximo aviso por e-mail.
                 </p>
@@ -193,6 +198,7 @@ HTML;
 
         $subject = "🚚 Seu Pedido #{$orderRef} foi Despachado! Rastreio: {$trackingCode}";
         $progressBar = $this->renderProgressBarHtml(3);
+        $timelineCard = $this->renderDeliveryTimelineCardHtml($order, false);
 
         $message = <<<HTML
 <!DOCTYPE html>
@@ -235,6 +241,8 @@ HTML;
                     <strong>Pedido:</strong> #{$orderRef}<br>
                     <strong>Produto:</strong> {$productTitle}
                 </div>
+
+                {$timelineCard}
 
                 <p style="font-size: 13px; line-height: 1.6; color: #94a3b8; margin: 0 0 24px;">
                     Você também pode consultar o rastreamento público a qualquer momento pelo link:<br>
@@ -384,6 +392,59 @@ HTML;
                 . '</td>';
         }
         return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 22px 0; border-collapse: collapse;"><tr>' . $cells . '</tr></table>';
+    }
+
+    /**
+     * Renderiza quadro visual de prazo de postagem e contagem regressiva estimada de entrega (100% compatível com Gmail/Outlook).
+     */
+    private function renderDeliveryTimelineCardHtml(array $order, bool $includeDispatchWindow = true): string
+    {
+        $origin = strtoupper(trim((string)($order['seller_origin'] ?? '')));
+        $expectedDays = (int)($order['expected_delivery_days'] ?? 0);
+        if ($expectedDays <= 0) {
+            $expectedDays = $origin === 'BR' ? 7 : ($origin === 'CN' ? 25 : 0);
+        }
+
+        $now = time();
+        $createdRaw = trim((string)($order['created_at'] ?? ''));
+        $baseTs = ($createdRaw !== '' && ($parsed = strtotime($createdRaw)) !== false) ? $parsed : $now;
+
+        $dispatchRow = '';
+        if ($includeDispatchWindow) {
+            $dispatchWindow = $origin === 'BR' ? '1 a 2 dias úteis' : '1 a 3 dias úteis';
+            $dispatchRow = '<tr>'
+                . '<td style="padding: 4px 0; font-size: 13px; color: #94a3b8;">⏳ Separação e postagem:</td>'
+                . '<td style="padding: 4px 0; font-size: 13px; color: #f8fafc; font-weight: 700; text-align: right;">' . $dispatchWindow . '</td>'
+                . '</tr>';
+        }
+
+        $deliveryRow = '';
+        if ($expectedDays > 0) {
+            $estimatedTs = $baseTs + ($expectedDays * 86400);
+            $estimatedDate = date('d/m/Y', $estimatedTs);
+            $remainingDays = max(0, min($expectedDays, (int)ceil(($estimatedTs - $now) / 86400)));
+            $countdownText = $remainingDays === 0
+                ? 'previsão para hoje'
+                : ($remainingDays === 1 ? 'falta 1 dia' : "faltam {$remainingDays} dias");
+
+            $deliveryRow = '<tr>'
+                . '<td style="padding: 4px 0; font-size: 13px; color: #94a3b8;">📅 Previsão de entrega:</td>'
+                . '<td style="padding: 4px 0; font-size: 13px; color: #00d284; font-weight: 700; text-align: right;">até ' . $estimatedDate . ' <span style="color: #94a3b8; font-weight: 500;">(' . $countdownText . ')</span></td>'
+                . '</tr>';
+        }
+
+        if ($dispatchRow === '' && $deliveryRow === '') {
+            return '';
+        }
+
+        return '<div style="background: rgba(15,23,42,0.75); border: 1px solid rgba(56,189,248,0.25); border-radius: 8px; padding: 14px 16px; margin-bottom: 22px;">'
+            . '<div style="font-size: 11px; color: #38bdf8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;">⏱️ Cronograma &amp; Previsão do Pedido</div>'
+            . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse: collapse;">'
+            . $dispatchRow
+            . $deliveryRow
+            . '</table>'
+            . '<div style="font-size: 11.5px; color: #64748b; margin-top: 8px; line-height: 1.45;">🛡️ Monitoramos seu pedido automaticamente e avisamos por e-mail a cada avanço.</div>'
+            . '</div>';
     }
 
     private function canSend(string $email): bool
