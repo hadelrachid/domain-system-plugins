@@ -39,6 +39,33 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         <div style="background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13.5px;"><?= $esc($flashError) ?></div>
     <?php endif; ?>
 
+    <?php
+    $totalHumanViews = 0;
+    $totalOfferClicks = 0;
+    foreach ($posts as $metricPost) {
+        $totalHumanViews += $metricPost->viewsCount;
+        $totalOfferClicks += $metricPost->offerClicksCount;
+    }
+    $avgCtr = $totalHumanViews > 0 ? round(($totalOfferClicks / $totalHumanViews) * 100, 1) : 0.0;
+    ?>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;">
+        <div style="background: #141a22; border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 14px 16px;">
+            <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">👁️ Leituras Humanas</div>
+            <div style="font-size: 24px; font-weight: 800; color: #7dd3fc; margin-top: 4px;"><?= number_format($totalHumanViews, 0, ',', '.') ?></div>
+            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Robôs e crawlers filtrados automaticamente</div>
+        </div>
+        <div style="background: #141a22; border: 1px solid rgba(16,185,129,0.28); border-radius: 10px; padding: 14px 16px;">
+            <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">🛒 Cliques nas Ofertas</div>
+            <div style="font-size: 24px; font-weight: 800; color: #6ee7b7; margin-top: 4px;"><?= number_format($totalOfferClicks, 0, ',', '.') ?></div>
+            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Cards de produto, CTAs e links para a loja</div>
+        </div>
+        <div style="background: #141a22; border: 1px solid rgba(245,158,11,0.28); border-radius: 10px; padding: 14px 16px;">
+            <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">📈 CTR Médio (Blog → Loja)</div>
+            <div style="font-size: 24px; font-weight: 800; color: #fcd34d; margin-top: 4px;"><?= number_format($avgCtr, 1, ',', '.') ?>%</div>
+            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Cliques em ofertas ÷ leituras humanas</div>
+        </div>
+    </div>
+
     <!-- Barra de Filtros -->
     <form method="GET" action="<?= $esc($baseUrl) ?>/admin/blog" style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 14px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
         <input type="text" name="q" value="<?= $esc($filterQ) ?>" placeholder="Buscar por título ou resumo..." style="flex: 1 1 220px; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 13px;">
@@ -72,13 +99,14 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                     <th style="padding: 12px 14px;">Título &amp; URL</th>
                     <th style="padding: 12px 14px;">Categoria</th>
                     <th style="padding: 12px 14px;">Tipo / Status</th>
+                    <th style="padding: 12px 14px;">📊 Leituras / Cliques</th>
                     <th style="padding: 12px 14px;">Publicação</th>
                     <th style="padding: 12px 14px; text-align: right;">Ações</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if ($posts === []): ?>
-                    <tr><td colspan="5" style="padding: 28px; text-align: center; color: #94a3b8;">Nenhum conteúdo encontrado com os filtros atuais.</td></tr>
+                    <tr><td colspan="6" style="padding: 28px; text-align: center; color: #94a3b8;">Nenhum conteúdo encontrado com os filtros atuais.</td></tr>
                 <?php else: ?>
                     <?php foreach ($posts as $p): ?>
                         <?php
@@ -104,6 +132,14 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                                     <?php else: ?>
                                         <span style="background: rgba(245,158,11,0.2); color: #fcd34d; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">⏳ Rascunho</span>
                                     <?php endif; ?>
+                                </div>
+                            </td>
+                            <td style="padding: 12px 14px; font-size: 12px; color: #cbd5e1; white-space: nowrap;">
+                                <?php $postCtr = $p->getOfferCtrPercent(); ?>
+                                <div style="font-weight: 700; color: #7dd3fc;">👁️ <?= number_format($p->viewsCount, 0, ',', '.') ?> leituras</div>
+                                <div style="margin-top: 3px; display: flex; align-items: center; gap: 6px;">
+                                    <span style="color: #6ee7b7; font-weight: 600;">🛒 <?= number_format($p->offerClicksCount, 0, ',', '.') ?></span>
+                                    <span style="background: rgba(245,158,11,0.16); color: #fcd34d; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700;"><?= number_format($postCtr, 1, ',', '.') ?>% CTR</span>
                                 </div>
                             </td>
                             <td style="padding: 12px 14px; font-size: 12px; color: #cbd5e1; white-space: nowrap;">

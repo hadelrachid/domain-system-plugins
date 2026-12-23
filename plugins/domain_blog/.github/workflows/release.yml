@@ -1,0 +1,28 @@
+name: Release DomainBlog Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package domain_blog.zip
+        run: |
+          mkdir -p dist/domain_blog
+          rsync -av --exclude='.git' --exclude='.github' --exclude='dist' --exclude='tests' ./ dist/domain_blog/
+          cd dist
+          zip -r ../domain_blog.zip domain_blog
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: domain_blog.zip
+          generate_release_notes: true

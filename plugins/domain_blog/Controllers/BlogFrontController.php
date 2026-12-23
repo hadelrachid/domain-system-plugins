@@ -10,11 +10,13 @@ use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\domain_blog\Contracts\BlockRendererRegistryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPostMetricsRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogCategoryDto;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter;
 use DomainSystem\Plugins\domain_blog\Services\BlogReadingTimeCalculator;
+use DomainSystem\Plugins\domain_blog\Services\BlogTrafficBotFilter;
 use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 use DomainSystem\Plugins\domain_blog\Services\BlogViewRenderer;
 
@@ -63,6 +65,51 @@ final class BlogFrontController
     public function showLandingPage(Request $request, string $slug): ResponseInterface
     {
         return $this->renderEntry($request, $slug, BlogPostDto::TYPE_LANDING_PAGE);
+    }
+
+    /**
+     * Endpoint leve first-party (`POST /api/blog/{id}/event`) para contabilizar leituras humanas e cliques em ofertas.
+     */
+    public function trackEvent(Request $request, string $id): ResponseInterface
+    {
+        $postId = (int)$id;
+        if ($postId <= 0) {
+            return new Response('', 204);
+        }
+
+        $ua = trim((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        if (BlogTrafficBotFilter::isBot($ua)) {
+            return new Response('', 204);
+        }
+
+        $type = strtolower(trim((string)$request->input('type', '')));
+        if ($type === '') {
+            $raw = (string)@file_get_contents('php://input');
+            if ($raw !== '') {
+                $decoded = @json_decode($raw, true);
+                if (is_array($decoded)) {
+                    $type = strtolower(trim((string)($decoded['type'] ?? '')));
+                }
+            }
+        }
+
+        if (!in_array($type, ['view', 'offer_click'], true)) {
+            return new Response('', 400);
+        }
+
+        if ($this->repo instanceof BlogPostMetricsRepositoryInterface) {
+            try {
+                if ($type === 'view') {
+                    $this->repo->incrementViews($postId);
+                } else {
+                    $this->repo->incrementOfferClicks($postId);
+                }
+            } catch (\Throwable) {
+                // Telemetria nunca deve quebrar a experiência do leitor
+            }
+        }
+
+        return new Response('', 204);
     }
 
     private function renderListing(Request $request, string $categoryName, ?BlogCategoryDto $activeCatDto): ResponseInterface

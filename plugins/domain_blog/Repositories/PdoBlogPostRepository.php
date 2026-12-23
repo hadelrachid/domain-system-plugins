@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_blog\Repositories;
 
 use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPostMetricsRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\DTO\BlogPostDto;
 use PDO;
@@ -12,7 +13,7 @@ use PDO;
 /**
  * Repositório PDO compatível com SQLite e MySQL/MariaDB para o DomainBlog (SRP / DIP).
  */
-final class PdoBlogPostRepository implements BlogPostRepositoryInterface
+final class PdoBlogPostRepository implements BlogPostRepositoryInterface, BlogPostMetricsRepositoryInterface
 {
     private bool $schemaEnsured = false;
     private readonly PDO $pdo;
@@ -295,6 +296,30 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         return $stmt->rowCount();
     }
 
+    public function incrementViews(int $postId): void
+    {
+        if ($postId <= 0) {
+            return;
+        }
+        $this->ensureSchema();
+        $stmt = $this->pdo->prepare(
+            "UPDATE blog_posts SET views_count = COALESCE(views_count, 0) + 1 WHERE id = :id AND status = 'published'"
+        );
+        $stmt->execute([':id' => $postId]);
+    }
+
+    public function incrementOfferClicks(int $postId): void
+    {
+        if ($postId <= 0) {
+            return;
+        }
+        $this->ensureSchema();
+        $stmt = $this->pdo->prepare(
+            "UPDATE blog_posts SET offer_clicks_count = COALESCE(offer_clicks_count, 0) + 1 WHERE id = :id AND status = 'published'"
+        );
+        $stmt->execute([':id' => $postId]);
+    }
+
     private function ensureSchema(): void
     {
         if ($this->schemaEnsured) {
@@ -303,7 +328,7 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
         $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
         $markerFile = null;
         if ($driver !== 'sqlite' && defined('DOMAIN_SYSTEM_ROOT')) {
-            $markerFile = DOMAIN_SYSTEM_ROOT . '/storage/cache/domain_blog_posts_schema_v2.ok';
+            $markerFile = DOMAIN_SYSTEM_ROOT . '/storage/cache/domain_blog_posts_schema_v3.ok';
             if (is_file($markerFile)) {
                 $this->schemaEnsured = true;
                 return;
@@ -332,12 +357,20 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
                     published_at DATETIME NULL,
                     created_at DATETIME NOT NULL,
                     updated_at DATETIME NOT NULL,
-                    linked_product_id INTEGER NULL
+                    linked_product_id INTEGER NULL,
+                    views_count INTEGER NOT NULL DEFAULT 0,
+                    offer_clicks_count INTEGER NOT NULL DEFAULT 0
                 )'
             );
-            try {
-                $this->pdo->exec('ALTER TABLE blog_posts ADD COLUMN linked_product_id INTEGER NULL');
-            } catch (\Throwable) {
+            foreach ([
+                'ALTER TABLE blog_posts ADD COLUMN linked_product_id INTEGER NULL',
+                'ALTER TABLE blog_posts ADD COLUMN views_count INTEGER NOT NULL DEFAULT 0',
+                'ALTER TABLE blog_posts ADD COLUMN offer_clicks_count INTEGER NOT NULL DEFAULT 0',
+            ] as $alterSql) {
+                try {
+                    $this->pdo->exec($alterSql);
+                } catch (\Throwable) {
+                }
             }
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_status_type ON blog_posts (status, type)');
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_blog_category ON blog_posts (category)');
@@ -359,18 +392,23 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface
                     created_at DATETIME NOT NULL,
                     updated_at DATETIME NOT NULL,
                     linked_product_id INT UNSIGNED NULL,
+                    views_count INT UNSIGNED NOT NULL DEFAULT 0,
+                    offer_clicks_count INT UNSIGNED NOT NULL DEFAULT 0,
                     INDEX idx_blog_status_type (status, type),
                     INDEX idx_blog_category (category),
                     INDEX idx_blog_linked_product (linked_product_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
             );
-            try {
-                $this->pdo->exec('ALTER TABLE blog_posts ADD COLUMN linked_product_id INT UNSIGNED NULL');
-            } catch (\Throwable) {
-            }
-            try {
-                $this->pdo->exec('ALTER TABLE blog_posts ADD INDEX idx_blog_linked_product (linked_product_id)');
-            } catch (\Throwable) {
+            foreach ([
+                'ALTER TABLE blog_posts ADD COLUMN linked_product_id INT UNSIGNED NULL',
+                'ALTER TABLE blog_posts ADD COLUMN views_count INT UNSIGNED NOT NULL DEFAULT 0',
+                'ALTER TABLE blog_posts ADD COLUMN offer_clicks_count INT UNSIGNED NOT NULL DEFAULT 0',
+                'ALTER TABLE blog_posts ADD INDEX idx_blog_linked_product (linked_product_id)',
+            ] as $alterSql) {
+                try {
+                    $this->pdo->exec($alterSql);
+                } catch (\Throwable) {
+                }
             }
         }
         $this->schemaEnsured = true;

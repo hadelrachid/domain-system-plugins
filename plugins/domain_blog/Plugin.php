@@ -231,6 +231,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('GET', '/blog/categoria/{slug}', [BlogFrontController::class, 'byCategory'], 'domain_blog');
             $router->addRoute('GET', '/blog/{slug}', [BlogFrontController::class, 'showPost'], 'domain_blog');
             $router->addRoute('GET', '/lp/{slug}', [BlogFrontController::class, 'showLandingPage'], 'domain_blog');
+            $router->addRoute('POST', '/api/blog/{id}/event', [BlogFrontController::class, 'trackEvent'], 'domain_blog');
         });
 
         $runtime->onHook('seo.sitemap.collect', static function (array $urls, string $baseUrl = '') use ($runtime): array {

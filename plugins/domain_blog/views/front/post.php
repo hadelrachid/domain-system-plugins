@@ -192,5 +192,40 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
             done();
         }
     });
+    <?php if (!empty($post->id) && $post->status === 'published'): ?>
+    var trackEndpoint = <?= json_encode($baseUrl . '/api/blog/' . (int)$post->id . '/event', $jsonFlags) ?>;
+    var sendMetric = function(evtType) {
+        try {
+            var payload = JSON.stringify({ type: evtType });
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon(trackEndpoint, new Blob([payload], { type: 'application/json' }));
+            } else if (window.fetch) {
+                fetch(trackEndpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: payload,
+                    keepalive: true
+                }).catch(function(){});
+            }
+        } catch(e){}
+    };
+    try {
+        var viewKey = 'dblog_viewed_' + <?= (int)$post->id ?>;
+        if (!sessionStorage.getItem(viewKey)) {
+            sessionStorage.setItem(viewKey, '1');
+            sendMetric('view');
+        }
+    } catch(e) {
+        sendMetric('view');
+    }
+    root.addEventListener('click', function(ev) {
+        var link = ev.target && ev.target.closest
+            ? ev.target.closest('.dblog-offer-cta, .dblog-cta-btn, .dblog-compare-cta, .dblog-coupon-cta, .dblog-content a[href*="/produto/"]')
+            : null;
+        if (link) {
+            sendMetric('offer_click');
+        }
+    });
+    <?php endif; ?>
 })();
 </script>

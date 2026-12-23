@@ -34,8 +34,21 @@ final readonly class BlogPostDto
         public ?int $id = null,
         public ?string $createdAt = null,
         public ?string $updatedAt = null,
-        public ?int $linkedProductId = null
+        public ?int $linkedProductId = null,
+        public int $viewsCount = 0,
+        public int $offerClicksCount = 0
     ) {
+    }
+
+    /**
+     * Retorna a taxa de cliques nas ofertas (CTR %) em relação às leituras humanas.
+     */
+    public function getOfferCtrPercent(): float
+    {
+        if ($this->viewsCount <= 0) {
+            return 0.0;
+        }
+        return round(($this->offerClicksCount / $this->viewsCount) * 100, 1);
     }
 
     /**
@@ -136,7 +149,9 @@ final readonly class BlogPostDto
             id: isset($row['id']) ? (int)$row['id'] : null,
             createdAt: !empty($row['created_at']) ? (string)$row['created_at'] : null,
             updatedAt: !empty($row['updated_at']) ? (string)$row['updated_at'] : null,
-            linkedProductId: (isset($row['linked_product_id']) && (int)$row['linked_product_id'] > 0) ? (int)$row['linked_product_id'] : null
+            linkedProductId: (isset($row['linked_product_id']) && (int)$row['linked_product_id'] > 0) ? (int)$row['linked_product_id'] : null,
+            viewsCount: max(0, (int)($row['views_count'] ?? 0)),
+            offerClicksCount: max(0, (int)($row['offer_clicks_count'] ?? 0))
         );
     }
 }
