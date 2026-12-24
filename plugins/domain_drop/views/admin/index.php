@@ -1332,29 +1332,32 @@
 
                 <!-- Tabela de Preço & Margem Individual por Variação (Tags de Ajustes) -->
                 <div id="modalVariantsPricingSection" style="display: none; margin-bottom: 18px; padding: 14px; border-radius: 10px; background: rgba(56, 189, 248, 0.05); border: 1px solid rgba(56, 189, 248, 0.28);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-                        <div>
-                            <div style="font-size: 12.5px; font-weight: 800; color: #38bdf8;">🎛️ Preço &amp; Margem por Variação (Tags de Ajustes)</div>
-                            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Defina o custo e o % de lucro de cada capacidade/modelo. O menor preço vira o preço inicial da vitrine.</div>
-                        </div>
-                        <div style="display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                    <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; user-select: none;">
+                        <input type="checkbox" id="modalEnablePerVariantPricing" onchange="togglePerVariantPricingTable()" style="width: 17px; height: 17px; margin-top: 2px; accent-color: #38bdf8; cursor: pointer; flex-shrink: 0;">
+                        <span>
+                            <span style="display: block; font-size: 12.5px; font-weight: 800; color: #38bdf8;">🎛️ Precificar cada variação separadamente (ex.: 8GB, 16GB, 128GB, SSD/HD)</span>
+                            <span style="display: block; font-size: 11px; color: #94a3b8; margin-top: 2px;">Desmarcado: o preço acima vale para todas as cores/tamanhos (ideal para roupas). Marcado: defina custo e % individuais por tag.</span>
+                        </span>
+                    </label>
+                    <div id="modalVariantsPricingTableWrap" style="display: none; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(56, 189, 248, 0.2);">
+                        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 8px;">
                             <button type="button" onclick="applyTopCostToAllVariants(true)" title="Copia o Custo do Fornecedor acima para todas as variações" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 4px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;">⬇️ Aplicar custo em todas</button>
                             <input type="number" id="modalAllVariantsMarkupPct" value="100" min="0" max="500" step="5" style="width: 60px; background: #090d14; border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; padding: 4px 6px; border-radius: 5px; font-size: 11.5px; font-weight: 700; text-align: center; font-family: monospace;">
                             <button type="button" onclick="applyMarkupToAllVariants()" style="background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; padding: 4px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;">Aplicar % em todas</button>
                         </div>
-                    </div>
-                    <div style="max-height: 240px; overflow-y: auto; border-radius: 7px; border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.28);">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-                            <thead>
-                                <tr style="background: rgba(255,255,255,0.04); color: #94a3b8; font-size: 10.5px; text-transform: uppercase;">
-                                    <th style="text-align: left; padding: 7px 8px;">Variação</th>
-                                    <th style="text-align: right; padding: 7px 6px; width: 98px;">Custo (R$)</th>
-                                    <th style="text-align: center; padding: 7px 6px; width: 74px;">Markup %</th>
-                                    <th style="text-align: right; padding: 7px 8px; width: 104px;">Venda (R$)</th>
-                                </tr>
-                            </thead>
-                            <tbody id="modalVariantsPricingBody"></tbody>
-                        </table>
+                        <div style="max-height: 240px; overflow-y: auto; border-radius: 7px; border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.28);">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                                <thead>
+                                    <tr style="background: rgba(255,255,255,0.04); color: #94a3b8; font-size: 10.5px; text-transform: uppercase;">
+                                        <th style="text-align: left; padding: 7px 8px;">Variação</th>
+                                        <th style="text-align: right; padding: 7px 6px; width: 98px;">Custo (R$)</th>
+                                        <th style="text-align: center; padding: 7px 6px; width: 74px;">Markup %</th>
+                                        <th style="text-align: right; padding: 7px 8px; width: 104px;">Venda (R$)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="modalVariantsPricingBody"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -2134,6 +2137,27 @@
                     '<td style="padding: 6px 8px; text-align: right;"><input type="text" inputmode="decimal" class="vp-sale" value="' + pBrl.toFixed(2) + '" oninput="onVariantSaleChange(this)" style="width: 90px; background: #090d14; border: 1px solid rgba(92,214,125,0.45); color: #5cd67d; padding: 4px 6px; border-radius: 5px; font-size: 12px; font-weight: 800; font-family: monospace; text-align: right;"></td>';
                 tbody.appendChild(tr);
             });
+            // Auto-marca a checkbox somente se o produto já possui preços diferentes entre variações (ex.: 8GB vs 128GB)
+            var hasDistinctPrices = false;
+            var firstSale = null;
+            for (var vi = 0; vi < variants.length; vi++) {
+                var vp = parseFloat(variants[vi].price_brl || 0);
+                if (vp > 0) {
+                    if (firstSale === null) firstSale = vp;
+                    else if (Math.abs(vp - firstSale) > 0.05) { hasDistinctPrices = true; break; }
+                }
+            }
+            var chk = document.getElementById('modalEnablePerVariantPricing');
+            if (chk) chk.checked = hasDistinctPrices;
+            togglePerVariantPricingTable();
+        }
+
+        function togglePerVariantPricingTable() {
+            var chk = document.getElementById('modalEnablePerVariantPricing');
+            var wrap = document.getElementById('modalVariantsPricingTableWrap');
+            if (!wrap) return;
+            var enabled = !!(chk && chk.checked);
+            wrap.style.display = enabled ? 'block' : 'none';
         }
 
         function onVariantCostOrMarkupChange(el) {
@@ -2423,11 +2447,12 @@
 
             var variantRows = document.querySelectorAll('#modalVariantsPricingBody tr');
             if (variantRows && variantRows.length > 0) {
+                var perVariantEnabled = !!(document.getElementById('modalEnablePerVariantPricing') && document.getElementById('modalEnablePerVariantPricing').checked);
                 var variantPayload = [];
                 variantRows.forEach(function (tr) {
                     var skuId = tr.getAttribute('data-sku-id') || '';
-                    var vCost = parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0');
-                    var vSale = parseBrlNumber((tr.querySelector('.vp-sale') || {}).value || '0');
+                    var vCost = perVariantEnabled ? parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0') : normCost;
+                    var vSale = perVariantEnabled ? parseBrlNumber((tr.querySelector('.vp-sale') || {}).value || '0') : normSale;
                     if (skuId !== '' && vSale > 0) {
                         variantPayload.push({ sku_id: skuId, cost_brl: Number(vCost.toFixed(2)), price_brl: Number(vSale.toFixed(2)) });
                     }
