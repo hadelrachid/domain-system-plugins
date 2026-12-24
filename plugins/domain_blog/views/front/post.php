@@ -196,15 +196,19 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
     var trackEndpoint = <?= json_encode($baseUrl . '/api/blog/' . (int)$post->id . '/event', $jsonFlags) ?>;
     var sendMetric = function(evtType) {
         try {
-            var payload = JSON.stringify({ type: evtType });
+            var body = new URLSearchParams();
+            body.append('type', evtType);
+            var sent = false;
             if (navigator.sendBeacon) {
-                navigator.sendBeacon(trackEndpoint, new Blob([payload], { type: 'application/json' }));
-            } else if (window.fetch) {
+                sent = navigator.sendBeacon(trackEndpoint, body);
+            }
+            if (!sent && window.fetch) {
                 fetch(trackEndpoint, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: payload,
-                    keepalive: true
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                    body: body.toString(),
+                    keepalive: true,
+                    credentials: 'same-origin'
                 }).catch(function(){});
             }
         } catch(e){}

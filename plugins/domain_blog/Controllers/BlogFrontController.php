@@ -94,11 +94,19 @@ final class BlogFrontController
 
         $type = strtolower(trim((string)$request->input('type', '')));
         if ($type === '') {
-            $raw = (string)@file_get_contents('php://input');
+            $raw = trim($request->rawBody());
+            if ($raw === '') {
+                $raw = trim((string)@file_get_contents('php://input'));
+            }
             if ($raw !== '') {
                 $decoded = @json_decode($raw, true);
                 if (is_array($decoded)) {
                     $type = strtolower(trim((string)($decoded['type'] ?? '')));
+                } else {
+                    parse_str($raw, $parsedForm);
+                    if (is_array($parsedForm) && isset($parsedForm['type'])) {
+                        $type = strtolower(trim((string)$parsedForm['type']));
+                    }
                 }
             }
         }
