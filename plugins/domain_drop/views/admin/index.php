@@ -1270,7 +1270,7 @@
                         <span style="display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; background: rgba(255,255,255,0.08); color: #94a3b8; font-weight: 700; font-size: 14px; border-right: 1px solid rgba(255,255,255,0.12); user-select: none;">
                             R$
                         </span>
-                        <input type="text" inputmode="decimal" id="modalCostBrl" name="cost_price_brl" oninput="recalcMargin()" required placeholder="Ex: 150,00 ou 2.425,03" style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #fff; font-size: 16px; font-weight: 700; outline: none; box-sizing: border-box; font-family: monospace;">
+                        <input type="text" inputmode="decimal" id="modalCostBrl" name="cost_price_brl" oninput="onModalTopCostInput()" required placeholder="Ex: 150,00 ou 2.425,03" style="flex: 1; border: none; background: transparent; padding: 12px 14px; color: #fff; font-size: 16px; font-weight: 700; outline: none; box-sizing: border-box; font-family: monospace;">
                     </div>
                     <div style="font-size: 11px; color: #94a3b8; margin-top: 5px; display: flex; justify-content: space-between;">
                         <span>Equivalente em Dólar: <strong id="modalCostUsdHint" style="color: #fff; font-family: monospace;">$0.00</strong></span>
@@ -1337,7 +1337,8 @@
                             <div style="font-size: 12.5px; font-weight: 800; color: #38bdf8;">🎛️ Preço &amp; Margem por Variação (Tags de Ajustes)</div>
                             <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Defina o custo e o % de lucro de cada capacidade/modelo. O menor preço vira o preço inicial da vitrine.</div>
                         </div>
-                        <div style="display: inline-flex; align-items: center; gap: 5px;">
+                        <div style="display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                            <button type="button" onclick="applyTopCostToAllVariants(true)" title="Copia o Custo do Fornecedor acima para todas as variações" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 4px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;">⬇️ Aplicar custo em todas</button>
                             <input type="number" id="modalAllVariantsMarkupPct" value="100" min="0" max="500" step="5" style="width: 60px; background: #090d14; border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; padding: 4px 6px; border-radius: 5px; font-size: 11.5px; font-weight: 700; text-align: center; font-family: monospace;">
                             <button type="button" onclick="applyMarkupToAllVariants()" style="background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.45); color: #fbbf24; padding: 4px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;">Aplicar % em todas</button>
                         </div>
@@ -2160,6 +2161,62 @@
             syncBasePriceFromLowestVariant();
         }
 
+        function variantCostsAreUniform() {
+            var rows = document.querySelectorAll('#modalVariantsPricingBody tr');
+            if (!rows || rows.length === 0) return false;
+            var firstCost = null;
+            for (var i = 0; i < rows.length; i++) {
+                var c = parseBrlNumber((rows[i].querySelector('.vp-cost') || {}).value || '0');
+                if (firstCost === null) {
+                    firstCost = c;
+                } else if (Math.abs(c - firstCost) > 0.05) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function applyTopCostToAllVariants(showToast) {
+            var topCost = parseBrlNumber((document.getElementById('modalCostBrl') || {}).value || '0');
+            if (topCost <= 0) {
+                if (showToast && typeof MessageToast !== 'undefined') {
+                    MessageToast.error('Informe um Custo do Fornecedor válido maior que zero.');
+                }
+                return;
+            }
+            var rows = document.querySelectorAll('#modalVariantsPricingBody tr');
+            if (!rows || rows.length === 0) return;
+            var minSale = null;
+            rows.forEach(function (tr) {
+                var costEl = tr.querySelector('.vp-cost');
+                var mk = parseFloat((tr.querySelector('.vp-markup') || {}).value || '0');
+                if (isNaN(mk) || mk < 0) mk = 0;
+                var saleEl = tr.querySelector('.vp-sale');
+                if (costEl) costEl.value = topCost.toFixed(2);
+                if (saleEl) {
+                    var newSale = topCost * (1 + (mk / 100));
+                    saleEl.value = newSale.toFixed(2);
+                    if (minSale === null || newSale < minSale) minSale = newSale;
+                }
+            });
+            if (minSale !== null) {
+                document.getElementById('modalSaleBrl').value = minSale.toFixed(2);
+            }
+            recalcMargin();
+            if (showToast && typeof MessageToast !== 'undefined') {
+                MessageToast.success('Custo R$ ' + topCost.toFixed(2).replace('.', ',') + ' aplicado em todas as ' + rows.length + ' variações!');
+            }
+        }
+
+        function onModalTopCostInput() {
+            var topCost = parseBrlNumber((document.getElementById('modalCostBrl') || {}).value || '0');
+            if (topCost > 0 && variantCostsAreUniform()) {
+                applyTopCostToAllVariants(false);
+                return;
+            }
+            recalcMargin();
+        }
+
         function applyMarkupToAllVariants() {
             var pct = parseFloat((document.getElementById('modalAllVariantsMarkupPct') || {}).value || '100');
             if (isNaN(pct) || pct < 0) pct = 0;
@@ -2312,6 +2369,17 @@
             if (costBrl > 0) {
                 const newSale = costBrl * (1 + (percent / 100));
                 document.getElementById('modalSaleBrl').value = newSale.toFixed(2);
+                var allPctEl = document.getElementById('modalAllVariantsMarkupPct');
+                if (allPctEl) allPctEl.value = String(Math.round(percent));
+                if (variantCostsAreUniform()) {
+                    document.querySelectorAll('#modalVariantsPricingBody tr').forEach(function (tr) {
+                        var mkEl = tr.querySelector('.vp-markup');
+                        var saleEl = tr.querySelector('.vp-sale');
+                        var rowCost = parseBrlNumber((tr.querySelector('.vp-cost') || {}).value || '0');
+                        if (mkEl) mkEl.value = String(Math.round(percent));
+                        if (saleEl && rowCost > 0) saleEl.value = (rowCost * (1 + (percent / 100))).toFixed(2);
+                    });
+                }
                 recalcMargin();
             }
         }
