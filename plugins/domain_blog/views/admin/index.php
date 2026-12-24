@@ -53,7 +53,7 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                 <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">👁️ Leituras Humanas</div>
                 <?php if ($totalHumanViews > 0 || $totalOfferClicks > 0): ?>
-                    <form action="<?= $esc($baseUrl) ?>/admin/blog/metrics/reset" method="POST" style="margin: 0;" onsubmit="return confirm('Zerar todas as leituras e cliques registrados no Blog?');">
+                    <form action="<?= $esc($baseUrl) ?>/admin/blog/metrics/reset" method="POST" style="margin: 0;" onsubmit="return DomainBlogDialog.confirmForm(event, this, 'Zerar todas as leituras e cliques registrados no Blog?', { title: 'Zerar Visitas do Blog', confirmText: 'Sim, zerar', danger: true });">
                         <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
                         <button type="submit" title="Zerar contadores de visitas e cliques de teste" style="background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">🧹 Zerar Visitas</button>
                     </form>
@@ -169,7 +169,7 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                                     <?php endif; ?>
                                 </form>
                                 <a href="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/edit" style="color: #fbbf24; text-decoration: none; margin-right: 10px; font-weight: 700;">Editar</a>
-                                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/delete" method="POST" style="display: inline;" onsubmit="return confirm('Excluir este conteúdo permanentemente?');">
+                                <form action="<?= $esc($baseUrl) ?>/admin/blog/<?= (int)$p->id ?>/delete" method="POST" style="display: inline;" onsubmit="return DomainBlogDialog.confirmForm(event, this, 'Excluir este conteúdo permanentemente?', { title: 'Excluir Conteúdo', confirmText: 'Excluir', danger: true });">
                                     <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
                                     <button type="submit" style="background: transparent; border: none; color: #f87171; cursor: pointer; font-weight: 700;">Excluir</button>
                                 </form>
@@ -181,3 +181,4 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
         </table>
     </div>
 </div>
+<?php require __DIR__ . '/_modal_dialog.php'; ?>

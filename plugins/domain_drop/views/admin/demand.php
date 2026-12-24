@@ -115,15 +115,37 @@ $monthsNames = [
             </form>
         </div>
     </div>
+    <div id="ddDemandConfirmModal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.78); backdrop-filter:blur(4px); z-index:10050; align-items:center; justify-content:center; padding:16px;">
+        <div role="dialog" aria-modal="true" style="width:100%; max-width:440px; background:#111827; border:1px solid rgba(239,68,68,0.4); border-radius:14px; box-shadow:0 24px 60px rgba(0,0,0,0.65); overflow:hidden; color:#f8fafc;">
+            <div style="padding:15px 18px; border-bottom:1px solid rgba(255,255,255,0.08); font-weight:800; font-size:15px; color:#fca5a5;">⚠️ Confirmar Limpeza do Mês</div>
+            <div id="ddDemandConfirmText" style="padding:18px; font-size:13.5px; line-height:1.55; color:#cbd5e1;"></div>
+            <div style="padding:12px 18px 16px; display:flex; justify-content:flex-end; gap:10px; background:rgba(0,0,0,0.25);">
+                <button type="button" id="ddDemandConfirmCancel" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); color:#e2e8f0; padding:8px 14px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">Cancelar</button>
+                <button type="button" id="ddDemandConfirmOk" style="background:#ef4444; border:none; color:#fff; padding:8px 16px; border-radius:8px; font-size:13px; font-weight:800; cursor:pointer;">Sim, Zerar Mês</button>
+            </div>
+        </div>
+    </div>
     <script>
     function confirmClearDemandMonth(ev, form, period) {
-        var msg = '⚠️ EMERGÊNCIA: Deseja ZERAR todos os cliques, rankings e logs do Livro de Presença do mês ' + period + '? Esta ação não pode ser desfeita.';
+        ev.preventDefault();
+        var msg = 'Deseja ZERAR todos os cliques, rankings e logs do Livro de Presença do mês ' + period + '? Esta ação não pode ser desfeita.';
         if (window.MessageToast && typeof window.MessageToast.confirm === 'function') {
-            ev.preventDefault();
-            window.MessageToast.confirm(msg, function() { form.submit(); });
+            window.MessageToast.confirm(msg, { confirmText: 'Sim, Zerar Mês', danger: true }).then(function(ok) {
+                if (ok) form.submit();
+            });
             return false;
         }
-        return window.confirm(msg);
+        var modal = document.getElementById('ddDemandConfirmModal');
+        var txt = document.getElementById('ddDemandConfirmText');
+        var okBtn = document.getElementById('ddDemandConfirmOk');
+        var cancelBtn = document.getElementById('ddDemandConfirmCancel');
+        if (!modal || !txt || !okBtn || !cancelBtn) return false;
+        txt.textContent = msg;
+        modal.style.display = 'flex';
+        cancelBtn.onclick = function() { modal.style.display = 'none'; };
+        modal.onclick = function(e) { if (e.target === modal) modal.style.display = 'none'; };
+        okBtn.onclick = function() { modal.style.display = 'none'; form.submit(); };
+        return false;
     }
     </script>
 

@@ -1956,7 +1956,28 @@ async function handleAddToCartClick(btn) {
         var res = await sendAdd(false);
         var data = await res.json();
         if (res.status === 409 && data.code === 'scope_conflict') {
-            if (window.confirm((data.message || 'O carrinho possui itens de outra loja/tipo.') + '\n\nDeseja limpar o carrinho atual e adicionar este produto?')) {
+            var confirmReset = await new Promise(function (resolve) {
+                var overlay = document.createElement('div');
+                overlay.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.8);backdrop-filter:blur(4px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;';
+                var box = document.createElement('div');
+                box.style.cssText = 'width:100%;max-width:420px;background:#111827;border:1px solid rgba(240,208,96,0.4);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,0.7);overflow:hidden;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;';
+                var msgText = (data.message || 'O carrinho possui itens de outra loja/tipo.') + '\n\nDeseja limpar o carrinho atual e adicionar este produto?';
+                box.innerHTML =
+                    '<div style="padding:15px 18px;border-bottom:1px solid rgba(255,255,255,0.08);font-weight:800;font-size:15px;color:#F0D060;">🛒 Atualizar Carrinho</div>' +
+                    '<div style="padding:18px;font-size:13.5px;line-height:1.55;color:#cbd5e1;white-space:pre-line;"></div>' +
+                    '<div style="padding:12px 18px 16px;display:flex;justify-content:flex-end;gap:10px;background:rgba(0,0,0,0.25);">' +
+                        '<button type="button" data-act="cancel" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#e2e8f0;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">Cancelar</button>' +
+                        '<button type="button" data-act="ok" style="background:linear-gradient(135deg,#F0D060,#D4AF37);border:none;color:#0a0e17;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:800;cursor:pointer;">Limpar e Adicionar</button>' +
+                    '</div>';
+                box.children[1].textContent = msgText;
+                overlay.appendChild(box);
+                document.body.appendChild(overlay);
+                var close = function (val) { overlay.remove(); resolve(val); };
+                box.querySelector('[data-act="cancel"]').onclick = function () { close(false); };
+                box.querySelector('[data-act="ok"]').onclick = function () { close(true); };
+                overlay.onclick = function (ev) { if (ev.target === overlay) close(false); };
+            });
+            if (confirmReset) {
                 res = await sendAdd(true);
                 data = await res.json();
             }

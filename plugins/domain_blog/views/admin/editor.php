@@ -1184,9 +1184,13 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
         syncJson();
         ta.focus();
     };
-    window.wrapLink = function (i) {
-        const url = window.prompt('Cole a URL do link (https://... ou /produto/...):', 'https://');
-        if (!url) return;
+    window.wrapLink = async function (i) {
+        const url = await DomainBlogDialog.prompt('Cole a URL do link (https://... ou /produto/...):', 'https://', {
+            title: 'Inserir Link no Texto',
+            confirmText: 'Inserir Link',
+            placeholder: 'https://rachidd.com/produto/...'
+        });
+        if (!url || !url.trim()) return;
         window.wrapSel(i, '[', '](' + url.trim() + ')');
     };
     window.updFaq = function (i, qi, k, v) {
@@ -1513,7 +1517,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             showAiFeedback('Cole o JSON retornado pela IA na caixa de texto antes de importar.', false);
             return;
         }
-        if (blocks.length > 0 && !confirm('Substituir os blocos atuais no editor pelo Blueprint colado? (Nada será salvo no banco até você clicar em Salvar.)')) {
+        if (blocks.length > 0 && !(await DomainBlogDialog.confirm('Substituir os blocos atuais no editor pelo Blueprint colado? (Nada será salvo no banco até você clicar em Salvar.)', { title: 'Substituir Blocos', confirmText: 'Substituir', danger: true }))) {
             return;
         }
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Validando blocos...'; }
@@ -1555,7 +1559,7 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
             showAiFeedback('Cole o link completo do produto da sua loja antes de gerar.', false);
             return;
         }
-        if (blocks.length > 0 && !confirm('Substituir os blocos atuais no editor pelo novo rascunho gerado? (Nada será salvo no banco até você clicar em Salvar.)')) {
+        if (blocks.length > 0 && !(await DomainBlogDialog.confirm('Substituir os blocos atuais no editor pelo novo rascunho gerado? (Nada será salvo no banco até você clicar em Salvar.)', { title: 'Substituir Blocos', confirmText: 'Substituir', danger: true }))) {
             return;
         }
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando artigo...'; }
@@ -1598,3 +1602,4 @@ $sharedArticleCss = (string)(require dirname(__DIR__) . '/front/_article_styles.
     renderBlocks();
 })();
 </script>
+<?php require __DIR__ . '/_modal_dialog.php'; ?>
