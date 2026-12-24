@@ -320,6 +320,23 @@ final class PdoBlogPostRepository implements BlogPostRepositoryInterface, BlogPo
         $stmt->execute([':id' => $postId]);
     }
 
+    public function resetMetrics(?int $postId = null): int
+    {
+        $this->ensureSchema();
+        if ($postId !== null && $postId > 0) {
+            $stmt = $this->pdo->prepare(
+                'UPDATE blog_posts SET views_count = 0, offer_clicks_count = 0 WHERE id = :id'
+            );
+            $stmt->execute([':id' => $postId]);
+            return $stmt->rowCount();
+        }
+        $stmt = $this->pdo->prepare(
+            'UPDATE blog_posts SET views_count = 0, offer_clicks_count = 0 WHERE views_count > 0 OR offer_clicks_count > 0'
+        );
+        $stmt->execute();
+        return $stmt->rowCount();
+    }
+
     private function ensureSchema(): void
     {
         if ($this->schemaEnsured) {

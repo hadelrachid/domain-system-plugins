@@ -189,7 +189,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 categoryRepo: $runtime->make(BlogCategoryRepositoryInterface::class),
                 readingTime: $runtime->make(BlogReadingTimeCalculator::class),
                 dateFormatter: $runtime->make(BlogDateFormatter::class),
-                viewRenderer: $runtime->make(BlogViewRenderer::class)
+                viewRenderer: $runtime->make(BlogViewRenderer::class),
+                session: $runtime->getLink('core.session')
             );
         });
 
@@ -223,6 +224,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/blog/ai-settings/test', [BlogAdminController::class, 'testAiConnection'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/toggle-pause', [BlogAdminController::class, 'togglePause'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/{id}/delete', [BlogAdminController::class, 'delete'], 'domain_blog', ['admin']);
+            $router->addRoute('POST', '/admin/blog/metrics/reset', [BlogAdminController::class, 'resetMetrics'], 'domain_blog', ['admin']);
             $router->addRoute('GET', '/admin/blog/categories', [BlogAdminController::class, 'categories'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/categories/save', [BlogAdminController::class, 'saveCategory'], 'domain_blog', ['admin']);
             $router->addRoute('POST', '/admin/blog/categories/{id}/delete', [BlogAdminController::class, 'deleteCategory'], 'domain_blog', ['admin']);

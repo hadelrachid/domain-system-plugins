@@ -50,9 +50,17 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
     ?>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;">
         <div style="background: #141a22; border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 14px 16px;">
-            <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">👁️ Leituras Humanas</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">👁️ Leituras Humanas</div>
+                <?php if ($totalHumanViews > 0 || $totalOfferClicks > 0): ?>
+                    <form action="<?= $esc($baseUrl) ?>/admin/blog/metrics/reset" method="POST" style="margin: 0;" onsubmit="return confirm('Zerar todas as leituras e cliques registrados no Blog?');">
+                        <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                        <button type="submit" title="Zerar contadores de visitas e cliques de teste" style="background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">🧹 Zerar Visitas</button>
+                    </form>
+                <?php endif; ?>
+            </div>
             <div style="font-size: 24px; font-weight: 800; color: #7dd3fc; margin-top: 4px;"><?= number_format($totalHumanViews, 0, ',', '.') ?></div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Robôs e crawlers filtrados automaticamente</div>
+            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Robôs e visitas do admin filtrados automaticamente</div>
         </div>
         <div style="background: #141a22; border: 1px solid rgba(16,185,129,0.28); border-radius: 10px; padding: 14px 16px;">
             <div style="font-size: 11.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">🛒 Cliques nas Ofertas</div>

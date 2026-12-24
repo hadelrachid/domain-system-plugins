@@ -12,4 +12,6 @@ interface BlogPostMetricsRepositoryInterface
     public function incrementViews(int $postId): void;
 
     public function incrementOfferClicks(int $postId): void;
+
+    public function resetMetrics(?int $postId = null): int;
 }

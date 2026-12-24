@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_blog\Controllers;
 
 use DomainSystem\Core\Contracts\ResponseInterface;
+use DomainSystem\Core\Contracts\SessionManagerInterface;
 use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\ViewResponse;
@@ -35,7 +36,8 @@ final class BlogFrontController
         private readonly ?BlogCategoryRepositoryInterface $categoryRepo = null,
         ?BlogReadingTimeCalculator $readingTime = null,
         ?BlogDateFormatter $dateFormatter = null,
-        ?BlogViewRenderer $viewRenderer = null
+        ?BlogViewRenderer $viewRenderer = null,
+        private readonly ?SessionManagerInterface $session = null
     ) {
         $this->readingTime = $readingTime ?? new BlogReadingTimeCalculator();
         $this->dateFormatter = $dateFormatter ?? new BlogDateFormatter();
@@ -79,6 +81,14 @@ final class BlogFrontController
 
         $ua = trim((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
         if (BlogTrafficBotFilter::isBot($ua)) {
+            return new Response('', 204);
+        }
+
+        // Ignora visitas de revisão feitas pelo próprio administrador logado
+        $sessionRole = $this->session !== null
+            ? strtolower(trim((string)($this->session->get('role') ?? ($this->session->get('user_role') ?? ''))))
+            : '';
+        if ($sessionRole === 'admin') {
             return new Response('', 204);
         }
 

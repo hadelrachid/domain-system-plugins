@@ -15,6 +15,7 @@ use DomainSystem\Plugins\domain_blog\Contracts\BlogAiProviderTesterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogArticleGeneratorInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogBlueprintImporterInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogCategoryRepositoryInterface;
+use DomainSystem\Plugins\domain_blog\Contracts\BlogPostMetricsRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPostRepositoryInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\BlogPromptKitBuilderInterface;
 use DomainSystem\Plugins\domain_blog\Contracts\ProductContextProviderInterface;
@@ -668,6 +669,28 @@ final class BlogAdminController
 
         $this->repo->delete($id);
         $this->session->set('flash_success', "🗑️ Conteúdo #{$id} excluído.");
+        return Response::redirect($baseUrl . '/admin/blog');
+    }
+
+    public function resetMetrics(Request $request): ResponseInterface
+    {
+        $baseUrl = $this->resolveBaseUrl();
+        if (!$this->validateCsrf($request)) {
+            $this->session->set('flash_error', 'Token de segurança inválido.');
+            return Response::redirect($baseUrl . '/admin/blog');
+        }
+
+        $postId = (int)$request->input('post_id', 0);
+        if ($this->repo instanceof BlogPostMetricsRepositoryInterface) {
+            $this->repo->resetMetrics($postId > 0 ? $postId : null);
+            $this->session->set(
+                'flash_success',
+                $postId > 0
+                    ? '🧹 Métricas deste artigo zeradas com sucesso.'
+                    : '🧹 Todas as visitas e cliques do Blog foram zerados com sucesso!'
+            );
+        }
+
         return Response::redirect($baseUrl . '/admin/blog');
     }
 
