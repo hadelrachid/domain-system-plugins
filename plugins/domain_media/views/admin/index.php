@@ -117,6 +117,12 @@ $esc = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES |
             <button type="button" id="dmed-drain-stop-btn" style="display:none;background:#dc2626;color:#fff;border:none;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer;">
                 ⏹️ Parar
             </button>
+            <form method="POST" action="<?= $esc($baseUrl) ?>/admin/media/prune-orphans" class="dmed-async-form" data-loading-text="Aguarde... limpando mídias órfãs e arquivos .lock antigos" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
+                <button type="submit" class="dmed-action-btn" title="Remove arquivos WebP de produtos excluídos do catálogo e arquivos .lock com mais de 24h" style="background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer;transition:opacity 0.2s ease;">
+                    🧹 Limpar Mídias Órfãs
+                </button>
+            </form>
         </div>
         <div id="dmed-toast" class="dmed-toast" role="status" aria-live="polite">
             <span class="dmed-spinner" aria-hidden="true"></span>

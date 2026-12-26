@@ -239,6 +239,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             $router->addRoute('POST', '/admin/media/purge', [MediaAdminController::class, 'purgeCache'], 'domain_media', ['admin']);
             $router->addRoute('POST', '/admin/media/ingest', [MediaAdminController::class, 'runIngestBatch'], 'domain_media', ['admin']);
             $router->addRoute('POST', '/admin/media/sync-catalog', [MediaAdminController::class, 'syncCatalogAndIngest'], 'domain_media', ['admin']);
+            $router->addRoute('POST', '/admin/media/prune-orphans', [MediaAdminController::class, 'pruneOrphans'], 'domain_media', ['admin']);
         });
 
         // 5. Menu Administrativo

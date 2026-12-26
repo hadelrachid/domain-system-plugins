@@ -11,6 +11,7 @@ use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\ViewResponse;
 use DomainSystem\Plugins\domain_media\Contracts\MediaCacheServiceInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaConfigStoreInterface;
+use DomainSystem\Plugins\domain_media\Contracts\MediaGarbageCollectorInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaHostPolicyInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaIngestionServiceInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaUrlIndexInterface;
@@ -165,6 +166,47 @@ final class MediaAdminController
                 $enqueued,
                 $res['ready'],
                 $res['failed']
+            )
+        );
+        return new Response('', 302, ['Location' => $baseUrl . '/admin/media']);
+    }
+
+    public function pruneOrphans(Request $request): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+        if (!$this->ingestionService instanceof MediaGarbageCollectorInterface) {
+            $this->session->set('domain_media_flash_error', 'Serviço de limpeza de mídias órfãs indisponível.');
+            return new Response('', 302, ['Location' => $baseUrl . '/admin/media']);
+        }
+
+        $activeUrls = [];
+        if ($this->catalogUrlCollector !== null) {
+            foreach (($this->catalogUrlCollector)() as $entry) {
+                $url = is_array($entry) ? (string)($entry['url'] ?? '') : (is_string($entry) ? $entry : '');
+                if (trim($url) !== '') {
+                    $activeUrls[] = trim($url);
+                }
+            }
+        }
+
+        if ($activeUrls === []) {
+            $removedLocks = $this->ingestionService->pruneStaleLocks(86400);
+            $this->session->set(
+                'domain_media_flash_success',
+                sprintf('Nenhuma URL ativa retornada pelo catálogo (limpeza de imagens abortada por segurança). %d arquivo(s) .lock antigo(s) limpo(s).', $removedLocks)
+            );
+            return new Response('', 302, ['Location' => $baseUrl . '/admin/media']);
+        }
+
+        $res = $this->ingestionService->pruneOrphans($activeUrls);
+        $this->session->set(
+            'domain_media_flash_success',
+            sprintf(
+                '🧹 Limpeza concluída: %d mídia(s) órfã(s) removida(s), %d arquivo(s) WebP excluído(s) (%.2f MB liberados) e %d lock(s) antigo(s) limpo(s).',
+                $res['removed_assets'],
+                $res['removed_files'],
+                $res['freed_mb'],
+                $res['removed_locks']
             )
         );
         return new Response('', 302, ['Location' => $baseUrl . '/admin/media']);

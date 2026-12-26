@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_media\Services;
 
 use DomainSystem\Plugins\domain_media\Contracts\MediaAssetRepositoryInterface;
+use DomainSystem\Plugins\domain_media\Contracts\MediaGarbageCollectorInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaHostPolicyInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaIngestionServiceInterface;
 use DomainSystem\Plugins\domain_media\Contracts\MediaVariantGeneratorInterface;
@@ -17,7 +18,7 @@ use DomainSystem\Plugins\domain_media\Contracts\MediaVariantGeneratorInterface;
  * - Aplica SSRF IPv4+IPv6 + `CURLOPT_RESOLVE` DNS pinning, validação de magic bytes (`finfo`) e limite 5 MB.
  * - Entrega estática direta pelo LiteSpeed (~2 ms, zero PHP após ingestão!).
  */
-final class MediaIngestionService implements MediaIngestionServiceInterface
+final class MediaIngestionService implements MediaIngestionServiceInterface, MediaGarbageCollectorInterface
 {
     public const MAX_IMAGE_BYTES = 5242880; // 5 MB
     public const PUBLIC_REL_PREFIX = '/assets/media/products';
@@ -93,12 +94,112 @@ final class MediaIngestionService implements MediaIngestionServiceInterface
             }
         }
 
+        $this->pruneStaleLocks(86400);
+
         return [
             'processed' => $processed,
             'ready'     => $ready,
             'skipped'   => $skipped,
             'failed'    => $failed,
             'recovered' => $recovered,
+        ];
+    }
+
+    public function pruneStaleLocks(int $maxAgeSeconds = 86400): int
+    {
+        if (!is_dir($this->locksDir)) {
+            return 0;
+        }
+        $cutoff = time() - max(60, $maxAgeSeconds);
+        $removed = 0;
+        foreach (glob($this->locksDir . '/*.lock') ?: [] as $lockFile) {
+            if (!is_file($lockFile)) {
+                continue;
+            }
+            $mtime = @filemtime($lockFile);
+            if ($mtime === false || $mtime > $cutoff) {
+                continue;
+            }
+            $fp = @fopen($lockFile, 'r+');
+            if ($fp === false) {
+                continue;
+            }
+            $gotLock = @flock($fp, LOCK_EX | LOCK_NB);
+            if ($gotLock) {
+                @flock($fp, LOCK_UN);
+                fclose($fp);
+                if (@unlink($lockFile)) {
+                    $removed++;
+                }
+            } else {
+                fclose($fp);
+            }
+        }
+        return $removed;
+    }
+
+    public function pruneOrphans(array $activeUrls): array
+    {
+        $removedLocks = $this->pruneStaleLocks(86400);
+
+        $activeHashes = [];
+        foreach ($activeUrls as $url) {
+            $clean = trim((string)$url);
+            if ($clean !== '') {
+                $activeHashes[substr(hash('sha256', $clean), 0, 24)] = true;
+            }
+        }
+
+        // Guarda de segurança: nunca limpa mídias se o coletor do catálogo veio vazio (evita wipe acidental)
+        if ($activeHashes === [] || !method_exists($this->assetRepo, 'listAllAssets') || !method_exists($this->assetRepo, 'deleteBySourceHashes')) {
+            return [
+                'removed_assets' => 0,
+                'removed_files'  => 0,
+                'freed_mb'       => 0.0,
+                'removed_locks'  => $removedLocks,
+            ];
+        }
+
+        $allAssets = $this->assetRepo->listAllAssets();
+        $orphanHashes = [];
+        $removedFiles = 0;
+        $freedBytes = 0;
+        $publicRoot = dirname($this->publicDir, 3);
+
+        foreach ($allAssets as $asset) {
+            if (isset($activeHashes[$asset->sourceHash]) || $asset->status === 'processing') {
+                continue;
+            }
+            $orphanHashes[] = $asset->sourceHash;
+            foreach ([$asset->originalPath, $asset->galleryPath, $asset->thumbPath] as $relPath) {
+                if (!is_string($relPath) || trim($relPath) === '' || !str_starts_with($relPath, self::PUBLIC_REL_PREFIX . '/')) {
+                    continue;
+                }
+                $fullPath = $publicRoot . $relPath;
+                if (is_file($fullPath)) {
+                    $size = (int)@filesize($fullPath);
+                    if (@unlink($fullPath)) {
+                        $removedFiles++;
+                        $freedBytes += $size;
+                    }
+                }
+            }
+            unset(
+                $this->staticProbeCache[$asset->sourceHash . '|thumb'],
+                $this->staticProbeCache[$asset->sourceHash . '|gallery'],
+                $this->staticProbeCache[$asset->sourceHash . '|original']
+            );
+        }
+
+        $removedAssets = $orphanHashes !== []
+            ? (int)$this->assetRepo->deleteBySourceHashes($orphanHashes)
+            : 0;
+
+        return [
+            'removed_assets' => $removedAssets,
+            'removed_files'  => $removedFiles,
+            'freed_mb'       => round($freedBytes / (1024 * 1024), 2),
+            'removed_locks'  => $removedLocks,
         ];
     }
 

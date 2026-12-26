@@ -288,6 +288,56 @@ final class PdoMediaAssetRepository implements MediaAssetRepositoryInterface
         return $ids;
     }
 
+    /**
+     * Lista todos os registros de mídia armazenados para varredura de Garbage Collection.
+     *
+     * @return list<MediaAssetDto>
+     */
+    public function listAllAssets(): array
+    {
+        $stmt = $this->pdo->query('SELECT * FROM domain_media_assets ORDER BY id ASC');
+        if ($stmt === false) {
+            return [];
+        }
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            if (is_array($row)) {
+                $out[] = $this->hydrate($row);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Remove em lote os registros de mídia órfãos e seus vínculos de produto.
+     *
+     * @param list<string> $hashes
+     */
+    public function deleteBySourceHashes(array $hashes): int
+    {
+        $clean = array_values(array_unique(array_filter(array_map(
+            static fn ($h): string => strtolower(trim((string)$h)),
+            $hashes
+        ), static fn (string $h): bool => $h !== '')));
+
+        if ($clean === []) {
+            return 0;
+        }
+
+        $removed = 0;
+        foreach (array_chunk($clean, 100) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $delLinks = $this->pdo->prepare("DELETE FROM domain_media_asset_links WHERE source_hash IN ({$placeholders})");
+            $delLinks->execute($chunk);
+
+            $delAssets = $this->pdo->prepare("DELETE FROM domain_media_assets WHERE source_hash IN ({$placeholders})");
+            $delAssets->execute($chunk);
+            $removed += $delAssets->rowCount();
+        }
+
+        return $removed;
+    }
+
     private function linkProduct(string $sourceHash, string $productId, string $now): void
     {
         if ($sourceHash === '' || $productId === '') {
