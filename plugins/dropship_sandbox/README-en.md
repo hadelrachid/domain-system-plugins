@@ -1,8 +1,8 @@
-# Dropship Sandbox (`v1.1.1`) — Domain-System OS Plugin
+# Dropship Sandbox (`v1.1.2`) — Domain-System OS Plugin
 
 > Official isolated staging & Circuit Breaker plugin for **[Domain-System OS](https://github.com/hadelrachid/domain-system)** (`DomainDrop` + `DomainCommerce`).
 
-## ✨ Key Capabilities (`v1.1.1`)
+## ✨ Key Capabilities (`v1.1.2`)
 - **Two Explicit Operation Modes:**
   - **`SANDBOX_FULL`:** end-to-end simulation with zero real charges using `SandboxPaymentGateway` via the `commerce.resolve_gateway` hook.
   - **`LIVE_PAYMENT_TEST`:** validates live production payment flows under a strict safety cap (**R$ 5.00**) via `commerce.checkout.before_process`.

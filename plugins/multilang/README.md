@@ -2,7 +2,7 @@
 
 > Plugin oficial **Multi-Idioma (`PT-BR / ES-ES / EN-US`)** e **Multi-Moeda (`BRL / EUR / USD / GBP`)** para o **[Domain-System OS](https://github.com/hadelrachid/domain-system)**.
 
-## Recursos (`v1.0.0`)
+## Recursos (`v1.1.1`)
 - **Arquitetura Ring 3 (SOLID):** zero acoplamento rígido; expõe o link oficial `core.i18n` (`MultilangManagerInterface`) e o filtro `theme.layout.data` (`$layoutData['i18n']`).
 - **Presets 1-Clique no Painel (`/admin/multilang`):**
   - 🇧🇷 **Brasil (`pt-BR` / `BRL` / `R$ 1.250,00`)**

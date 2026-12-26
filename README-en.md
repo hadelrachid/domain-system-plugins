@@ -1,85 +1,42 @@
 # Domain-System Plugins Hub 🚀
 
-> Central directory, official catalog, and curated distribution channel for **[Domain-System OS (CockPit)](https://github.com/hadelrachid/domain-system)** extensions.
+> Central catalog, official directory, and curated stability channel for **[Domain-System OS (CockPit)](https://github.com/hadelrachid/domain-system)** extensions.
 
-This repository serves as the **Central Hub and Official Stability Channel** of the ecosystem:
+1. **Independent Lifecycle:** Each plugin has its own dedicated GitHub repository for rapid evolution, testing, and granular versioning.
+2. **Certified Production Releases:** Releases published in this hub represent **stable, tested, production-ready** packages validated by our full `1,200+` test suite.
 
-1. **Agile & Independent Development:** Every plugin maintains its own dedicated GitHub repository for rapid iteration, testing, and granular lifecycle control.
-2. **Curated Official Channel:** Releases published on this aggregator repository represent **stable, validated, and certified** packages tested alongside corresponding Core OS releases.
-
-All plugins are distributed under the **MIT** license and require **Domain-System OS** to run.
+All modules are distributed under the **MIT** license and require **Domain-System OS**.
 
 ---
 
-## 📊 Plugin Matrix & Development Status
+## 📊 Plugin Matrix & Current Versions (December 2026)
 
-| Plugin / Module | Dedicated Repository | Current Status | Stable Version | Core Focus |
+| Plugin / Module | Dedicated Repository | Status | Stable Version | Core Focus |
 | :--- | :--- | :---: | :---: | :--- |
-| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ✅ Stable & Certified | `v2.12.3` | Hybrid **Dropshipping (Official AliExpress API) + Own Physical Inventory (`OWN_*`)** engine with automatic stock decrement, 1-click official-API price sync (zero scraping), controllable "Was / Now" promotional discounts, configurable storefront departments, Demand Intelligence with Human vs SEO Bot separation, 2-leg disputes + RMA, and 1-click Mercado Pago refunds. |
-| **Store Customizer** | [hadelrachid/store_customizer](https://github.com/hadelrachid/store_customizer) | ✅ Stable & Certified | `v1.0.2` | **White-Label Brand Identity** panel for `FlexTheme` + `DomainDrop` stores: configure store name, tagline, logo, favicon, OpenGraph card, colors, Light/Dark mode, top bar, Hero, custom header links, WhatsApp, social links, Google Tag (`GTM-*`/`G-*`), and footer at `/admin/store-customizer` with zero code. |
-| **DomainBlog** | [hadelrachid/domain_blog](https://github.com/hadelrachid/domain_blog) | ✅ Stable & Certified | `v1.1.1` | **Editorial Magazine Portal, Reviews & Block-Based Landing Pages** (OCP + `domain_blog.blocks.register` hook): visual block editor with dedicated Categories (`/blog/categoria/{slug}`), **Product Offer Card with `#fragment`-safe UTM**, **FAQ with Schema.org `FAQPage`**, XSS/HY093 hardening, pagination, related posts, and automatic `/sitemap.xml` integration. |
-| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ✅ Stable & Certified | `v2.10.7` | E-commerce and multi-gateway checkout engine (Mercado Pago Pix/Card + absolute webhooks + 1-click Refunds API + transactional `commerce_refunds` ledger, InfinitePay, PayPal Orders v2, Stripe `rk_live_`), real-time merchant email alerts with live SMTP test, and atomic Outbox/Reconciler. |
-| **Dropship Sandbox** | [hadelrachid/dropship_sandbox](https://github.com/hadelrachid/dropship_sandbox) | ✅ Stable & Certified | `v1.1.1` | Isolated staging & Circuit Breaker plugin for `DomainDrop` + `DomainCommerce`: explicit `SANDBOX_FULL` (zero real charges) and `LIVE_PAYMENT_TEST` (R$ 5.00 cap) modes, atomic `flock` persistence, `SANDBOX_*` catalog isolation, and end-to-end tracking simulator. |
-| **DomainMarketplace** | [hadelrachid/marketplace](https://github.com/hadelrachid/marketplace) | ✅ Stable & Certified | `v1.0.2` | Official **Plugins & Themes Store** inside CockPit (`/admin/plugins/store` & `/admin/themes/store`) with 1-click install, Zero-Trust SHA-256 verification, bidirectional Themes Panel sync, automatic dependency resolution, and promotional banners. |
-| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Stable & Certified | `v2.9.16` | Search engine optimization (SEO), 4-pillar Lighthouse audits via PageSpeed API v5 (100/100/100/100 Mobile / 100 Desktop), full `1200×630` OpenGraph cards, `/sitemap.xml`, `/robots.txt`, Google Shopping feed, and 301/302 redirects. |
-| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Stable & Certified | `v2.8.14` | Frontend CMS engine with Full Site Editing (FSE), 14 modular blocks, visual Drag & Drop editor, and decoupled theme support. |
-| **Academy LMS** | [hadelrachid/academy](https://github.com/hadelrachid/academy) | ✅ Stable & Certified | `v2.8.6` | Full e-learning platform with courses, modules, multimedia player, PDF viewer, and student certificates. |
-| **RachidD Analytics** | [hadelrachid/analytics](https://github.com/hadelrachid/analytics) | ✅ Stable & Certified | `v2.8.6` | Privacy-first real-time traffic monitoring and native dashboard metrics without third-party tracking scripts. |
-| **Online Radio** | [hadelrachid/radio_online](https://github.com/hadelrachid/radio_online) | ✅ Stable & Certified | `v2.8.6` | Live streaming audio player widget integrated into layout bars and dashboard themes. |
-| **Clock Widget** | [hadelrachid/clock_widget](https://github.com/hadelrachid/clock_widget) | ✅ Stable & Certified | `v2.8.6` | Customizable digital clock widget for CockPit header bars and admin dashboards. |
-| **DomainMultiLang** | [hadelrachid/multilang](https://github.com/hadelrachid/multilang) | 🚧 In Development | `Roadmap` | Automatic **Multi-Language (`PT / EN / ES`)** & **Multi-Currency (`BRL / USD / EUR`)** internationalization with country/browser detection, cached catalog translations, and `hreflang` SEO. |
+| **DomainDrop** | [hadelrachid/domain_drop](https://github.com/hadelrachid/domain_drop) | ✅ Stable & Certified | `v2.24.1` | Hybrid **AliExpress Dropshipping (OAuth2 + Auto Pay + 6h Tracking Cron) + Own Inventory (`OWN_*`)**: per-variant pricing toggle, Supplier Health Sentinel + Blog auto-pause bridge, 3-unit order cap, 4 transactional emails with delivery countdown, mobile-responsive `/minha-conta`, **unified +18 Age Gate**, and MCP tools. |
+| **DomainBlog** | [hadelrachid/domain_blog](https://github.com/hadelrachid/domain_blog) | ✅ Stable & Certified | `v2.10.1` | Editorial Portal, **Public-Utility Reviews & Block Landing Pages** (OCP): **native Human Views + Offer Clicks + CTR (%)** with bot filtering & admin exclusion, auto-pause bridge with `DomainDrop`, **shared +18 Age Gate**, multi-provider AI, MCP tools, and zero native `confirm()`/`prompt()` dialogs. |
+| **DomainMedia** | [hadelrachid/domain_media](https://github.com/hadelrachid/domain_media) | ✅ Stable & Certified | `v2.1.0` | **Proactive Ingestion, WebP Variants (`thumb`/`gallery`/`original`) & Direct LiteSpeed Static Delivery** (~2 ms, zero PHP): IPv4/IPv6 anti-SSRF + DNS pinning, per-hash locks, **automatic stale `.lock` hygiene (>24h)**, and **Orphan Media Garbage Collector** (`/admin/media`). |
+| **DomainCommerce** | [hadelrachid/commerce](https://github.com/hadelrachid/commerce) | ✅ Stable & Certified | `v2.11.7` | Multi-item cart, unified checkout (Mercado Pago Pix/Card + 1-click Refunds API, InfinitePay, PayPal Orders v2, Stripe), server-side 3-unit dropship limit, fail-closed stock guard, merchant alerts, Outbox/Reconciler, and `commerce_get_order_status` MCP tool. |
+| **DomainMCP** | [hadelrachid/domain_mcp](https://github.com/hadelrachid/domain_mcp) | ✅ Stable & Certified | `v1.1.3` | Native **MCP Server (JSON-RPC 2.0 over Streamable HTTP `POST /api/mcp`)** for shared PHP hosting: connects **Antigravity, Claude Desktop, and Cursor** with SHA-256 scoped tokens, rate limiting, JSONL audit trail, and financial Hard-Deny. |
+| **SEO & Theme Engine** | [hadelrachid/seo](https://github.com/hadelrachid/seo) | ✅ Stable & Certified | `v2.9.28` | Technical SEO, Lighthouse PageSpeed API v5 audits, OpenGraph `1200×630`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/feed/google-shopping.xml`, `media.resolve_url` hook, and 301/302 redirects. |
+| **DomainMultiLang** | [hadelrachid/multilang](https://github.com/hadelrachid/multilang) | ✅ Stable & Certified | `v1.1.1` | **Multi-Language (`PT-BR / ES-ES / EN-US`)** and **Multi-Currency (`BRL / EUR / USD / GBP`)** with 1-click presets, auto-detection, and DB translation cache (`core.i18n`). |
+| **Store Customizer** | [hadelrachid/store_customizer](https://github.com/hadelrachid/store_customizer) | ✅ Stable & Certified | `v1.0.2` | **White-Label Branding Panel** for `FlexTheme` + `DomainDrop` storefronts (`/admin/store-customizer`). |
+| **Dropship Sandbox** | [hadelrachid/dropship_sandbox](https://github.com/hadelrachid/dropship_sandbox) | ✅ Stable & Certified | `v1.1.2` | Isolated staging Circuit Breaker (`SANDBOX_FULL` & `LIVE_PAYMENT_TEST` with R$ 5.00 cap), `flock` persistence, and E2E tracking simulator. |
+| **DomainMarketplace** | [hadelrachid/marketplace](https://github.com/hadelrachid/marketplace) | ✅ Stable & Certified | `v1.0.2` | Built-in **Plugin & Theme Marketplace** with 1-click SHA-256 Zero-Trust installation. |
+| **FlexTheme & Builder** | [hadelrachid/flextheme](https://github.com/hadelrachid/flextheme) | ✅ Stable & Certified | `v2.8.15` | Full Site Editing (FSE) visual engine with decoupled theme support (`rachidd_store`, `dropstore_theme`). |
+| **RachidD Analytics** | [hadelrachid/analytics](https://github.com/hadelrachid/analytics) | ✅ Stable & Certified | `v2.8.7` | Native, privacy-first real-time analytics without third-party scripts. |
+| **Academy LMS** | [hadelrachid/academy](https://github.com/hadelrachid/academy) | ✅ Stable & Certified | `v2.8.6` | Full LMS platform with courses, modules, multimedia player, PDF reader, and certification. |
+| **Rádio Online** | [hadelrachid/radio_online](https://github.com/hadelrachid/radio_online) | ✅ Stable & Certified | `v2.8.6` | Live audio streaming player & widget integrated into layouts. |
+| **Clock Widget** | [hadelrachid/clock_widget](https://github.com/hadelrachid/clock_widget) | ✅ Stable & Certified | `v2.8.6` | Customizable digital clock widget for CockPit headers and dashboards. |
 
 ---
 
-## 🏆 Production-Certified E-Commerce & Dropshipping Solution
+## 🚀 Installation
 
-The two flagship engines powering the **Online Dropshipping Store** have achieved full production stability following a comprehensive SOLID architectural audit, strict SSL/CSRF hardening, and 100% automated test coverage:
-
-* **[DomainDrop (`v2.12.3`)](https://github.com/hadelrachid/domain_drop):** Hybrid **Dropshipping + Own Physical Inventory (`OWN_*`)** engine, automated curation via `ProductAssemblyLine`, official-API price sync (zero scraping), controllable "Was / Now" discounts, configurable departments, Human vs SEO Bot Demand Intelligence, 2-leg disputes + RMA, and 1-click Mercado Pago refunds.
-* **[Store Customizer (`v1.0.2`)](https://github.com/hadelrachid/store_customizer):** Zero-code White-Label Brand Identity panel for `dropstore_theme` (logo, colors, light/dark mode, menus, hero, WhatsApp, and social links).
-* **[DomainBlog (`v1.1.1`)](https://github.com/hadelrachid/domain_blog):** Editorial Magazine Portal, Reviews & Block-Based Landing Pages (OCP) with Categories (`/blog/categoria/{slug}`), Schema.org (`Article` + `FAQPage`), automatic sitemap, and `#fragment`-safe UTM product offer cards.
-* **[DomainCommerce (`v2.10.7`)](https://github.com/hadelrachid/commerce):** High-performance storefront checkout (100/100/100/100 Mobile & 100 Desktop on Google PageSpeed), instant settlement via Mercado Pago (Pix + Refunds API + transactional `commerce_refunds` ledger), InfinitePay, PayPal Orders v2, and Stripe (`rk_live_`), real-time merchant email alerts, and atomic Outbox/Reconciler.
-* **[Dropship Sandbox (`v1.1.1`)](https://github.com/hadelrachid/dropship_sandbox):** Isolated staging Circuit Breaker with explicit `SANDBOX_FULL` and `LIVE_PAYMENT_TEST` modes, atomic `flock` persistence, and tracking simulator.
-
----
-
-## 🏛️ Consolidated & Stable Releases
-
-Whenever a Core OS milestone is achieved, this repository compiles and attaches to the **[Releases](https://github.com/hadelrachid/domain-system-plugins/releases)** tab a curated bundle of `.zip` packages that have passed full integration test suites, guaranteeing stability for production environments.
-
----
-
-## 🔬 Code Exploration & Architecture (Ring 3)
-
-All modules adhere to Domain-System's **Ring 3 (User/Module Space)** architecture:
-
-* **Kernel Decoupling:** Plugins communicate exclusively through interfaces (`Contracts/`) and the secure runtime (`OsRuntimeInterface`).
-* **Circuit Breaker Protection:** If a plugin encounters an unhandled exception, the OS Circuit Breaker disarms the faulted component to protect host availability.
-* **Self-Contained Migrations:** Schema changes are automated and kept within each plugin's `migrations/` directory.
-
-To clone and study the code:
-```bash
-# Example: clone the dropshipping engine
-git clone https://github.com/hadelrachid/domain_drop.git
-
-# Example: clone the e-commerce engine
-git clone https://github.com/hadelrachid/commerce.git
-```
-
----
-
-## 🚀 How to Import and Install in Domain-System (CockPit)
-
-1. Download the stable `.zip` bundle from the **Releases** section of this repository or from the individual plugin repository.
-2. Log in to your **Domain-System** administration panel at `/admin`.
-3. In the sidebar menu, select **Modules (Plugins)**.
-4. Click the **Add New** button at the top of the page.
-5. Select the downloaded `.zip` file and click **Install Now**.
-6. The system unpacks the files into `src/Plugins/{slug}`, executes migrations, and registers extension hooks.
-7. Click **Activate** to finalize.
+Install in 1 click from **Admin → Plugins → Marketplace** or upload any `.zip` from **[Releases](https://github.com/hadelrachid/domain-system-plugins/releases)** with automatic SHA-256 integrity verification.
 
 ---
 
 ## 📄 License
 
-All plugins are released under the **MIT** license. See the [LICENSE](LICENSE) file for more details.
+All modules are distributed under the **MIT** license. See [LICENSE](LICENSE).

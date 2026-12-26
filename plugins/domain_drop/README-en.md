@@ -1,61 +1,40 @@
-# DomainDrop (`v2.12.3`)
+# DomainDrop (`v2.24.1`)
 
 > Official **Stable & Certified** extension for the **[Domain-System OS](https://github.com/hadelrachid/domain-system)** ecosystem.
 
-Hybrid **International Dropshipping (Official AliExpress API) + Own Physical Inventory (`OWN_*`)** engine built on **SOLID** architecture, featuring dynamic pricing, configurable storefront departments, Human vs SEO Bot Demand Intelligence, and Google Merchant Listings compliance.
+Hybrid **International Dropshipping (Official AliExpress API + Auto Pay) + Own Physical Inventory (`OWN_*`)** engine built with **SOLID** architecture, per-variant pricing, Supplier Health Sentinel, unified +18 Age Gate, Demand Intelligence, and full post-sale fulfillment pipeline.
 
 ---
 
-## ✨ Key Features (`v2.12.3`)
+## ✨ Key Features (`v2.24.1`)
 
-- **Hybrid Mode: Dropshipping + Own Physical Inventory (`OWN_*`):**
-  - Create own-inventory physical products directly in the admin panel, automatic stock decrement on `payment.approved` with auto-pause at zero, AliExpress API dispatch isolation for `OWN_*`, and visual own-stock badges.
-- **Configurable Storefront Departments:**
-  - Enable or disable specific categories in settings to immediately update storefront menus and filters.
-- **Google Merchant Listings & SEO (`seo v2.9.16`):**
-  - Schema.org `Product` with BR CDC 7-day return policy (`FreeReturn`), `OfferShippingDetails`, brand/GTIN/MPN, and strictly real customer reviews.
-
-- **SOLID Architecture & Assembly Line (`ProductAssemblyLine`):**
-  - Modular catalog mining and normalization pipeline (`CandidateNormalizationStation`, `CatalogPackagingStation`, `LinkProductScraperService`).
-  - Admin controllers decomposed by Single Responsibility Principle (SRP): `DropshipOAuthAdminController`, `DropshipMediaAdminController`, and `DropshipOrderAdminController`, coordinated via a backwards-compatible Façade in `DropshipAdminController`.
-- **Official AliExpress Integration (OAuth2 + ISV App):**
-  - HMAC-signed OAuth2 state validation, token lifecycle management, live stock/SKU lookup, and strict SSL peer verification (`CURLOPT_SSL_VERIFYPEER => true`).
-- **Rich Product Variants & Storefront Experience:**
-  - Full support for **Electrical Voltage** variants (`127V`, `220V`, `Bivolt`, etc.), alongside Sizes and Colors.
-  - **SEO-Editable Title & Subtitle** optimized for Google Ads & organic search without impacting supplier SKU binding at checkout.
-  - **Pre-Checkout Purchase Notices** (e.g., max units per buyer limits).
-  - **Markdown Specifications & AliExpress-Style Interactive Tabs:** Support for technical spec tables, included items, and tabbed storefront navigation (*Reviews*, *Details*, *Overview*, *Store*, and *You may also like*).
-- **Modern UX & Performance:**
-  - Unified **`MessageToast`** notification system with non-blocking glassmorphism confirmation modals (`MessageToast.confirm()`), eliminating 100% of native browser `alert()` and `confirm()` dialogs.
-  - Instant pricing & margin persistence via **AJAX (`JsonResponse`)** without page reloads.
+- **Hybrid Mode: AliExpress Dropshipping + Own Inventory (`OWN_*`):**
+  - Native own-stock product registration (`📦 + Produto Próprio`), atomic stock deduction (`flock` + idempotency), 5-stage manual fulfillment flow (`Paid → Processing → Shipped → In Transit → Delivered`), and automatic AliExpress dispatch blocking for `OWN_*` items.
+- **Official AliExpress Integration (OAuth2 + Auto Pay + Tracking):**
+  - Hardened OAuth2 refresh (`flock` + 5-min cooldown + `expire_time` normalization), `aliexpress.ds.order.create` + **Auto Pay** with ASCII address/CPF/phone normalization, fail-closed live stock guard, and strict **3-unit max limit** per dropship order.
+  - **Unified 6-hour Canonical Cron (`bin/sync_tracking.php`)** syncing AliExpress/Cainiao tracking and draining the transactional notification outbox with atomic claim + `120s` lease recovery.
+- **Transactional Email Conveyor & Mobile Customer Account:**
+  - 4 independent idempotent emails (*Payment Approved*, *Confirmed / Preparing*, *Shipped with Tracking*, *Delivered*) featuring a Gmail/Outlook-compatible 4-step progress bar and **Dispatch Window & Delivery Countdown** card.
+  - Fully responsive `/minha-conta` with stacked mobile cards and expandable 5-stage vertical tracking drawer.
+- **Per-Variant Pricing & Supplier Health Sentinel:**
+  - Clean price modal with **Per-Variant Pricing** toggle (uniform pricing for apparel, individual Cost / Markup % / Sale table for multi-capacity tech) + 1-click `ID #... 📋` copy badge.
+  - Chunked **Supplier Health Sentinel** with live progress bar and decoupled events (`domain_drop.product.unavailable` / `domain_drop.product.available`) that auto-pause/resume linked **DomainBlog** reviews.
+- **Unified +18 Age Gate (Lingerie & Sex Shop):**
+  - `AdultContentClassifier` with shared +18 modal verification across storefront AJAX switches, `/sexshop`, `/moda-intima?sub=intima`, blurred `+18` catalog cards, and `/produto/{slug}` pages (`<meta name="rating" content="adult">`).
+- **Zero Native Browser Dialogs & MCP Tools:**
+  - 100% modern system modals / `MessageToast` (zero native `alert()`/`confirm()`).
+  - Official read-only/editorial MCP tools (`catalog_*`, `domain_drop_get_tracking`, `domain_drop_get_dispatch_status`).
 
 ---
 
 ## 📌 Requirements
 
-- **Domain-System OS (CockPit)** version 2.9 or higher.
-- **PHP 8.2+** with native `pdo`, `curl`, `json`, and `zip` extensions enabled (zero external dependencies).
-- **DomainCommerce (`v2.10.7+`)** for multi-gateway checkout settlement (Pix, Cards, PayPal, Stripe).
-
----
-
-## 🚀 Installation Guide for Domain-System (CockPit)
-
-1. Download the `domain_drop.zip` distribution bundle from the [Releases](https://github.com/hadelrachid/domain-system-plugins/releases/latest) page.
-2. Log in to your Domain-System administration dashboard (`/admin`).
-3. From the main sidebar menu, select **Modules (Plugins)**.
-4. Click the **Add New** button at the top of the screen.
-5. Choose the downloaded `domain_drop.zip` file and click **Install Now**.
-6. Domain-System OS will verify the SHA-256 signature, unpack the files into `src/Plugins/domain_drop`, run migrations, and register the plugin hooks immediately.
-
----
-
-## ⚙️ Upgrades
-
-When a new stable version is released, your Domain-System CockPit admin board highlights the upgrade and provides one-click atomic installation with SHA-256 verification.
+- **Domain-System OS (CockPit)** v2.9+.
+- **PHP 8.2+** (`pdo`, `curl`, `json`, `zip`).
+- **DomainCommerce (`v2.11.7+`)** for Pix, Card, PayPal, and Stripe checkout.
 
 ---
 
 ## 📄 License
 
-This software is released under the **MIT** License. See the [LICENSE](LICENSE) file for details.
+Distributed under the **MIT** license. See [LICENSE](LICENSE).

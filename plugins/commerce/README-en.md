@@ -1,55 +1,32 @@
-# DomainCommerce (`v2.10.7`)
+# DomainCommerce (`v2.11.7`)
 
 > Official **Stable & Certified** extension for the **[Domain-System OS](https://github.com/hadelrachid/domain-system)** ecosystem.
 
-Decoupled e-commerce engine, multi-gateway checkout, and financial settlement core built with **SOLID** architecture and zero external PHP dependencies.
+Decoupled e-commerce engine, multi-item cart, unified checkout, and multi-gateway payment settlement built with **SOLID** architecture and zero external dependencies.
 
 ---
 
-## ✨ Key Features (`v2.10.7`)
+## ✨ Key Features (`v2.11.7`)
 
 - **Multi-Gateway Payment Settlement:**
-  - **Mercado Pago:** Instant Pix (in-page QR Code & Copy-Paste), Credit Cards up to 12x, Boleto, Checkout Pro, and **1-click Refunds API** with transactional `commerce_refunds` ledger (`FOR UPDATE` + idempotency), HMAC Webhook Secret (`x-signature`), and live credential diagnostics.
-  - **InfinitePay, PayPal & Stripe:** Official PayPal Orders v2, Stripe (`rk_live_`), and InfinitePay integrations with enforced SSL peer/host verification (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`).
-  - **Affiliate Webhooks:** Idempotent webhook processing for Hotmart, Eduzz, Monetizze, and ClickBank.
-- **📧 Real-Time Merchant Sales Email Alerts:**
-  - Instant email alerts to any configured inbox (e.g. Gmail) on every **checkout attempt** (pending Pix/checkout or declined payment) and every **approved sale** (with direct admin order/dispatch links).
-  - Built-in SMTP configuration (Hostinger SSL `465`, Gmail STARTTLS `587`, or `.env` fallback) plus a live **Test Send & Receive** button with unique confirmation codes (`TEST-XXXXXX`).
-- **Financial Security & SOLID Design:**
-  - **100% Server-Side Pricing:** Totals, quantities, and shipping are computed strictly on the backend — tamper-proof against client-side payload manipulation.
-  - **Typed & Idempotent Webhooks:** `WebhookController` with typed `CommerceSettingsInterface` injection, amount mismatch protection, duplicate-event idempotency, and disabled-gateway guards.
-  - **IDOR & CSRF Hardening:** Strict order-ownership checks (`canAccessOrder`) and constant-time CSRF validation (`hash_equals()`).
-- **Event-Driven Ecosystem Bridge:**
-  - Decoupled integration with **DomainDrop** (physical/dropshipping orders) and **Academy LMS** (automated student enrollment) via `payment.approved` and `payment.refunded` events.
-- **High Performance:**
-  - Ultra-lightweight package (pure native PHP 8.2), engineered to preserve **100% Mobile / 100% Desktop** Google PageSpeed scores.
+  - **Mercado Pago:** Instant Pix (QR Code + Copy-and-Paste), Credit Card, Boleto, Checkout Pro, **1-click Refunds API** with transactional `commerce_refunds` ledger, and HMAC webhook signature validation.
+  - **InfinitePay, PayPal & Stripe:** Official PayPal Orders v2, Stripe, and InfinitePay integrations with strict SSL verification.
+  - **Affiliate Webhooks:** Idempotent Hotmart, Eduzz, Monetizze, and ClickBank webhooks.
+- **Multi-Item Cart & Server-Side Enforcement:**
+  - 100% server-side pricing, variant, shipping, and **3-unit max dropship order limit** validation (HTTP 422) plus fail-closed live stock guard before checkout.
+- **Merchant Alerts, Fulfillment Reconciler & MCP Tool:**
+  - Instant merchant email alerts, atomic fulfillment Outbox/Reconciler, and read-only MCP tool (`commerce_get_order_status`, zero PII).
+- **Event-Driven Integration:**
+  - Decoupled integration with **DomainDrop** and **Academy LMS** via `payment.approved` and `payment.refunded` events.
 
 ---
 
 ## 📌 Requirements
 
-- **Domain-System OS (CockPit)** version 2.9 or higher.
-- **PHP 8.2+** with native `pdo`, `curl`, `json`, and `zip` extensions enabled.
-
----
-
-## 🚀 Installation Guide for Domain-System (CockPit)
-
-1. Download the `commerce.zip` distribution bundle from the [Releases](https://github.com/hadelrachid/domain-system-plugins/releases/latest) page.
-2. Log in to your Domain-System administration dashboard (`/admin`).
-3. From the main sidebar menu, select **Modules (Plugins)**.
-4. Click the **Add New** button at the top of the screen.
-5. Choose the downloaded `commerce.zip` file and click **Install Now**.
-6. Configure your payment gateway keys under **E-commerce → Settings** (`/admin/commerce/settings`).
-
----
-
-## ⚙️ Upgrades
-
-When a new stable version is released, your Domain-System CockPit admin board highlights the upgrade and provides one-click atomic installation with SHA-256 verification.
+- **Domain-System OS (CockPit)** v2.9+ and **PHP 8.2+** (`pdo`, `curl`, `json`, `zip`).
 
 ---
 
 ## 📄 License
 
-This software is released under the **MIT** License. See the [LICENSE](LICENSE) file for details.
+Distributed under the **MIT** license. See [LICENSE](LICENSE).

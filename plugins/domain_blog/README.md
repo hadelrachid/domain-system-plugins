@@ -1,10 +1,27 @@
-# DomainBlog (`domain_blog` `v1.4.0`)
+# DomainBlog (`v2.10.1`)
 
-Plugin Ring 3 de **Blog, Reviews e Landing Pages em Blocos** para o **DomainSystem** (ideal para marketing de conteúdo e subdomínios dedicados como `https://blog.rachidd.com/`).
+> Portal Editorial, Reviews de Utilidade Pública e Landing Pages em Blocos (OCP) para o **[Domain-System OS](https://github.com/hadelrachid/domain-system)**.
 
-## Recursos
-- **Editor Visual por Blocos (OCP):** Parágrafo, Subtítulo (`H2–H4`), Imagem com legenda, **Card de Oferta de Produto com UTM automático**, Prós & Contras, **FAQ com Schema.org `FAQPage`**, e Banner CTA de Landing Page.
-- **Rotas Públicas:** `/blog`, `/blog/categoria/{slug}`, `/blog/{slug}` e `/lp/{slug}`.
-- **Extensibilidade OCP:** outros plugins podem registrar novos `ContentBlockRendererInterface` via evento `domain_blog.blocks.register`.
-- **SEO & Sitemap Automático:** integra-se ao hook `seo.sitemap.collect` do `DomainSEO` e emite JSON-LD (`Article` / `WebPage` + `FAQPage`).
-- **Zero HTML cru no banco:** blocos persistidos como JSON estruturado (`ContentBlockDto[]`) e escapados na renderização.
+---
+
+## ✨ Principais Recursos (`v2.10.1`)
+
+- **Editor Visual por Blocos (OCP — Zero HTML cru no banco):**
+  - Suporte a Índice (`toc`), Parágrafo Markdown (com normalização automática de `\n`), Subtítulos (`H2–H4`), Carrossel de Imagens (`image_carousel`), Tabela técnica (`table`), Passo a Passo (`steps`), Alertas (`callout`), **Card de Oferta blindado com preço ao vivo + UTM (`product_offer`)**, Prós & Contras, Veredito com notas (`review_verdict`), **FAQ com Schema.org `FAQPage`**, Bloco de Afiliados e Banner CTA.
+  - Extensível via hook `domain_blog.blocks.register`.
+- **Medidor Nativo de Leituras Humanas, Cliques nas Ofertas & CTR (%):**
+  - Beacon first-party (`POST /api/blog/{id}/event`) compatível com mobile (`URLSearchParams` + `fetch keepalive`), filtro automático de robôs/crawlers (`BlogTrafficBotFilter`), exclusão automática de visitas do administrador logado (`SessionManagerInterface`), cards KPI no `/admin/blog` e botão **🧹 Zerar Visitas**.
+- **Ponte Automática com o DomainDrop (Auto-Pausa de Artigos):**
+  - Ouve os eventos `domain_drop.product.unavailable` e `domain_drop.product.available`: se o produto vinculado (`linked_product_id` ou bloco `product_offer`) ficar fora do ar no fornecedor, o artigo publicado é pausado automaticamente (e reativado quando voltar, sem nunca tocar em rascunhos).
+- **Age Gate (+18) Compartilhado com a Loja:**
+  - `BlogAdultContentClassifier` detecta categorias/tags `+18` (*Lingeries & Sex Shop*), borra capas com selo `🔞 +18` na home `/blog` (Hero, grade e seções por categoria) e exige confirmação 18+ compartilhada (`age_verified_18`) com o `DomainDrop`.
+- **Assistente IA Multi-Provedor + Plugues MCP (`DomainMCP`):**
+  - Geração via Gemini, DeepSeek, ChatGPT, Claude ou Modo Zero-API (Prompt Kit + Importer) e ferramentas MCP (`blog_list_posts`, `blog_get_post`, `blog_create_draft` estritamente em rascunho, `blog_update_draft`, `blog_toggle_pause`).
+- **UX Moderna & SEO Automático:**
+  - Zero `confirm()`/`prompt()` nativos do navegador (`DomainBlogDialog` dark-glass), acessibilidade de leitura (Claro/Escuro/Alto Contraste + A-/A/A+), JSON-LD (`Article`, `BreadcrumbList`, `FAQPage`) e integração automática ao `/sitemap.xml`.
+
+---
+
+## 📄 Licença
+
+Distribuído sob a licença **MIT**.

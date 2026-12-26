@@ -1,4 +1,4 @@
-# SEO & Theme Engine (`v2.9.14`)
+# SEO & Theme Engine (`v2.9.28`)
 
 > Extensao oficial para o ecossistema **[Domain-System OS](https://github.com/hadelrachid/domain-system)**.
 
