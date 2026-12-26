@@ -242,24 +242,24 @@ $catalogHeading = isset($catalogHeading) && trim((string)$catalogHeading) !== ''
     ?>
     <?php if ($isAdultSection): ?>
         <meta name="rating" content="adult">
-        <div id="ageGateModal" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.92); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(10px); padding: 16px;">
-            <div role="dialog" aria-modal="true" style="background: #0f172a; border: 1px solid rgba(239,68,68,0.55); border-radius: 16px; padding: 28px 24px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.85);">
-                <div style="font-size: 42px; margin-bottom: 12px;">🔞</div>
-                <h2 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin: 0 0 10px 0;">Conteúdo Exclusivo para Maiores de 18 Anos</h2>
-                <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.55; margin: 0 0 22px 0;">
-                    Esta seção de <strong>Lingeries &amp; Sex Shop</strong> destina-se exclusivamente a maiores de 18 anos. Você confirma ter 18 anos ou mais para continuar?
-                </p>
-                <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                    <button type="button" id="btnConfirmAge18" style="background: #ef4444; color: #fff; border: none; padding: 11px 20px; border-radius: 9px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
-                        Sim, tenho 18+ anos
-                    </button>
-                    <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/loja" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; padding: 11px 18px; border-radius: 9px; text-decoration: none; font-size: 0.9rem; font-weight: 700;">
-                        Não, voltar à Loja
-                    </a>
-                </div>
+    <?php endif; ?>
+    <div id="ageGateModal" data-auto-open="<?= $isAdultSection ? '1' : '0' ?>" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.92); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(10px); padding: 16px;">
+        <div role="dialog" aria-modal="true" style="background: #0f172a; border: 1px solid rgba(239,68,68,0.55); border-radius: 16px; padding: 28px 24px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.85);">
+            <div style="font-size: 42px; margin-bottom: 12px;">🔞</div>
+            <h2 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin: 0 0 10px 0;">Conteúdo Exclusivo para Maiores de 18 Anos</h2>
+            <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.55; margin: 0 0 22px 0;">
+                Esta seção de <strong>Lingeries &amp; Sex Shop</strong> destina-se exclusivamente a maiores de 18 anos. Você confirma ter 18 anos ou mais para continuar?
+            </p>
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                <button type="button" id="btnConfirmAge18" style="background: #ef4444; color: #fff; border: none; padding: 11px 20px; border-radius: 9px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
+                    Sim, tenho 18+ anos
+                </button>
+                <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/loja" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; padding: 11px 18px; border-radius: 9px; text-decoration: none; font-size: 0.9rem; font-weight: 700;">
+                    Não, voltar à Loja
+                </a>
             </div>
         </div>
-    <?php endif; ?>
+    </div>
 
 </div>
 
@@ -386,7 +386,9 @@ window.filterCatalogDynamically = function(url, updateUrl, shouldScroll) {
             }
 
             if (window.initAgeGateModal) {
-                window.initAgeGateModal();
+                var catLower = String(data.selectedCategory || '').toLowerCase();
+                var isAdultAjax = /(sex ?shop|lingerie|intima|íntima|uso especial|adulto|\+18|18\+|erotic|sensual)/i.test(catLower);
+                window.initAgeGateModal(isAdultAjax);
             }
         }
     })
@@ -396,17 +398,35 @@ window.filterCatalogDynamically = function(url, updateUrl, shouldScroll) {
     })
     .finally(function() {
         stage.style.opacity = '1';
-        stage.style.pointerEvents = '';
+        var gate = document.getElementById('ageGateModal');
+        if (!gate || gate.style.display !== 'flex') {
+            stage.style.pointerEvents = '';
+        }
     });
 };
 
-window.initAgeGateModal = function() {
+window.initAgeGateModal = function(forceAdultSection) {
     var modal = document.getElementById('ageGateModal');
     var btnConfirm = document.getElementById('btnConfirmAge18');
     var stage = document.getElementById('storeDynamicStage');
     var verified = false;
     try { verified = localStorage.getItem('age_verified_18') === 'true'; } catch(e) {}
-    if (modal && !verified) {
+    function unblurAdultCards() {
+        document.querySelectorAll('[data-adult-blur="1"]').forEach(function(img) {
+            img.style.filter = '';
+        });
+    }
+    if (verified) {
+        unblurAdultCards();
+        if (modal) modal.style.display = 'none';
+        if (stage) {
+            stage.style.filter = '';
+            stage.style.pointerEvents = '';
+        }
+        return;
+    }
+    var shouldOpen = Boolean(forceAdultSection) || (modal && modal.getAttribute('data-auto-open') === '1');
+    if (modal && shouldOpen) {
         modal.style.display = 'flex';
         if (stage) {
             stage.style.filter = 'blur(14px)';
@@ -417,12 +437,15 @@ window.initAgeGateModal = function() {
             btnConfirm.addEventListener('click', function() {
                 try { localStorage.setItem('age_verified_18', 'true'); } catch(e) {}
                 modal.style.display = 'none';
+                unblurAdultCards();
                 if (stage) {
                     stage.style.filter = '';
                     stage.style.pointerEvents = '';
                 }
             });
         }
+    } else if (stage) {
+        stage.style.filter = '';
     }
 };
 

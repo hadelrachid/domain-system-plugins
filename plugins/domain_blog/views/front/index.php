@@ -156,11 +156,15 @@ $isAdultListing = BlogAdultContentClassifier::isAdultCategory((string)$activeCat
         $fDate = $dateFormatter->formatPublishedBr($featuredPost->publishedAt ?? $featuredPost->createdAt);
         $fMins = $readingTime->estimateMinutes($featuredPost);
         $fCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath($featuredPost->coverImageUrl);
+        $fIsAdult = BlogAdultContentClassifier::isAdultPost($featuredPost);
         ?>
         <article class="dblog-hero">
             <?php if ($fCover !== ''): ?>
-                <a href="<?= $esc($fUrl) ?>" class="dblog-hero-media">
-                    <img src="<?= $esc($fCover) ?>" alt="<?= $esc($featuredPost->title) ?>" width="640" height="400" fetchpriority="high" decoding="async">
+                <a href="<?= $esc($fUrl) ?>" class="dblog-hero-media" style="position: relative;">
+                    <img src="<?= $esc($fCover) ?>" alt="<?= $esc($featuredPost->title) ?>" width="640" height="400" fetchpriority="high" decoding="async"<?= $fIsAdult ? ' data-adult-blur="1" style="filter: blur(14px);"' : '' ?>>
+                    <?php if ($fIsAdult): ?>
+                        <span data-adult-badge="1" style="position: absolute; top: 12px; right: 12px; background: rgba(239,68,68,0.92); color: #fff; font-size: 11.5px; font-weight: 800; padding: 4px 10px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,0.4);">🔞 +18</span>
+                    <?php endif; ?>
                 </a>
             <?php endif; ?>
             <div class="dblog-hero-body">
@@ -254,11 +258,15 @@ $isAdultListing = BlogAdultContentClassifier::isAdultCategory((string)$activeCat
                     $spUrl = $baseUrl . '/blog/' . $sp->slug;
                     $spDate = $dateFormatter->formatPublishedBr($sp->publishedAt ?? $sp->createdAt);
                     $spCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath($sp->coverImageUrl);
+                    $spIsAdult = BlogAdultContentClassifier::isAdultPost($sp);
                     ?>
                     <article class="dblog-card">
                         <?php if ($spCover !== ''): ?>
-                            <a href="<?= $esc($spUrl) ?>" class="dblog-card-media">
-                                <img src="<?= $esc($spCover) ?>" alt="<?= $esc($sp->title) ?>" width="480" height="270" loading="lazy" decoding="async">
+                            <a href="<?= $esc($spUrl) ?>" class="dblog-card-media" style="position: relative;">
+                                <img src="<?= $esc($spCover) ?>" alt="<?= $esc($sp->title) ?>" width="480" height="270" loading="lazy" decoding="async"<?= $spIsAdult ? ' data-adult-blur="1" style="filter: blur(12px);"' : '' ?>>
+                                <?php if ($spIsAdult): ?>
+                                    <span data-adult-badge="1" style="position: absolute; top: 10px; right: 10px; background: rgba(239,68,68,0.92); color: #fff; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,0.4);">🔞 +18</span>
+                                <?php endif; ?>
                             </a>
                         <?php endif; ?>
                         <div class="dblog-card-body">

@@ -52,17 +52,22 @@
             $promoPct = $hasPromo ? (int)round((1 - ($p->salePriceBrl / $refPrice)) * 100) : 0;
             $isAboveFold = (($page ?? 1) === 1 && $cardIdx <= 4);
             $imgLoadAttr = $isAboveFold ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+            $pIsAdultCard = \DomainSystem\Plugins\domain_drop\Services\Storefront\AdultContentClassifier::isAdultProduct($p);
             ?>
             <article class="store-card">
                 <!-- Image Box -->
                 <div class="store-card-img-box" style="position: relative; width: 100%; height: 230px; background: #0c0f12; overflow: hidden;">
                     <a href="<?= htmlspecialchars($productUrl) ?>">
                         <?php if (!empty($p->mainImageUrl)): ?>
-                            <img src="<?= htmlspecialchars($p->mainImageUrl) ?>" alt="<?= htmlspecialchars($p->title) ?>" width="400" height="230" decoding="async" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=600&auto=format&fit=crop&q=80';" <?= $imgLoadAttr ?> style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s ease;" onmouseover="this.style.transform='scale(1.06)'" onmouseout="this.style.transform='scale(1)'">
+                            <img src="<?= htmlspecialchars($p->mainImageUrl) ?>" alt="<?= htmlspecialchars($p->title) ?>" width="400" height="230" decoding="async" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=600&auto=format&fit=crop&q=80';" <?= $imgLoadAttr ?><?= $pIsAdultCard ? ' data-adult-blur="1"' : '' ?> style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s ease;<?= $pIsAdultCard ? ' filter: blur(14px);' : '' ?>" onmouseover="this.style.transform='scale(1.06)'" onmouseout="this.style.transform='scale(1)'">
                         <?php else: ?>
                             <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 36px;">📦</div>
                         <?php endif; ?>
                     </a>
+
+                    <?php if ($pIsAdultCard): ?>
+                        <span style="position: absolute; bottom: 10px; right: 10px; background: rgba(239,68,68,0.92); color: #fff; padding: 3px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.45);">🔞 +18</span>
+                    <?php endif; ?>
 
                     <?php if (!empty($p->category)): ?>
                         <span style="position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); color: #fff; padding: 3px 8px; border-radius: 5px; font-size: 10px; font-weight: 700; border: none;">
