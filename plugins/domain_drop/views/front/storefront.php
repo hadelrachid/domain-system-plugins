@@ -164,6 +164,7 @@ $catalogHeading = isset($catalogHeading) && trim((string)$catalogHeading) !== ''
 
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; justify-content: flex-end;">
             <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/moda-intima" style="padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; background: rgba(236,72,153,0.14); color: #f472b6; border: 1px solid rgba(236,72,153,0.35); white-space: nowrap;">👗 Moda &amp; Íntima</a>
+            <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/sexshop" style="padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; background: rgba(239,68,68,0.14); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); white-space: nowrap;">🔞 Lingeries &amp; Sex Shop (+18)</a>
             <!-- Combobox Principal de Categorias (Atualiza o Palco Dinâmico sem recarregar a página!) -->
             <?php
             $taxonomyRegistry = new \DomainSystem\Plugins\domain_drop\Services\CategoryTaxonomyService();
@@ -234,20 +235,26 @@ $catalogHeading = isset($catalogHeading) && trim((string)$catalogHeading) !== ''
         <?php include __DIR__ . '/stage.php'; ?>
     </div>
 
-    <?php if (!empty($dedicatedSection) && $dedicatedSection === 'sexshop'): ?>
-        <div id="ageGateModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
-            <div style="background: #0f172a; border: 1px solid rgba(239,68,68,0.5); border-radius: 14px; padding: 28px; max-width: 440px; width: 90%; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.8);">
-                <div style="font-size: 40px; margin-bottom: 12px;">🔞</div>
-                <h2 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin: 0 0 10px 0;">Conteúdo Adulto (+18)</h2>
-                <p style="color: #94a3b8; font-size: 0.88rem; line-height: 1.5; margin: 0 0 20px 0;">
-                    Esta seção destina-se exclusivamente a maiores de 18 anos em conformidade com as diretrizes e legislação brasileira. Você confirma ter mais de 18 anos?
+    <?php
+    $isAdultSection = (!empty($dedicatedSection) && $dedicatedSection === 'sexshop')
+        || (!empty($dedicatedSub) && in_array($dedicatedSub, ['intima', 'masculina'], true))
+        || \DomainSystem\Plugins\domain_drop\Services\Storefront\AdultContentClassifier::isAdultCategory((string)($selectedCategory ?? ''));
+    ?>
+    <?php if ($isAdultSection): ?>
+        <meta name="rating" content="adult">
+        <div id="ageGateModal" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.92); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(10px); padding: 16px;">
+            <div role="dialog" aria-modal="true" style="background: #0f172a; border: 1px solid rgba(239,68,68,0.55); border-radius: 16px; padding: 28px 24px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.85);">
+                <div style="font-size: 42px; margin-bottom: 12px;">🔞</div>
+                <h2 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin: 0 0 10px 0;">Conteúdo Exclusivo para Maiores de 18 Anos</h2>
+                <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.55; margin: 0 0 22px 0;">
+                    Esta seção de <strong>Lingeries &amp; Sex Shop</strong> destina-se exclusivamente a maiores de 18 anos. Você confirma ter 18 anos ou mais para continuar?
                 </p>
-                <div style="display: flex; gap: 10px; justify-content: center;">
-                    <button type="button" id="btnConfirmAge18" style="background: #ef4444; color: #fff; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 700; cursor: pointer;">
-                        Sim, sou maior de 18 anos
+                <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                    <button type="button" id="btnConfirmAge18" style="background: #ef4444; color: #fff; border: none; padding: 11px 20px; border-radius: 9px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
+                        Sim, tenho 18+ anos
                     </button>
-                    <a href="<?= $baseUrl ?>/loja" style="background: rgba(255,255,255,0.08); color: #cbd5e1; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-size: 0.88rem;">
-                        Sair
+                    <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/loja" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; padding: 11px 18px; border-radius: 9px; text-decoration: none; font-size: 0.9rem; font-weight: 700;">
+                        Não, voltar à Loja
                     </a>
                 </div>
             </div>
@@ -396,13 +403,24 @@ window.filterCatalogDynamically = function(url, updateUrl, shouldScroll) {
 window.initAgeGateModal = function() {
     var modal = document.getElementById('ageGateModal');
     var btnConfirm = document.getElementById('btnConfirmAge18');
-    if (modal && !localStorage.getItem('age_verified_18')) {
+    var stage = document.getElementById('storeDynamicStage');
+    var verified = false;
+    try { verified = localStorage.getItem('age_verified_18') === 'true'; } catch(e) {}
+    if (modal && !verified) {
         modal.style.display = 'flex';
+        if (stage) {
+            stage.style.filter = 'blur(14px)';
+            stage.style.pointerEvents = 'none';
+        }
         if (btnConfirm && !btnConfirm.dataset.boundAgeGate) {
             btnConfirm.dataset.boundAgeGate = '1';
             btnConfirm.addEventListener('click', function() {
-                localStorage.setItem('age_verified_18', 'true');
+                try { localStorage.setItem('age_verified_18', 'true'); } catch(e) {}
                 modal.style.display = 'none';
+                if (stage) {
+                    stage.style.filter = '';
+                    stage.style.pointerEvents = '';
+                }
             });
         }
     }

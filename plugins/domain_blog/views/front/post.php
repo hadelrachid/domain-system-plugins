@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 $ogType = $post->type === 'landing_page' ? 'website' : 'article';
+$isAdultPost = \DomainSystem\Plugins\domain_blog\Services\BlogAdultContentClassifier::isAdultPost($post);
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $articleCss = (string)(require __DIR__ . '/_article_styles.php');
 ?>
@@ -233,3 +234,43 @@ $articleCss = (string)(require __DIR__ . '/_article_styles.php');
     <?php endif; ?>
 })();
 </script>
+<?php if ($isAdultPost): ?>
+<meta name="rating" content="adult">
+<div id="dblogAgeGateModal" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.94); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(12px); padding: 16px;">
+    <div role="dialog" aria-modal="true" style="background: #0f172a; border: 1px solid rgba(239,68,68,0.55); border-radius: 16px; padding: 28px 24px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.85); color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;">
+        <div style="font-size: 42px; margin-bottom: 12px;">🔞</div>
+        <h2 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin: 0 0 10px 0;">Review Exclusivo para Maiores de 18 Anos</h2>
+        <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.55; margin: 0 0 22px 0;">
+            Este guia/review aborda produtos de <strong>Lingerie / Sex Shop</strong> e destina-se exclusivamente a maiores de 18 anos. Você confirma ter 18 anos ou mais?
+        </p>
+        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+            <button type="button" id="dblogConfirmAge18" style="background: #ef4444; color: #fff; border: none; padding: 11px 20px; border-radius: 9px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
+                Sim, tenho 18+ anos
+            </button>
+            <a href="<?= $esc($baseUrl . '/blog') ?>" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; padding: 11px 18px; border-radius: 9px; text-decoration: none; font-size: 0.9rem; font-weight: 700;">
+                Não, voltar ao Blog
+            </a>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var modal = document.getElementById('dblogAgeGateModal');
+    var btn = document.getElementById('dblogConfirmAge18');
+    var page = document.getElementById('dblogPostPage');
+    var verified = false;
+    try { verified = localStorage.getItem('age_verified_18') === 'true'; } catch(e) {}
+    if (modal && !verified) {
+        modal.style.display = 'flex';
+        if (page) { page.style.filter = 'blur(16px)'; page.style.pointerEvents = 'none'; }
+        if (btn) {
+            btn.addEventListener('click', function () {
+                try { localStorage.setItem('age_verified_18', 'true'); } catch(e) {}
+                modal.style.display = 'none';
+                if (page) { page.style.filter = ''; page.style.pointerEvents = ''; }
+            });
+        }
+    }
+})();
+</script>
+<?php endif; ?>

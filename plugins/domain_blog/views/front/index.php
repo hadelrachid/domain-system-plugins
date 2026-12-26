@@ -19,9 +19,11 @@ declare(strict_types=1);
  * @var \DomainSystem\Plugins\domain_blog\Services\BlogDateFormatter $dateFormatter
  * @var string $baseUrl
  */
+use DomainSystem\Plugins\domain_blog\Services\BlogAdultContentClassifier;
 use DomainSystem\Plugins\domain_blog\Services\BlogUrlSanitizer;
 
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+$isAdultListing = BlogAdultContentClassifier::isAdultCategory((string)$activeCategory);
 ?>
 <style>
     .dblog-page-bg { background: #0b0f17; color: #f8fafc; min-height: 70vh; width: 100%; }
@@ -191,11 +193,15 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
                 $pDate = $dateFormatter->formatPublishedBr($p->publishedAt ?? $p->createdAt);
                 $pMins = $readingTime->estimateMinutes($p);
                 $pCover = BlogUrlSanitizer::sanitizeHttpOrLocalPath($p->coverImageUrl);
+                $pIsAdult = BlogAdultContentClassifier::isAdultPost($p);
                 ?>
-                <article class="dblog-card">
+                <article class="dblog-card<?= $pIsAdult ? ' dblog-card-adult' : '' ?>">
                     <?php if ($pCover !== ''): ?>
-                        <a href="<?= $esc($pUrl) ?>" class="dblog-card-media">
-                            <img src="<?= $esc($pCover) ?>" alt="<?= $esc($p->title) ?>" width="480" height="270" loading="lazy" decoding="async">
+                        <a href="<?= $esc($pUrl) ?>" class="dblog-card-media" style="position: relative;">
+                            <img src="<?= $esc($pCover) ?>" alt="<?= $esc($p->title) ?>" width="480" height="270" loading="lazy" decoding="async"<?= $pIsAdult ? ' data-adult-blur="1" style="filter: blur(12px);"' : '' ?>>
+                            <?php if ($pIsAdult): ?>
+                                <span data-adult-badge="1" style="position: absolute; top: 10px; right: 10px; background: rgba(239,68,68,0.92); color: #fff; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,0.4);">🔞 +18</span>
+                            <?php endif; ?>
                         </a>
                     <?php endif; ?>
                     <div class="dblog-card-body">
@@ -269,3 +275,50 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
     <?php endforeach; ?>
 </div>
 </div>
+<?php if ($isAdultListing): ?>
+<meta name="rating" content="adult">
+<div id="dblogCatAgeGateModal" style="display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.94); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(12px); padding: 16px;">
+    <div role="dialog" aria-modal="true" style="background: #0f172a; border: 1px solid rgba(239,68,68,0.55); border-radius: 16px; padding: 28px 24px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.85); color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;">
+        <div style="font-size: 42px; margin-bottom: 12px;">🔞</div>
+        <h2 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin: 0 0 10px 0;">Categoria Exclusiva para Maiores de 18 Anos</h2>
+        <p style="color: #cbd5e1; font-size: 0.9rem; line-height: 1.55; margin: 0 0 22px 0;">
+            Esta seção do Blog reúne análises e guias sobre <strong>Lingeries &amp; Sex Shop (+18)</strong>. Você confirma ter 18 anos ou mais para acessar?
+        </p>
+        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+            <button type="button" id="dblogCatConfirmAge18" style="background: #ef4444; color: #fff; border: none; padding: 11px 20px; border-radius: 9px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
+                Sim, tenho 18+ anos
+            </button>
+            <a href="<?= $esc($baseUrl . '/blog') ?>" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; padding: 11px 18px; border-radius: 9px; text-decoration: none; font-size: 0.9rem; font-weight: 700;">
+                Não, voltar ao Blog
+            </a>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+<script>
+(function () {
+    var verified = false;
+    try { verified = localStorage.getItem('age_verified_18') === 'true'; } catch(e) {}
+    function unblurCards() {
+        document.querySelectorAll('[data-adult-blur="1"]').forEach(function (img) {
+            img.style.filter = '';
+        });
+    }
+    if (verified) {
+        unblurCards();
+        return;
+    }
+    var modal = document.getElementById('dblogCatAgeGateModal');
+    var btn = document.getElementById('dblogCatConfirmAge18');
+    if (modal) {
+        modal.style.display = 'flex';
+        if (btn) {
+            btn.addEventListener('click', function () {
+                try { localStorage.setItem('age_verified_18', 'true'); } catch(e) {}
+                modal.style.display = 'none';
+                unblurCards();
+            });
+        }
+    }
+})();
+</script>
