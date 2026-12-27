@@ -88,15 +88,18 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'U
                 </div>
 
                 <div>
-                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Usuário SMTP (E-mail autenticado) *</label>
-                    <input type="email" name="smtp_user" required value="<?= $e($config['smtp_user'] ?? '') ?>" placeholder="contato@rachidd.com" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                    <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">Usuário SMTP (E-mail ou Login) *</label>
+                    <input type="text" name="smtp_user" required value="<?= $e($config['smtp_user'] ?? '') ?>" placeholder="contato@rachidd.com" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
                 </div>
 
                 <div>
                     <label style="display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">
                         Senha SMTP <?= !empty($config['has_password']) ? '<span style="color:#6ee7b7;">(🔒 salva e criptografada — deixe em branco para manter)</span>' : '*' ?>
                     </label>
-                    <input type="password" name="smtp_pass" autocomplete="new-password" placeholder="<?= !empty($config['has_password']) ? '•••••••••••• (mantida)' : 'Senha da conta de e-mail' ?>" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px;">
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <input id="dm_smtp_pass" type="password" name="smtp_pass" autocomplete="new-password" placeholder="<?= !empty($config['has_password']) ? '•••••••••••• (mantida)' : 'Senha da conta de e-mail' ?>" style="width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 42px 8px 10px; border-radius: 6px; font-size: 13px;">
+                        <button type="button" id="dm_toggle_pass_btn" onclick="toggleDomainMailPass()" aria-label="Mostrar ou ocultar senha" title="Mostrar ou ocultar senha" style="position: absolute; right: 6px; background: transparent; border: none; color: #94a3b8; font-size: 16px; cursor: pointer; padding: 4px 6px; line-height: 1;">👁️</button>
+                    </div>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
@@ -204,6 +207,20 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'U
 </div>
 
 <script>
+function toggleDomainMailPass() {
+    var inp = document.getElementById('dm_smtp_pass');
+    var btn = document.getElementById('dm_toggle_pass_btn');
+    if (!inp || !btn) return;
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '🙈';
+        btn.title = 'Ocultar senha';
+    } else {
+        inp.type = 'password';
+        btn.textContent = '👁️';
+        btn.title = 'Mostrar senha';
+    }
+}
 function applyMailPreset(provider, host, port, enc) {
     var p = document.getElementById('dm_provider');
     var h = document.getElementById('dm_host');

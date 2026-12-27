@@ -1,7 +1,7 @@
 {
     "name": "domain_mail",
     "slug": "domain_mail",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "Rachid",
     "description": "Motor central de comunicação SMTP autenticado (Hostinger, Gmail, Brevo, Resend e SMTP personalizado) com criptografia AES-256-GCM da senha, presets em 1 clique, disparo de teste ao vivo e monitor global de envios para todo o DomainSystem.",
     "display_name": "DomainMail",

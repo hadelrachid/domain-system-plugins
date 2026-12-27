@@ -94,10 +94,12 @@ final class MailConfigStore implements MailConfigStoreInterface
         if (is_string($encoded)) {
             $tmp = $this->configPath . '.tmp.' . bin2hex(random_bytes(4));
             if (@file_put_contents($tmp, $encoded, LOCK_EX) !== false) {
+                @chmod($tmp, 0600);
                 if (!@rename($tmp, $this->configPath)) {
                     @unlink($tmp);
                     @file_put_contents($this->configPath, $encoded, LOCK_EX);
                 }
+                @chmod($this->configPath, 0600);
             }
         }
 
