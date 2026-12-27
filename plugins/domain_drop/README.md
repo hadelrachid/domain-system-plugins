@@ -1,4 +1,4 @@
-# DomainDrop (`v2.24.1`)
+# DomainDrop (`v2.24.3`)
 
 > Extensão oficial **Estável e Homologada** para o ecossistema **[Domain-System OS](https://github.com/hadelrachid/domain-system)**.
 
@@ -6,12 +6,13 @@ Motor híbrido de **Dropshipping Internacional (API Oficial AliExpress + Auto Pa
 
 ---
 
-## ✨ Principais Recursos (`v2.24.1`)
+## ✨ Principais Recursos (`v2.24.3`)
 
 - **Modo Híbrido: Dropshipping AliExpress + Estoque Próprio (`OWN_*`):**
   - Cadastro de produtos próprios direto pelo painel (`📦 + Produto Próprio`), baixa automática de estoque (`flock` + idempotência), fluxo manual de 5 etapas (`Pago → Processando → Enviado → Em Trânsito → Entregue`) e bloqueio automático de despacho AliExpress para itens `OWN_*`.
 - **Integração Oficial AliExpress (OAuth2 + Auto Pay + Rastreamento):**
   - Autenticação OAuth2 com trava `flock`, cooldown de 5 min e normalização de `expire_time`; criação de pedido + **Auto Pay** (`aliexpress.ds.order.create`) com normalização ASCII de endereços/CPF/DDD; guarda de estoque ao vivo (*fail-closed*) e limite máximo de **3 unidades por pedido dropship**.
+  - **Contrato formal de rastreamento (`AliExpressOrderTrackingReaderInterface`):** consulta primária obrigatória via **`aliexpress.ds.order.tracking.get`** (`ae_order_id` + `language` → `mail_no` + `detail_node_list`), fallback oficial via `aliexpress.trade.ds.order.get` e fallback legado `aliexpress.ds.order.get`.
   - **Cron canônico unificado (6h)** (`bin/sync_tracking.php`) que sincroniza rastreios AliExpress/Cainiao e drena a outbox de notificações com claim atômico e `lease_until` (120s).
 - **Esteira de E-mails Transacionais & Experiência Mobile do Cliente:**
   - 4 e-mails independentes e idempotentes (*Pagamento Aprovado*, *Confirmado/Em Separação*, *Enviado com Rastreio* e *Entregue*) com barra visual de 4 etapas e quadro **Cronograma & Previsão do Pedido** (prazo de postagem + contagem regressiva estimada).

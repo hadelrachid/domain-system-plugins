@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DomainSystem\Plugins\domain_drop\Services\Tracking;
 
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderTrackingReaderInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\TrackingProviderInterface;
 use DomainSystem\Plugins\domain_drop\Services\AbstractTrackingContainer;
 use Throwable;
@@ -43,9 +44,10 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
         $providerOrderId = trim((string)$shipment['provider_order_id']);
         $carrier = trim((string)($shipment['carrier'] ?? '')) ?: 'CAINIAO_STANDARD';
 
-        // Prioridade 1: Endpoint oficial IOP `aliexpress.ds.order.tracking.get` (aceita apenas `ae_order_id`
-        // e já retorna `mail_no`, transportadora, URL oficial e toda a lista `detail_node_list` em 1 chamada!)
-        if (method_exists($this->apiClient, 'getDropshipOrderTracking')) {
+        // Prioridade 1: Contrato oficial IOP `AliExpressOrderTrackingReaderInterface::ENDPOINT_ORDER_TRACKING`
+        // (`aliexpress.ds.order.tracking.get` — aceita apenas `ae_order_id` e retorna `mail_no`, transportadora,
+        // URL oficial e toda a lista `detail_node_list` em 1 chamada!)
+        if ($this->apiClient instanceof AliExpressOrderTrackingReaderInterface) {
             try {
                 $dsTrack = $this->apiClient->getDropshipOrderTracking($providerOrderId, 'pt_BR');
                 $parsed = $this->parseDsOrderTrackingResponse($dsTrack, $trackingCode, $carrier);
@@ -57,8 +59,8 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
             }
         }
 
-        // Prioridade 2 (Fallback): descoberta do `logistics_no` via `aliexpress.trade.ds.order.get` / `aliexpress.ds.order.get`
-        if ($trackingCode === '' && method_exists($this->apiClient, 'getDropshipOrder')) {
+        // Prioridade 2 (Fallback): descoberta do `logistics_no` via `AliExpressOrderTrackingReaderInterface::ENDPOINT_ORDER_GET`
+        if ($trackingCode === '' && $this->apiClient instanceof AliExpressOrderTrackingReaderInterface) {
             try {
                 $orderResp = $this->apiClient->getDropshipOrder($providerOrderId);
                 $orderResult = is_array($orderResp['result'] ?? null) ? $orderResp['result'] : $orderResp;

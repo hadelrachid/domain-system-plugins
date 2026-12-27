@@ -6,6 +6,7 @@ namespace DomainSystem\Plugins\domain_drop\Services;
 
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressApiClientInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderCreatorInterface;
+use DomainSystem\Plugins\domain_drop\Contracts\AliExpressOrderTrackingReaderInterface;
 use DomainSystem\Plugins\domain_drop\Exceptions\AliExpressApiException;
 use RuntimeException;
 use Throwable;
@@ -16,7 +17,7 @@ use Throwable;
  * Implementa o protocolo de assinatura criptográfica oficial HMAC-SHA256 (IOP Protocol),
  * compatível com o gateway internacional: https://api-sg.aliexpress.com/sync.
  */
-class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrderCreatorInterface
+class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrderCreatorInterface, AliExpressOrderTrackingReaderInterface
 {
     private string $appKey;
     private string $appSecret;
@@ -732,7 +733,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             'single_order_query' => json_encode(['order_id' => $cleanId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ];
 
-        foreach (['aliexpress.trade.ds.order.get', 'aliexpress.ds.order.get'] as $method) {
+        foreach ([self::ENDPOINT_ORDER_GET, self::ENDPOINT_ORDER_GET_LEGACY_FALLBACK] as $method) {
             try {
                 $response = $this->execute($method, $params, $this->accessToken);
                 $respKey = str_replace('.', '_', $method) . '_response';
@@ -766,7 +767,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
         }
 
         try {
-            $response = $this->execute('aliexpress.ds.order.tracking.get', [
+            $response = $this->execute(self::ENDPOINT_ORDER_TRACKING, [
                 'ae_order_id' => $cleanId,
                 'language'    => trim($language) !== '' ? trim($language) : 'en_US',
             ], $this->accessToken);
