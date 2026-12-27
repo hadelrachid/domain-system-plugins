@@ -177,6 +177,10 @@ class DropshipOrderAdminController
             ? $this->orderRepo->findByCustomerEmail($email, 20)
             : [];
 
+        $notificationLog = ($this->notificationService !== null && $ref !== '')
+            ? $this->notificationService->getOrderNotificationStatus($ref)
+            : [];
+
         $flash = $this->session->getFlash();
         $flashMsg = $flash['msg'] ?? null;
         $flashType = $flash['type'] ?? null;
@@ -186,6 +190,87 @@ class DropshipOrderAdminController
         $content = ob_get_clean();
 
         return new ViewResponse($content ?: '');
+    }
+
+    /**
+     * Disparo manual forçado de e-mail transacional (Etapas 1 a 4) pelo painel do pedido.
+     * POST /admin/dropship/orders/{id}/notify-email
+     */
+    public function sendOrderEmailManual(Request $request, string $id): ResponseInterface
+    {
+        $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';
+        $isAjax = strtolower((string)$request->header('X-Requested-With', '')) === 'xmlhttprequest'
+            || str_contains(strtolower((string)$request->header('Accept', '')), 'application/json');
+
+        if (!$this->verifyCsrf($request)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado. Recarregue a página.'], 403);
+            }
+            $this->session->setFlash('error', 'Token de segurança expirado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders/' . urlencode($id));
+        }
+
+        if ($this->orderRepo === null || $this->notificationService === null) {
+            $msg = 'Serviço de notificações indisponível no momento.';
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => $msg], 503);
+            }
+            $this->session->setFlash('error', $msg);
+            return Response::redirect($baseUrl . '/admin/dropship/orders/' . urlencode($id));
+        }
+
+        $order = ctype_digit($id) ? $this->orderRepo->findById((int)$id) : null;
+        if ($order === null) {
+            $orderRefInput = trim((string)$request->input('order_ref', $id));
+            $order = $orderRefInput !== '' ? $this->orderRepo->findByOrderRef($orderRefInput) : null;
+        }
+        if (!is_array($order)) {
+            if ($isAjax) {
+                return new JsonResponse(['success' => false, 'message' => 'Pedido não encontrado.'], 404);
+            }
+            $this->session->setFlash('error', 'Pedido não encontrado.');
+            return Response::redirect($baseUrl . '/admin/dropship/orders');
+        }
+
+        $stage = strtolower(trim((string)$request->input('stage', 'shipped')));
+        $trackingCode = trim((string)$request->input('tracking_code', (string)($order['tracking_code'] ?? '')));
+
+        $result = $this->notificationService->sendStageManual($order, $stage, $trackingCode);
+        $stageLabels = [
+            'paid'               => 'Etapa 1 (Pagamento Aprovado)',
+            'supplier_confirmed' => 'Etapa 2 (Em Separação)',
+            'shipped'            => 'Etapa 3 (A Caminho / Rastreio)',
+            'delivered'          => 'Etapa 4 (Pedido Entregue)',
+        ];
+        $stageLabel = $stageLabels[$stage] ?? $stage;
+
+        if ($result['ok']) {
+            $msg = "✅ E-mail de {$stageLabel} enviado com sucesso para {$result['to']}!";
+            if ($isAjax) {
+                return new JsonResponse([
+                    'success' => true,
+                    'message' => $msg,
+                    'stage'   => $stage,
+                    'sent_at' => $result['sent_at'],
+                    'to'      => $result['to'],
+                ]);
+            }
+            $this->session->setFlash('success', $msg);
+        } else {
+            $errDetail = (string)($result['error'] ?? 'Erro desconhecido ao enviar SMTP.');
+            $msg = "❌ Falha ao disparar e-mail de {$stageLabel}: {$errDetail}";
+            if ($isAjax) {
+                return new JsonResponse([
+                    'success' => false,
+                    'message' => $msg,
+                    'error'   => $errDetail,
+                    'stage'   => $stage,
+                ], 422);
+            }
+            $this->session->setFlash('error', $msg);
+        }
+
+        return Response::redirect($baseUrl . '/admin/dropship/orders/' . (int)($order['id'] ?? 0));
     }
 
     public function updateFulfillment(Request $request, string $id): ResponseInterface

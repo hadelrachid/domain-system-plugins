@@ -28,6 +28,17 @@ class DropshipCustomerNotificationService
         if (!$this->canSend($to)) {
             return false;
         }
+        $orderRef = (string)($order['order_ref'] ?? 'N/A');
+        $built = $this->buildPaidPayload($order);
+        return $this->deliverEmail("{$orderRef}:paid", $to, $built[0], $built[1], 'pedido pago');
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: string, 1: string}
+     */
+    private function buildPaidPayload(array $order): array
+    {
 
         $orderRef = (string)($order['order_ref'] ?? 'N/A');
         $customerName = htmlspecialchars((string)($order['customer_name'] ?? 'Cliente'), ENT_QUOTES, 'UTF-8');
@@ -105,7 +116,7 @@ class DropshipCustomerNotificationService
 </html>
 HTML;
 
-        return $this->deliverEmail("{$orderRef}:paid", $to, $subject, $message, 'pedido pago');
+        return [$subject, $message];
     }
 
     /**
@@ -117,6 +128,17 @@ HTML;
         if (!$this->canSend($to)) {
             return false;
         }
+        $orderRef = (string)($order['order_ref'] ?? 'N/A');
+        $built = $this->buildSupplierConfirmedPayload($order);
+        return $this->deliverEmail("{$orderRef}:supplier_confirmed", $to, $built[0], $built[1], 'confirmação do fornecedor');
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: string, 1: string}
+     */
+    private function buildSupplierConfirmedPayload(array $order): array
+    {
 
         $orderRef = (string)($order['order_ref'] ?? 'N/A');
         $customerName = htmlspecialchars((string)($order['customer_name'] ?? 'Cliente'), ENT_QUOTES, 'UTF-8');
@@ -175,7 +197,7 @@ HTML;
 </html>
 HTML;
 
-        return $this->deliverEmail("{$orderRef}:supplier_confirmed", $to, $subject, $message, 'confirmação do fornecedor');
+        return [$subject, $message];
     }
 
     /**
@@ -188,6 +210,18 @@ HTML;
         if (!$this->canSend($to) || $trackingCode === '') {
             return false;
         }
+        $orderRef = (string)($order['order_ref'] ?? 'N/A');
+        $built = $this->buildShippedPayload($order, $trackingCode);
+        return $this->deliverEmail("{$orderRef}:shipped:{$trackingCode}", $to, $built[0], $built[1], 'despacho');
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: string, 1: string}
+     */
+    private function buildShippedPayload(array $order, string $trackingCode): array
+    {
+        $trackingCode = strtoupper(trim($trackingCode));
 
         $orderRef = (string)($order['order_ref'] ?? 'N/A');
         $customerName = htmlspecialchars((string)($order['customer_name'] ?? 'Cliente'), ENT_QUOTES, 'UTF-8');
@@ -261,7 +295,7 @@ HTML;
 </html>
 HTML;
 
-        return $this->deliverEmail("{$orderRef}:shipped:{$trackingCode}", $to, $subject, $message, 'despacho');
+        return [$subject, $message];
     }
 
     /**
@@ -273,6 +307,17 @@ HTML;
         if (!$this->canSend($to)) {
             return false;
         }
+        $orderRef = (string)($order['order_ref'] ?? 'N/A');
+        $built = $this->buildDeliveredPayload($order, $trackingCode);
+        return $this->deliverEmail("{$orderRef}:delivered", $to, $built[0], $built[1], 'entrega');
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: string, 1: string}
+     */
+    private function buildDeliveredPayload(array $order, string $trackingCode = ''): array
+    {
 
         $orderRef = (string)($order['order_ref'] ?? 'N/A');
         $customerName = htmlspecialchars((string)($order['customer_name'] ?? 'Cliente'), ENT_QUOTES, 'UTF-8');
@@ -329,7 +374,94 @@ HTML;
 </html>
 HTML;
 
-        return $this->deliverEmail("{$orderRef}:delivered", $to, $subject, $message, 'entrega');
+        return [$subject, $message];
+    }
+
+    /**
+     * Retorna o status das 4 etapas de notificação transacional para exibição no painel do pedido.
+     *
+     * @return array<string, array{status: string, attempts: int, sent_at: ?string, updated_at: ?string, last_error: ?string, to: string, subject: string}>
+     */
+    public function getOrderNotificationStatus(string $orderRef): array
+    {
+        if ($this->outbox !== null) {
+            return $this->outbox->getOrderNotificationLog($orderRef);
+        }
+
+        $empty = [
+            'status'     => 'not_sent',
+            'attempts'   => 0,
+            'sent_at'    => null,
+            'updated_at' => null,
+            'last_error' => null,
+            'to'         => '',
+            'subject'    => '',
+        ];
+
+        return [
+            'paid'               => $empty,
+            'supplier_confirmed' => $empty,
+            'shipped'            => $empty,
+            'delivered'          => $empty,
+        ];
+    }
+
+    /**
+     * Disparo manual forçado de uma etapa específica a partir do painel administrativo.
+     *
+     * @param array<string, mixed> $order
+     * @return array{ok: bool, error: ?string, sent_at: ?string, stage: string, to: string}
+     */
+    public function sendStageManual(array $order, string $stage, string $trackingCode = ''): array
+    {
+        $cleanStage = strtolower(trim($stage));
+        $to = trim((string)($order['customer_email'] ?? ''));
+        if ($to === '' || filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => false, 'error' => 'Pedido sem e-mail de cliente válido.', 'sent_at' => null, 'stage' => $cleanStage, 'to' => $to];
+        }
+
+        $resolvedTracking = strtoupper(trim($trackingCode !== '' ? $trackingCode : (string)($order['tracking_code'] ?? '')));
+        if ($cleanStage === 'shipped' && $resolvedTracking === '') {
+            return ['ok' => false, 'error' => 'Informe ou sincronize o código de rastreio antes de disparar o e-mail de envio.', 'sent_at' => null, 'stage' => $cleanStage, 'to' => $to];
+        }
+
+        $orderRef = (string)($order['order_ref'] ?? 'N/A');
+        $payload = match ($cleanStage) {
+            'paid'               => ['key' => "{$orderRef}:paid", 'built' => $this->buildPaidPayload($order)],
+            'supplier_confirmed' => ['key' => "{$orderRef}:supplier_confirmed", 'built' => $this->buildSupplierConfirmedPayload($order)],
+            'shipped'            => ['key' => "{$orderRef}:shipped:{$resolvedTracking}", 'built' => $this->buildShippedPayload($order, $resolvedTracking)],
+            'delivered'          => ['key' => "{$orderRef}:delivered", 'built' => $this->buildDeliveredPayload($order, $resolvedTracking)],
+            default              => null,
+        };
+
+        if ($payload === null) {
+            return ['ok' => false, 'error' => 'Etapa de notificação inválida.', 'sent_at' => null, 'stage' => $cleanStage, 'to' => $to];
+        }
+
+        $subject = (string)$payload['built'][0];
+        $html = (string)$payload['built'][1];
+
+        if ($this->outbox !== null) {
+            $res = $this->outbox->forceSend($payload['key'], $to, $subject, $html, $this->mailer);
+            return [
+                'ok'      => $res['ok'],
+                'error'   => $res['error'],
+                'sent_at' => $res['sent_at'],
+                'stage'   => $cleanStage,
+                'to'      => $to,
+            ];
+        }
+
+        if ($this->mailer === null) {
+            return ['ok' => false, 'error' => 'Mailer (core.mailer) indisponível.', 'sent_at' => null, 'stage' => $cleanStage, 'to' => $to];
+        }
+
+        try {
+            $this->mailer->send($to, $subject, $html);
+            return ['ok' => true, 'error' => null, 'sent_at' => gmdate('c'), 'stage' => $cleanStage, 'to' => $to];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 300, 'UTF-8'), 'sent_at' => null, 'stage' => $cleanStage, 'to' => $to];
+        }
     }
 
     /**
@@ -375,8 +507,8 @@ HTML;
     {
         $steps = [
             1 => 'Pagamento',
-            2 => 'Fornecedor',
-            3 => 'Enviado',
+            2 => 'Separação',
+            3 => 'Em Trânsito',
             4 => 'Entregue',
         ];
         $cells = '';
@@ -387,11 +519,24 @@ HTML;
             $txtColor = $isDone ? '#6ee7b7' : ($isCurr ? '#38bdf8' : '#64748b');
             $mark = $isDone ? '✓ ' : ($isCurr ? '● ' : '');
             $cells .= '<td width="25%" style="padding: 0 3px; text-align: center; vertical-align: top;">'
-                . '<div style="height: 6px; border-radius: 4px; background: ' . $barColor . '; margin-bottom: 6px;"></div>'
+                . '<div style="height: 8px; border-radius: 4px; background: ' . $barColor . '; margin-bottom: 6px;"></div>'
                 . '<div style="font-size: 11px; font-weight: 700; color: ' . $txtColor . ';">' . $mark . $label . '</div>'
                 . '</td>';
         }
-        return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 22px 0; border-collapse: collapse;"><tr>' . $cells . '</tr></table>';
+        $statusCaption = match ($activeStep) {
+            1 => '✅ Etapa 1 de 4 — Pagamento confirmado',
+            2 => '⚙️ Etapa 2 de 4 — Pedido confirmado e em separação',
+            3 => '🚚 Etapa 3 de 4 — Seu pedido está a caminho!',
+            4 => '🎉 Etapa 4 de 4 — Pedido entregue com sucesso',
+            default => '',
+        };
+        $captionHtml = $statusCaption !== ''
+            ? '<div style="text-align: center; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 10px;">' . $statusCaption . '</div>'
+            : '';
+        return '<div style="background: rgba(15,23,42,0.65); border: 1px solid rgba(56,189,248,0.2); border-radius: 8px; padding: 14px 12px 10px; margin: 0 0 22px 0;">'
+            . $captionHtml
+            . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse: collapse;"><tr>' . $cells . '</tr></table>'
+            . '</div>';
     }
 
     /**

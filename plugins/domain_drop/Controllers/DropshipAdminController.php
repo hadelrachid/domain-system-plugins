@@ -596,6 +596,11 @@ class DropshipAdminController
         return $this->getOrderController()->checkOrderSdk($request, $id);
     }
 
+    public function sendOrderEmailManual(Request $request, string $id): ResponseInterface
+    {
+        return $this->getOrderController()->sendOrderEmailManual($request, $id);
+    }
+
     public function mediateDispute(Request $request, string $id): ResponseInterface
     {
         return $this->getOrderController()->mediateDispute($request, $id);

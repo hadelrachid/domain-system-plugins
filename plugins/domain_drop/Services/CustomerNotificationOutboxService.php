@@ -247,6 +247,146 @@ final class CustomerNotificationOutboxService
     }
 
     /**
+     * Disparo manual forçado pelo administrador: ignora idempotência anterior, tenta envio SMTP imediato,
+     * registra o resultado real (`sent` ou `failed` com `last_error`) e retorna o diagnóstico completo.
+     *
+     * @return array{ok: bool, error: ?string, sent_at: ?string}
+     */
+    public function forceSend(
+        string $idempotencyKey,
+        string $to,
+        string $subject,
+        string $html,
+        ?EmailSenderInterface $mailer,
+        ?int $nowTs = null
+    ): array {
+        $key = strtolower(trim($idempotencyKey));
+        $cleanTo = trim($to);
+        if ($key === '' || $cleanTo === '' || filter_var($cleanTo, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => false, 'error' => 'E-mail do destinatário inválido ou ausente.', 'sent_at' => null];
+        }
+
+        $now = $nowTs ?? time();
+        $error = null;
+
+        if ($mailer !== null) {
+            try {
+                $mailer->send($cleanTo, $subject, $html);
+                $sentAt = gmdate('c', $now);
+                $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $sentAt): bool {
+                    $state[$key] = [
+                        'key'           => $key,
+                        'to'            => $cleanTo,
+                        'subject'       => $subject,
+                        'html'          => '',
+                        'status'        => 'sent',
+                        'attempts'      => (int)($state[$key]['attempts'] ?? 0) + 1,
+                        'last_error'    => null,
+                        'next_retry_at' => 0,
+                        'lease_until'   => 0,
+                        'sent_at'       => $sentAt,
+                        'updated_at'    => $sentAt,
+                    ];
+                    return true;
+                });
+                return ['ok' => true, 'error' => null, 'sent_at' => $sentAt];
+            } catch (Throwable $e) {
+                $error = mb_substr($e->getMessage(), 0, 300, 'UTF-8');
+            }
+        } else {
+            $error = 'Mailer (core.mailer) não configurado ou indisponível.';
+        }
+
+        $updatedAt = gmdate('c', $now);
+        $this->withLockedState(static function (array &$state) use ($key, $cleanTo, $subject, $html, $error, $updatedAt): bool {
+            $state[$key] = [
+                'key'           => $key,
+                'to'            => $cleanTo,
+                'subject'       => $subject,
+                'html'          => $html,
+                'status'        => 'failed',
+                'attempts'      => (int)($state[$key]['attempts'] ?? 0) + 1,
+                'last_error'    => $error,
+                'next_retry_at' => 0,
+                'lease_until'   => 0,
+                'sent_at'       => null,
+                'updated_at'    => $updatedAt,
+            ];
+            return true;
+        });
+
+        return ['ok' => false, 'error' => $error, 'sent_at' => null];
+    }
+
+    /**
+     * Retorna o resumo de status de envio das 4 etapas transacionais para um pedido específico.
+     *
+     * @return array<string, array{status: string, attempts: int, sent_at: ?string, updated_at: ?string, last_error: ?string, to: string, subject: string}>
+     */
+    public function getOrderNotificationLog(string $orderRef): array
+    {
+        $prefix = strtolower(trim($orderRef));
+        $empty = static fn (): array => [
+            'status'     => 'not_sent',
+            'attempts'   => 0,
+            'sent_at'    => null,
+            'updated_at' => null,
+            'last_error' => null,
+            'to'         => '',
+            'subject'    => '',
+        ];
+
+        $result = [
+            'paid'               => $empty(),
+            'supplier_confirmed' => $empty(),
+            'shipped'            => $empty(),
+            'delivered'          => $empty(),
+        ];
+
+        if ($prefix === '') {
+            return $result;
+        }
+
+        $snapshot = $this->getSnapshot();
+        foreach ($snapshot as $key => $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $k = strtolower((string)$key);
+            if (!str_starts_with($k, $prefix . ':')) {
+                continue;
+            }
+            $suffix = substr($k, strlen($prefix) + 1);
+            $stage = match (true) {
+                $suffix === 'paid' => 'paid',
+                $suffix === 'supplier_confirmed' => 'supplier_confirmed',
+                $suffix === 'shipped' || str_starts_with($suffix, 'shipped:') => 'shipped',
+                $suffix === 'delivered' => 'delivered',
+                default => null,
+            };
+            if ($stage === null) {
+                continue;
+            }
+
+            $existingUpdated = (string)($result[$stage]['updated_at'] ?? '');
+            $candidateUpdated = (string)($entry['updated_at'] ?? '');
+            if ($result[$stage]['status'] === 'not_sent' || $candidateUpdated >= $existingUpdated) {
+                $result[$stage] = [
+                    'status'     => (string)($entry['status'] ?? 'pending'),
+                    'attempts'   => (int)($entry['attempts'] ?? 0),
+                    'sent_at'    => is_string($entry['sent_at'] ?? null) ? $entry['sent_at'] : null,
+                    'updated_at' => $candidateUpdated !== '' ? $candidateUpdated : null,
+                    'last_error' => is_string($entry['last_error'] ?? null) ? $entry['last_error'] : null,
+                    'to'         => (string)($entry['to'] ?? ''),
+                    'subject'    => (string)($entry['subject'] ?? ''),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     public function getSnapshot(): array

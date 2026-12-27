@@ -406,6 +406,83 @@ if (strlen($whatsDigits) >= 10 && !str_starts_with($whatsDigits, '55')) {
         </div>
     </div>
 
+    <!-- PAINEL DE E-MAILS TRANSACIONAIS AO CLIENTE (MONITORAMENTO + DISPARO MANUAL) -->
+    <?php
+    $notifLog = is_array($notificationLog ?? null) ? $notificationLog : [];
+    $customerEmailDisplay = trim((string)($o['customer_email'] ?? ''));
+    $currentTrackingDisplay = trim((string)($o['tracking_code'] ?? ''));
+    $emailStages = [
+        'paid'               => ['step' => '1/4', 'icon' => '✅', 'title' => 'Pagamento Aprovado', 'desc' => 'Confirmação do pagamento + prazo estimado'],
+        'supplier_confirmed' => ['step' => '2/4', 'icon' => '⚙️', 'title' => 'Confirmado / Separação', 'desc' => 'Pedido confirmado e em separação no fornecedor'],
+        'shipped'            => ['step' => '3/4', 'icon' => '🚚', 'title' => 'A Caminho / Rastreio', 'desc' => 'Barra de status "Em Trânsito" + código de rastreio'],
+        'delivered'          => ['step' => '4/4', 'icon' => '🎉', 'title' => 'Pedido Entregue', 'desc' => 'Confirmação final de entrega ao cliente'],
+    ];
+    ?>
+    <div id="orderEmailMonitorPanel" style="background: var(--bg-panel, #1d2327); border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; margin-bottom: 14px;">
+            <div>
+                <h2 style="margin: 0; font-size: 16px; color: #fff;">
+                    📧 Painel de E-mails Transacionais ao Cliente
+                </h2>
+                <div style="font-size: 12px; color: #94a3b8; margin-top: 3px;">
+                    Destinatário: <strong style="color: #38bdf8;"><?= $e($customerEmailDisplay !== '' ? $customerEmailDisplay : 'Sem e-mail cadastrado') ?></strong>
+                    <?php if ($currentTrackingDisplay !== ''): ?>
+                        • Rastreio atual: <strong style="color: #45f3ff; font-family: monospace;"><?= $e($currentTrackingDisplay) ?></strong>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <span style="font-size: 11.5px; color: #94a3b8; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.22); padding: 4px 10px; border-radius: 999px;">
+                Disparo automático + Reenvio manual em 1 clique
+            </span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px;">
+            <?php foreach ($emailStages as $stageKey => $stageMeta): ?>
+                <?php
+                $entry = is_array($notifLog[$stageKey] ?? null) ? $notifLog[$stageKey] : [];
+                $st = (string)($entry['status'] ?? 'not_sent');
+                $sentAtRaw = (string)($entry['sent_at'] ?? '');
+                $sentAtFmt = ($sentAtRaw !== '' && ($ts = strtotime($sentAtRaw)) !== false) ? date('d/m/Y H:i', $ts) : '';
+                $lastErr = trim((string)($entry['last_error'] ?? ''));
+                $attempts = (int)($entry['attempts'] ?? 0);
+                $badgeCfg = match ($st) {
+                    'sent'       => ['bg' => 'rgba(16,185,129,0.16)', 'border' => 'rgba(16,185,129,0.4)', 'color' => '#6ee7b7', 'label' => '✅ Enviado' . ($sentAtFmt !== '' ? " ({$sentAtFmt})" : '')],
+                    'pending'    => ['bg' => 'rgba(245,158,11,0.16)', 'border' => 'rgba(245,158,11,0.4)', 'color' => '#fcd34d', 'label' => "⏳ Na fila (tentativa {$attempts})"],
+                    'processing' => ['bg' => 'rgba(56,189,248,0.16)', 'border' => 'rgba(56,189,248,0.4)', 'color' => '#7dd3fc', 'label' => '🔄 Enviando...'],
+                    'failed'     => ['bg' => 'rgba(239,68,68,0.16)', 'border' => 'rgba(239,68,68,0.45)', 'color' => '#fca5a5', 'label' => "❌ Falhou ({$attempts}x)"],
+                    default      => ['bg' => 'rgba(148,163,184,0.12)', 'border' => 'rgba(148,163,184,0.28)', 'color' => '#94a3b8', 'label' => '⚪ Ainda não enviado'],
+                };
+                $needsTracking = ($stageKey === 'shipped' && $currentTrackingDisplay === '');
+                $btnLabel = $st === 'sent' ? '🔄 Reenviar E-mail' : '📧 Disparar Manualmente';
+                ?>
+                <div data-email-stage-card="<?= $e($stageKey) ?>" style="background: rgba(0,0,0,0.26); border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; padding: 13px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
+                            <strong style="font-size: 13px; color: #f8fafc;"><?= $stageMeta['icon'] ?> <?= $e($stageMeta['title']) ?></strong>
+                            <span style="font-size: 10.5px; color: #64748b; font-family: monospace;">Etapa <?= $e($stageMeta['step']) ?></span>
+                        </div>
+                        <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 8px; line-height: 1.4;"><?= $e($stageMeta['desc']) ?></div>
+                        <div data-email-status-badge="<?= $e($stageKey) ?>" style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: <?= $badgeCfg['bg'] ?>; border: 1px solid <?= $badgeCfg['border'] ?>; color: <?= $badgeCfg['color'] ?>;">
+                            <?= $e($badgeCfg['label']) ?>
+                        </div>
+                        <div data-email-error-box="<?= $e($stageKey) ?>" style="<?= $lastErr !== '' ? '' : 'display:none;' ?> margin-top: 7px; font-size: 11px; color: #fca5a5; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.28); border-radius: 5px; padding: 6px 8px; word-break: break-word;">
+                            ⚠️ <?= $e($lastErr) ?>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        data-email-send-btn="<?= $e($stageKey) ?>"
+                        <?= ($customerEmailDisplay === '' || $needsTracking) ? 'disabled' : '' ?>
+                        onclick="triggerManualOrderEmail(this, <?= $orderId ?>, <?= $e(json_encode($orderRef)) ?>, <?= $e(json_encode($stageKey)) ?>, <?= $e(json_encode($currentTrackingDisplay)) ?>)"
+                        style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid <?= $st === 'failed' ? 'rgba(239,68,68,0.55)' : 'rgba(56,189,248,0.4)' ?>; background: <?= $st === 'failed' ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.12)' ?>; color: <?= $st === 'failed' ? '#fecaca' : '#7dd3fc' ?>; font-size: 11.5px; font-weight: 800; cursor: <?= ($customerEmailDisplay === '' || $needsTracking) ? 'not-allowed' : 'pointer' ?>; opacity: <?= ($customerEmailDisplay === '' || $needsTracking) ? '0.45' : '1' ?>;"
+                        title="<?= $needsTracking ? 'Sincronize ou informe o código de rastreio antes de enviar.' : 'Disparar ou reenviar este e-mail imediatamente via SMTP' ?>">
+                        <?= $e($needsTracking ? '🔒 Aguardando código de rastreio' : $btnLabel) ?>
+                    </button>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+
     <!-- CARD 3: PÓS-VENDA, DISPUTAS, MEDIAÇÃO & RMA (TOTALMENTE SEPARADO) -->
     <div style="background: var(--bg-panel, #1d2327); border: 1px solid <?= $latestDispute !== null ? 'rgba(239,68,68,0.4)' : 'rgba(255,255,255,0.1)' ?>; border-radius: 10px; padding: 20px;">
         <h2 style="margin: 0 0 14px 0; font-size: 16px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
@@ -690,5 +767,88 @@ function copyDossierClipboard(btn, text) {
     var orig = btn.innerHTML;
     btn.innerHTML = '✅ Copiado com Sucesso!';
     setTimeout(function() { btn.innerHTML = orig; }, 2200);
+}
+function showOrderEmailToast(message, isSuccess) {
+    if (window.MessageToast && typeof window.MessageToast.show === 'function') {
+        window.MessageToast.show(message, isSuccess ? 'success' : 'error');
+        return;
+    }
+    var toast = document.getElementById('dsOrderEmailToast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'dsOrderEmailToast';
+        toast.style.cssText = 'position:fixed;bottom:22px;right:22px;z-index:10050;max-width:420px;padding:12px 16px;border-radius:8px;font-size:13px;font-weight:700;box-shadow:0 14px 40px rgba(0,0,0,0.55);transition:opacity .25s ease;';
+        document.body.appendChild(toast);
+    }
+    toast.style.background = isSuccess ? '#064e3b' : '#7f1d1d';
+    toast.style.border = isSuccess ? '1px solid #10b981' : '1px solid #ef4444';
+    toast.style.color = '#f8fafc';
+    toast.textContent = message;
+    toast.style.opacity = '1';
+    toast.style.display = 'block';
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(function() {
+        toast.style.opacity = '0';
+        setTimeout(function() { toast.style.display = 'none'; }, 260);
+    }, 5000);
+}
+function triggerManualOrderEmail(btn, orderId, orderRef, stage, trackingCode) {
+    if (!btn || btn.disabled) return;
+    var origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Enviando via SMTP...';
+
+    var body = new URLSearchParams();
+    body.append('csrf_token', <?= json_encode($csrfToken ?? '') ?>);
+    body.append('order_ref', orderRef || '');
+    body.append('stage', stage || 'shipped');
+    if (trackingCode) body.append('tracking_code', trackingCode);
+
+    fetch(<?= json_encode($baseUrl . '/admin/dropship/orders/', JSON_UNESCAPED_SLASHES) ?> + orderId + '/notify-email', {
+        method: 'POST',
+        headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+        },
+        body: body.toString()
+    })
+    .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, data: j }; }); })
+    .then(function(res) {
+        var badge = document.querySelector('[data-email-status-badge="' + stage + '"]');
+        var errBox = document.querySelector('[data-email-error-box="' + stage + '"]');
+        if (res.ok && res.data && res.data.success) {
+            if (badge) {
+                badge.style.background = 'rgba(16,185,129,0.16)';
+                badge.style.borderColor = 'rgba(16,185,129,0.4)';
+                badge.style.color = '#6ee7b7';
+                badge.textContent = '✅ Enviado agora';
+            }
+            if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+            btn.innerHTML = '🔄 Reenviar E-mail';
+            showOrderEmailToast(res.data.message || 'E-mail enviado com sucesso!', true);
+        } else {
+            var errMsg = (res.data && (res.data.error || res.data.message)) || 'Falha ao enviar e-mail via SMTP.';
+            if (badge) {
+                badge.style.background = 'rgba(239,68,68,0.16)';
+                badge.style.borderColor = 'rgba(239,68,68,0.45)';
+                badge.style.color = '#fca5a5';
+                badge.textContent = '❌ Falhou';
+            }
+            if (errBox) {
+                errBox.style.display = 'block';
+                errBox.textContent = '⚠️ ' + errMsg;
+            }
+            btn.innerHTML = '📧 Tentar Novamente';
+            showOrderEmailToast(errMsg, false);
+        }
+    })
+    .catch(function(err) {
+        btn.innerHTML = origHtml;
+        showOrderEmailToast('Erro de rede ao disparar e-mail: ' + (err && err.message ? err.message : 'desconhecido'), false);
+    })
+    .finally(function() {
+        btn.disabled = false;
+    });
 }
 </script>
