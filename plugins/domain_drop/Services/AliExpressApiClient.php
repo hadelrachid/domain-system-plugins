@@ -716,7 +716,7 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
 
     /**
      * Consulta o status, pagamento e código de rastreamento de um pedido criado no AliExpress.
-     * Endpoint oficial: aliexpress.ds.order.get
+     * Endpoint oficial: aliexpress.trade.ds.order.get (com fallback para aliexpress.ds.order.get).
      *
      * @param string|int $orderId ID numérico do pedido no AliExpress
      * @return array<string, mixed>
@@ -728,15 +728,55 @@ class AliExpressApiClient implements AliExpressApiClientInterface, AliExpressOrd
             return [];
         }
 
+        $params = [
+            'single_order_query' => json_encode(['order_id' => $cleanId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
+
+        foreach (['aliexpress.trade.ds.order.get', 'aliexpress.ds.order.get'] as $method) {
+            try {
+                $response = $this->execute($method, $params, $this->accessToken);
+                $respKey = str_replace('.', '_', $method) . '_response';
+                $unwrapped = is_array($response[$respKey] ?? null) ? $response[$respKey] : $response;
+                if (!empty($unwrapped['result']) || !empty($unwrapped['order_status']) || !empty($unwrapped['logistics_info_list'])) {
+                    $this->lastError = null;
+                    return $unwrapped;
+                }
+            } catch (Throwable $e) {
+                $this->lastError = $e->getMessage();
+                error_log("[AliExpressApiClient] {$method} falhou: " . $e->getMessage());
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Consulta o rastreamento completo de um pedido Dropshipping apenas pelo ID do pedido AliExpress.
+     * Endpoint oficial IOP (`dropshiper.docx`): aliexpress.ds.order.tracking.get
+     *
+     * @param string|int $orderId ID numérico do pedido no AliExpress (`ae_order_id`)
+     * @param string $language Idioma das descrições de eventos (ex.: `pt_BR`, `en_US`)
+     * @return array<string, mixed>
+     */
+    public function getDropshipOrderTracking(string|int $orderId, string $language = 'pt_BR'): array
+    {
+        $cleanId = preg_replace('/\D/', '', (string)$orderId) ?: '';
+        if ($cleanId === '') {
+            return [];
+        }
+
         try {
-            $response = $this->execute('aliexpress.ds.order.get', [
-                'single_order_query' => json_encode(['order_id' => $cleanId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $response = $this->execute('aliexpress.ds.order.tracking.get', [
+                'ae_order_id' => $cleanId,
+                'language'    => trim($language) !== '' ? trim($language) : 'en_US',
             ], $this->accessToken);
             $this->lastError = null;
-            return $response['aliexpress_ds_order_get_response'] ?? $response;
+            return is_array($response['aliexpress_ds_order_tracking_get_response'] ?? null)
+                ? $response['aliexpress_ds_order_tracking_get_response']
+                : $response;
         } catch (Throwable $e) {
             $this->lastError = $e->getMessage();
-            error_log("[AliExpressApiClient] getDropshipOrder falhou: " . $e->getMessage());
+            error_log('[AliExpressApiClient] getDropshipOrderTracking falhou: ' . $e->getMessage());
             return [];
         }
     }

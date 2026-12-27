@@ -43,8 +43,21 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
         $providerOrderId = trim((string)$shipment['provider_order_id']);
         $carrier = trim((string)($shipment['carrier'] ?? '')) ?: 'CAINIAO_STANDARD';
 
-        // Descoberta automática do código de rastreio (logistics_no) via aliexpress.ds.order.get
-        // quando o pedido foi despachado mas o vendedor ainda não havia postado na hora da criação.
+        // Prioridade 1: Endpoint oficial IOP `aliexpress.ds.order.tracking.get` (aceita apenas `ae_order_id`
+        // e já retorna `mail_no`, transportadora, URL oficial e toda a lista `detail_node_list` em 1 chamada!)
+        if (method_exists($this->apiClient, 'getDropshipOrderTracking')) {
+            try {
+                $dsTrack = $this->apiClient->getDropshipOrderTracking($providerOrderId, 'pt_BR');
+                $parsed = $this->parseDsOrderTrackingResponse($dsTrack, $trackingCode, $carrier);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            } catch (Throwable $e) {
+                error_log('[AliExpressTrackingProvider] Falha em getDropshipOrderTracking para ' . $providerOrderId . ': ' . $e->getMessage());
+            }
+        }
+
+        // Prioridade 2 (Fallback): descoberta do `logistics_no` via `aliexpress.trade.ds.order.get` / `aliexpress.ds.order.get`
         if ($trackingCode === '' && method_exists($this->apiClient, 'getDropshipOrder')) {
             try {
                 $orderResp = $this->apiClient->getDropshipOrder($providerOrderId);
@@ -118,6 +131,91 @@ final class AliExpressTrackingProvider implements TrackingProviderInterface
             error_log('[AliExpressTrackingProvider] Falha ao consultar rastreio ' . $trackingCode . ': ' . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Interpreta o payload oficial de `aliexpress.ds.order.tracking.get` (`dropshiper.docx`).
+     *
+     * @param array<string, mixed> $response
+     * @return ?array<string, mixed>
+     */
+    private function parseDsOrderTrackingResponse(array $response, string $fallbackTrackingCode, string $fallbackCarrier): ?array
+    {
+        if ($response === []) {
+            return null;
+        }
+
+        $result = is_array($response['result'] ?? null) ? $response['result'] : $response;
+        $data = is_array($result['data'] ?? null) ? $result['data'] : $result;
+
+        $lines = $data['tracking_detail_line_list']['tracking_detail_line']
+            ?? ($data['tracking_detail_line_list'] ?? []);
+        if (is_array($lines) && (isset($lines['mail_no']) || isset($lines['detail_node_list']))) {
+            $lines = [$lines];
+        }
+        if (!is_array($lines) || empty($lines[0]) || !is_array($lines[0])) {
+            return null;
+        }
+
+        $line = $lines[0];
+        $mailNo = trim((string)($line['mail_no'] ?? $fallbackTrackingCode));
+        $carrierName = trim((string)($line['carrier_name'] ?? ($line['cp_name'] ?? $fallbackCarrier)));
+        if ($carrierName === '') {
+            $carrierName = $fallbackCarrier;
+        }
+        $officialUrl = trim((string)($line['cp_website_url'] ?? ''));
+
+        $rawNodes = $line['detail_node_list']['detail_node']
+            ?? ($line['detail_node_list'] ?? []);
+        if (is_array($rawNodes) && isset($rawNodes['tracking_detail_desc'])) {
+            $rawNodes = [$rawNodes];
+        }
+
+        $events = [];
+        if (is_array($rawNodes)) {
+            foreach ($rawNodes as $node) {
+                if (!is_array($node)) {
+                    continue;
+                }
+                $desc = trim((string)($node['tracking_detail_desc'] ?? ($node['tracking_name'] ?? '')));
+                $tsRaw = (string)($node['time_stamp'] ?? '');
+                $eventDate = '';
+                if ($tsRaw !== '' && ctype_digit($tsRaw)) {
+                    $tsInt = (int)$tsRaw;
+                    if ($tsInt > 9999999999) {
+                        $tsInt = (int)floor($tsInt / 1000);
+                    }
+                    $eventDate = date('Y-m-d H:i:s', $tsInt);
+                } elseif (trim($tsRaw) !== '') {
+                    $eventDate = trim($tsRaw);
+                }
+                if ($desc !== '' || $eventDate !== '') {
+                    $events[] = [
+                        'event_desc' => $desc,
+                        'event_date' => $eventDate,
+                        'status'     => trim((string)($node['tracking_name'] ?? '')),
+                    ];
+                }
+            }
+        }
+
+        if ($mailNo === '' && $events === []) {
+            return null;
+        }
+
+        $latest = $events[0] ?? null;
+        $lastDesc = is_array($latest) ? trim((string)($latest['event_desc'] ?? '')) : '';
+        $lastTime = is_array($latest) ? trim((string)($latest['event_date'] ?? '')) : '';
+
+        return [
+            'tracking_code'   => $mailNo,
+            'status'          => $this->inferNormalizedStatus($lastDesc, $events),
+            'carrier'         => $carrierName,
+            'official_url'    => $officialUrl,
+            'events'          => $events,
+            'last_event_text' => $lastDesc !== '' ? $lastDesc : 'Código de rastreio emitido pelo fornecedor.',
+            'last_event_at'   => $lastTime !== '' ? $lastTime : date('Y-m-d H:i:s'),
+        ];
     }
 
     /**
