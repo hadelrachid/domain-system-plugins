@@ -460,6 +460,44 @@
         }
         </script>
 
+        <!-- Card de Supervisão de Mineração & Proteção de Preços -->
+        <?php
+        $currentMiningMode = strtolower(trim((string)($config['auto_mining_publish_mode'] ?? 'draft')));
+        if (!in_array($currentMiningMode, ['draft', 'published'], true)) {
+            $currentMiningMode = 'draft';
+        }
+        $currentAutoPriceOverwrite = !empty($config['auto_price_overwrite']);
+        $blockedDeletedCount = (new \DomainSystem\Plugins\domain_drop\Services\DeletedProductBlocklist())->count();
+        ?>
+        <div style="margin: 24px 0 20px 0; background: rgba(16, 185, 129, 0.06); border: 1.5px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 20px 24px;">
+            <input type="hidden" name="supervision_config_submitted" value="1">
+            <h4 style="margin: 0 0 6px 0; color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-user-shield" style="color: #10b981;"></i>
+                Fila de Supervisão &amp; Proteção de Preços (Mineração Automática)
+            </h4>
+            <p style="margin: 0 0 14px 0; font-size: 12.5px; color: #94a3b8; line-height: 1.5;">
+                Controla se produtos minerados automaticamente ficam <strong>ocultos em Rascunho</strong> aguardando sua aprovação e impede alterações de preço sem sua revisão.
+                <?php if ($blockedDeletedCount > 0): ?>
+                    <span style="color: #6ee7b7; font-weight: 700;">🛡️ <?= $blockedDeletedCount ?> produto(s) excluído(s) bloqueado(s) contra re-importação automática.</span>
+                <?php endif; ?>
+            </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start;">
+                <div>
+                    <label for="ddAutoMiningMode" style="display: block; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Destino da Mineração Automática</label>
+                    <select id="ddAutoMiningMode" name="auto_mining_publish_mode" style="width: 100%; background: #0d1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px;">
+                        <option value="draft" <?= $currentMiningMode === 'draft' ? 'selected' : '' ?>>📝 Fila de Supervisão / Rascunho (oculto do site até aprovar — Recomendado)</option>
+                        <option value="published" <?= $currentMiningMode === 'published' ? 'selected' : '' ?>>🌐 Publicar automaticamente na vitrine</option>
+                    </select>
+                </div>
+                <div style="padding-top: 22px;">
+                    <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; color: #e2e8f0; cursor: pointer; line-height: 1.45;">
+                        <input type="checkbox" name="auto_price_overwrite" value="1" <?= $currentAutoPriceOverwrite ? 'checked' : '' ?> style="width: 17px; height: 17px; margin-top: 2px;">
+                        <span><strong>Permitir alteração automática de preços no sync de 6h</strong><br><span style="font-size: 11.5px; color: #94a3b8;">Desmarcado (recomendado): mantém seus preços revisados intactos e nunca sobrescreve sem sua aprovação.</span></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
         <!-- Card de Despacho Automático & Auto Pay AliExpress -->
         <?php
         $currentDispatchMode = strtolower(trim((string)($config['dispatch_mode'] ?? 'manual')));

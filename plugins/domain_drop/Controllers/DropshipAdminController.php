@@ -502,6 +502,13 @@ class DropshipAdminController
         if (in_array($dispatchModeInput, ['manual', 'automatic'], true)) {
             $config['dispatch_mode'] = $dispatchModeInput;
         }
+        $miningModeInput = strtolower(trim((string)$request->input('auto_mining_publish_mode', '')));
+        if (in_array($miningModeInput, ['draft', 'published'], true)) {
+            $config['auto_mining_publish_mode'] = $miningModeInput;
+        }
+        if ((string)$request->input('supervision_config_submitted', '') === '1') {
+            $config['auto_price_overwrite'] = (string)$request->input('auto_price_overwrite', '0') === '1';
+        }
         $alertEmailInput = trim((string)$request->input('dispatch_alert_email', ''));
         if ($alertEmailInput === '' || filter_var($alertEmailInput, FILTER_VALIDATE_EMAIL) !== false) {
             $config['dispatch_alert_email'] = $alertEmailInput;
@@ -556,6 +563,13 @@ class DropshipAdminController
         $dispatchModeInput = strtolower(trim((string)$request->input('dispatch_mode', '')));
         if (in_array($dispatchModeInput, ['manual', 'automatic'], true)) {
             $config['dispatch_mode'] = $dispatchModeInput;
+        }
+        $miningModeInput = strtolower(trim((string)$request->input('auto_mining_publish_mode', '')));
+        if (in_array($miningModeInput, ['draft', 'published'], true)) {
+            $config['auto_mining_publish_mode'] = $miningModeInput;
+        }
+        if ((string)$request->input('supervision_config_submitted', '') === '1') {
+            $config['auto_price_overwrite'] = (string)$request->input('auto_price_overwrite', '0') === '1';
         }
         $alertEmailInput = trim((string)$request->input('dispatch_alert_email', ''));
         if ($alertEmailInput === '' || filter_var($alertEmailInput, FILTER_VALIDATE_EMAIL) !== false) {
@@ -753,7 +767,10 @@ class DropshipAdminController
 
         $prodId = (int)$id;
         if ($prodId > 0) {
-            $this->catalogRepo->delete($prodId);
+            $existingProd = $this->catalogRepo->findById($prodId);
+            if ($this->catalogRepo->delete($prodId) && $existingProd !== null && trim((string)$existingProd->aliexpressId) !== '') {
+                (new \DomainSystem\Plugins\domain_drop\Services\DeletedProductBlocklist())->block((string)$existingProd->aliexpressId);
+            }
         }
 
         if ($isAjax) {
@@ -1694,7 +1711,17 @@ class DropshipAdminController
             return Response::redirect($baseUrl . '/admin/dropship');
         }
 
+        $aeIdsToBlock = [];
+        foreach ($ids as $delId) {
+            $found = $this->catalogRepo->findById($delId);
+            if ($found !== null && trim((string)$found->aliexpressId) !== '') {
+                $aeIdsToBlock[] = (string)$found->aliexpressId;
+            }
+        }
         $deletedCount = $this->catalogRepo->batchDelete($ids, preserveOrdered: true);
+        if ($deletedCount > 0 && $aeIdsToBlock !== []) {
+            (new \DomainSystem\Plugins\domain_drop\Services\DeletedProductBlocklist())->blockMany($aeIdsToBlock);
+        }
         $msg = "🗑️ {$deletedCount} produtos foram excluídos do catálogo com sucesso!";
 
         if ($this->isAjaxOrJson($request)) {

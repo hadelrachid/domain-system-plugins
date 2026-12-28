@@ -67,7 +67,7 @@ final class SupplierHealthSentinelService
         $preservedOwn = 0;
         $preservedManual = 0;
 
-        $toDeleteIds = [];
+        $toDeleteMap = [];
         $offset = 0;
         $chunkSize = 100;
 
@@ -92,7 +92,7 @@ final class SupplierHealthSentinelService
                     continue;
                 }
                 if ($product->id !== null && $product->id > 0) {
-                    $toDeleteIds[] = (int)$product->id;
+                    $toDeleteMap[(int)$product->id] = $aeId;
                 }
             }
             if (count($chunk) < $chunkSize) {
@@ -101,10 +101,17 @@ final class SupplierHealthSentinelService
             $offset += $chunkSize;
         }
 
-        foreach ($toDeleteIds as $prodId) {
+        $deletedAeIds = [];
+        foreach ($toDeleteMap as $prodId => $aeId) {
             if ($this->catalogRepo->delete($prodId)) {
                 $deleted++;
+                if ($aeId !== '') {
+                    $deletedAeIds[] = $aeId;
+                }
             }
+        }
+        if ($deletedAeIds !== []) {
+            (new DeletedProductBlocklist())->blockMany($deletedAeIds);
         }
 
         return [

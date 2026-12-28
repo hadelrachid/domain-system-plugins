@@ -287,15 +287,40 @@ class ProductMiningService implements ProductMiningServiceInterface
         $approvedItems = array_slice($approvedItems, 0, max(1, $limit));
         $processingErrors = [];
 
+        $blocklist = new DeletedProductBlocklist();
+        $cfgMining = $this->loadConfig();
+        $targetStatus = strtolower(trim((string)($cfgMining['auto_mining_publish_mode'] ?? 'published'))) === 'draft' ? 'draft' : 'published';
+
         $mined = [];
         foreach ($approvedItems as $assembledItem) {
             $itemId = (string)($assembledItem['id'] ?? ($assembledItem['productId'] ?? ($assembledItem['aliexpressId'] ?? uniqid('ae_'))));
+            if ($autoPersist && $blocklist->isBlocked($itemId)) {
+                continue;
+            }
             try {
                 $dto = $this->processWithTransientBuffer(
                     $itemId,
                     $assembledItem,
-                    function (array $rawItem) use ($commercialCat, $autoPersist) {
+                    function (array $rawItem) use ($commercialCat, $autoPersist, $targetStatus) {
                         $transformed = $this->transformRawItemToDto($rawItem, $commercialCat);
+                        if ($targetStatus === 'draft' && $transformed->status !== 'draft') {
+                            $transformed = new DropshipProductDto(
+                                aliexpressId: $transformed->aliexpressId,
+                                title: $transformed->title,
+                                slug: $transformed->slug,
+                                costPriceUsd: $transformed->costPriceUsd,
+                                salePriceBrl: $transformed->salePriceBrl,
+                                mainImageUrl: $transformed->mainImageUrl,
+                                images: $transformed->images,
+                                category: $transformed->category,
+                                description: $transformed->description,
+                                rating: $transformed->rating,
+                                ordersCount: $transformed->ordersCount,
+                                attributes: $transformed->attributes,
+                                id: $transformed->id,
+                                status: 'draft'
+                            );
+                        }
                         if ($autoPersist) {
                             $savedId = $this->repository->save($transformed);
                             return $this->repository->findById($savedId) ?? $transformed;
@@ -557,15 +582,40 @@ class ProductMiningService implements ProductMiningServiceInterface
         $batchResult = $this->assemblyLine->runBatch($candidateList, $assemblyOptions);
         $approvedItems = array_slice($batchResult['approved'], 0, max(1, $limit));
 
+        $blocklist = new DeletedProductBlocklist();
+        $cfgMining = $this->loadConfig();
+        $targetStatus = strtolower(trim((string)($cfgMining['auto_mining_publish_mode'] ?? 'published'))) === 'draft' ? 'draft' : 'published';
+
         $mined = [];
         foreach ($approvedItems as $assembledItem) {
             try {
                 $itemId = (string)($assembledItem['id'] ?? ($assembledItem['productId'] ?? ($assembledItem['aliexpressId'] ?? uniqid('ae_'))));
+                if ($autoPersist && $blocklist->isBlocked($itemId)) {
+                    continue;
+                }
                 $dto = $this->processWithTransientBuffer(
                     $itemId,
                     $assembledItem,
-                    function (array $rawItem) use ($commercialCat, $autoPersist) {
+                    function (array $rawItem) use ($commercialCat, $autoPersist, $targetStatus) {
                         $transformed = $this->transformRawItemToDto($rawItem, $commercialCat);
+                        if ($targetStatus === 'draft' && $transformed->status !== 'draft') {
+                            $transformed = new DropshipProductDto(
+                                aliexpressId: $transformed->aliexpressId,
+                                title: $transformed->title,
+                                slug: $transformed->slug,
+                                costPriceUsd: $transformed->costPriceUsd,
+                                salePriceBrl: $transformed->salePriceBrl,
+                                mainImageUrl: $transformed->mainImageUrl,
+                                images: $transformed->images,
+                                category: $transformed->category,
+                                description: $transformed->description,
+                                rating: $transformed->rating,
+                                ordersCount: $transformed->ordersCount,
+                                attributes: $transformed->attributes,
+                                id: $transformed->id,
+                                status: 'draft'
+                            );
+                        }
                         if ($autoPersist) {
                             $savedId = $this->repository->save($transformed);
                             return $this->repository->findById($savedId) ?? $transformed;
@@ -2421,12 +2471,17 @@ class ProductMiningService implements ProductMiningServiceInterface
 
                         $storeCurrencySync = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCurrency($this->apiClient);
                         $normalizedRemoteCurrency = ($remoteCurrency === 'R$') ? 'BRL' : $remoteCurrency;
+                        // Quando a API não informa currency_code mas foi consultada em BRL (target_currency da loja),
+                        // assume a moeda da loja para impedir multiplicação indevida por 5,80x.
+                        if ($normalizedRemoteCurrency === '') {
+                            $normalizedRemoteCurrency = $storeCurrencySync;
+                        }
                         if ($remotePrice > 0.0) {
                             if ($normalizedRemoteCurrency === $storeCurrencySync) {
                                 $newCostBrl = $remotePrice;
                                 $usdRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrencySync);
                                 $newCostUsd = round($remotePrice / ($usdRate > 0.0 ? $usdRate : 1.0), 2);
-                            } elseif ($normalizedRemoteCurrency !== '' && $normalizedRemoteCurrency !== 'USD') {
+                            } elseif ($normalizedRemoteCurrency !== 'USD') {
                                 $fx = $this->currencyConverter->getExchangeRate($normalizedRemoteCurrency, $storeCurrencySync);
                                 $newCostBrl = round($remotePrice * ($fx > 0.0 ? $fx : 1.0), 2);
                                 $usdRate = $this->currencyConverter->getExchangeRate('USD', $storeCurrencySync);
@@ -2476,7 +2531,11 @@ class ProductMiningService implements ProductMiningServiceInterface
                         $calculatedPrice = $this->currencyConverter->calculateSalePrice($prod->costPriceUsd, $markup, null, $volatility);
                     }
 
-                    // Respeita trava de edição manual de preço pelo Admin (manual_overrides.sale_price_brl)
+                    // Respeita trava global (auto_price_overwrite=false) e trava de edição manual (manual_overrides.sale_price_brl)
+                    if (array_key_exists('auto_price_overwrite', $config) && empty($config['auto_price_overwrite'])) {
+                        $unchanged++;
+                        continue;
+                    }
                     if (!empty($prod->attributes['manual_overrides']['sale_price_brl'])) {
                         $unchanged++;
                         continue;
