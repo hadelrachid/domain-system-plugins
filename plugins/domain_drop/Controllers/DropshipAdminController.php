@@ -325,7 +325,8 @@ class DropshipAdminController
                 $this->catalogRepo->clearAll(preserveOrdered: true);
             }
             $mined = $this->miningService->mineTrendingProducts($category, $limit, true, $sort, $warehouseOrigin);
-            if ($sendToQuarantine) {
+            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'published')));
+            if ($sendToQuarantine || $autoMiningMode === 'draft') {
                 $minedIds = array_filter(array_map(fn($p) => (int)($p->id ?? 0), $mined));
                 if (!empty($minedIds)) {
                     $this->catalogRepo->batchUpdateStatus($minedIds, 'draft');
@@ -1954,7 +1955,8 @@ class DropshipAdminController
             );
             $count = count($mined);
 
-            if ($sendToQuarantine) {
+            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'published')));
+            if ($sendToQuarantine || $autoMiningMode === 'draft') {
                 $minedIds = array_filter(array_map(fn($p) => (int)($p->id ?? 0), $mined));
                 if (!empty($minedIds)) {
                     $this->catalogRepo->batchUpdateStatus($minedIds, 'draft');

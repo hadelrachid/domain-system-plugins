@@ -985,9 +985,9 @@ class DropshipFrontController
                             try {
                                 $app = \DomainSystem\Core\Application::getInstance();
                                 $container = $app?->getContainer();
-                                if ($container !== null && $container->has(\DomainSystem\Core\Mail\MailerInterface::class)) {
-                                    /** @var \DomainSystem\Core\Mail\MailerInterface $mailer */
-                                    $mailer = $container->make(\DomainSystem\Core\Mail\MailerInterface::class);
+                                if ($container !== null && $container->has(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class)) {
+                                    /** @var \DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface $mailer */
+                                    $mailer = $container->make(\DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface::class);
                                     $safeRef = htmlspecialchars($cRef, ENT_QUOTES, 'UTF-8');
                                     $safeSt = htmlspecialchars($st, ENT_QUOTES, 'UTF-8');
                                     $safeMsg = htmlspecialchars($msg, ENT_QUOTES, 'UTF-8');
@@ -1253,6 +1253,10 @@ class DropshipFrontController
             }
 
             if ($rawItem !== null && is_array($rawItem)) {
+                $rawAeId = trim((string)($rawItem['aliexpress_id'] ?? ($rawItem['product_id'] ?? ($rawItem['id'] ?? ''))));
+                if ($rawAeId !== '' && (new \DomainSystem\Plugins\domain_drop\Services\DeletedProductBlocklist())->isBlocked($rawAeId)) {
+                    return null;
+                }
                 $dto = $this->miningService->transformRawItemToDto($rawItem, (string)($rawItem['category_name'] ?? 'Eletrônicos & Gadget'));
                 if (!empty($slug) && !is_numeric($slug)) {
                     $dto = $dto->withSlug($slug);

@@ -62,7 +62,8 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                     $rspCode = trim((string)($errPayload['rsp_code'] ?? ($errPayload['code'] ?? '')));
                     $rspMsg = trim((string)($errPayload['rsp_msg'] ?? ($errPayload['msg'] ?? ($errPayload['sub_msg'] ?? ''))));
                     $hasNotFoundErr = ($rspCode !== '' && $rspCode !== '0' && $rspCode !== '200')
-                        || preg_match('/ITEM_ID_NOT_FOUND|NOT_FOUND|NOT_EXIST|OFFLINE|INVALID_PRODUCT|REMOVED/i', $rspMsg) === 1;
+                        || ($rspCode === '200' && is_array($detailResponse['aliexpress_ds_product_get_response'] ?? null) && empty($detailResponse['aliexpress_ds_product_get_response']['result']))
+                        || preg_match('/ITEM_ID_NOT_FOUND|ITEM_NOT_FOUND|NOT_FOUND|NOT_EXIST|OFFLINE|INVALID_PRODUCT|REMOVED|NOT\s+ALLOWED\s+TO\s+THIS\s+COUNTRY|SHIP_TO_COUNTRY_PROHIBITED|ALL\s+SKU\s+UNSALEABLE/i', $rspMsg) === 1;
 
                     if ($hasNotFoundErr || $price <= 0.0 || empty($mainImage)) {
                         return $context->abort($this->getName(), "Produto {$id} fora do ar, removido ou indisponível no fornecedor" . ($rspMsg !== '' ? " ({$rspMsg})" : '') . '.');
@@ -219,9 +220,13 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                     }
                 }
             } catch (\Throwable $e) {
-                // Se falhar e não tivermos dados prévios válidos, aborta
-                if ($price <= 0.0 || empty($mainImage)) {
-                    return $context->abort($this->getName(), "Falha ao extrair detalhes do produto {$id}: " . $e->getMessage());
+                $errMsg = $e->getMessage();
+                $isFactualUnavailable = preg_match(
+                    '/ITEM_ID_NOT_FOUND|ITEM_NOT_FOUND|PRODUCT_NOT_FOUND|NOT_EXIST|OFFLINE|DELETED|REMOVED|NOT\s+ALLOWED\s+TO\s+THIS\s+COUNTRY|SHIP_TO_COUNTRY_PROHIBITED|ALL\s+SKU\s+UNSALEABLE|DELIVERY_NOT_AVAILABLE/i',
+                    $errMsg
+                ) === 1;
+                if ($isFactualUnavailable || $price <= 0.0 || empty($mainImage)) {
+                    return $context->abort($this->getName(), "Produto {$id} indisponível no fornecedor: {$errMsg}");
                 }
             }
         }

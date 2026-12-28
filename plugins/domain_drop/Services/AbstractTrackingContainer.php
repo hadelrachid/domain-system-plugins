@@ -110,10 +110,10 @@ abstract class AbstractTrackingContainer implements TrackingContainerInterface
         if ($existing === null) {
             $existing = $this->enqueueShipment([
                 'order_ref'         => $orderRef,
-                'tracking_code'     => $trackingCode,
+                'tracking_code'     => '',
                 'carrier'           => $carrier,
                 'provider_order_id' => $providerOrderId ?? '',
-                'status'            => self::STATUS_IN_TRANSIT,
+                'status'            => self::STATUS_AWAITING_CODE,
             ]);
         }
 
@@ -250,8 +250,9 @@ abstract class AbstractTrackingContainer implements TrackingContainerInterface
                 $this->dispatcher->dispatch('domain_drop.tracking.updated', [
                     'order_ref'         => (string)($updated['order_ref'] ?? ''),
                     'parent_order_ref'  => (string)($updated['parent_order_ref'] ?? ''),
-                    'customer_email'    => (string)($updated['customer_email'] ?? ''),
-                    'tracking_code'     => (string)($updated['tracking_code'] ?? ''),
+                    'customer_email'         => (string)($updated['customer_email'] ?? ''),
+                    'previous_tracking_code' => (string)($previous['tracking_code'] ?? ''),
+                    'tracking_code'          => (string)($updated['tracking_code'] ?? ''),
                     'carrier'           => (string)($updated['carrier'] ?? ''),
                     'previous_status'   => (string)($previous['status'] ?? ''),
                     'status'            => (string)($updated['status'] ?? ''),

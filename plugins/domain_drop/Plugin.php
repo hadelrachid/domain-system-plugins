@@ -985,7 +985,8 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
 
                     /** @var \DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService $notifier */
                     $notifier = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService::class);
-                    if ($trackingCode !== '' && ($prevStatus === 'awaiting_code' || $prevStatus === '')) {
+                    $prevTrackingCode = trim((string)($payload['previous_tracking_code'] ?? ''));
+                    if ($trackingCode !== '' && ($trackingCode !== $prevTrackingCode || $prevStatus === 'awaiting_code' || $prevStatus === '')) {
                         $notifier->notifyOrderShipped($order, $trackingCode);
                     }
                     if ($status === 'delivered' && $prevStatus !== 'delivered') {
@@ -1375,9 +1376,11 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                     try {
                         /** @var \DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService $dispatchQueue */
                         $dispatchQueue = $runtime->make(\DomainSystem\Plugins\domain_drop\Services\SupplierDispatchQueueService::class);
+                        $ownPolicy = new \DomainSystem\Plugins\domain_drop\Services\ProductFulfillmentPolicy();
                         foreach ($createdDropOrders as $cOrder) {
                             $cRef = trim((string)($cOrder['order_ref'] ?? ''));
-                            if ($cRef !== '') {
+                            $cProdAeId = trim((string)($cOrder['aliexpress_product_id'] ?? ''));
+                            if ($cRef !== '' && $ownPolicy->allowsAliExpressDispatchByExternalId($cProdAeId)) {
                                 $dispatchQueue->enqueue($cRef, true);
                             }
                         }

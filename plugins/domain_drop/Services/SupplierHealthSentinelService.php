@@ -81,7 +81,7 @@ final class SupplierHealthSentinelService
                     $preservedOwn++;
                     continue;
                 }
-                $health = strtolower(trim((string)($product->attributes['supplier_health_status'] ?? '')));
+                $health = strtolower(trim((string)($product->attributes['supplier_health'] ?? ($product->attributes['supplier_health_status'] ?? ''))));
                 if (!in_array($health, [self::HEALTH_OFFLINE, self::HEALTH_OUT_OF_STOCK], true)) {
                     $preservedManual++;
                     continue;
@@ -465,7 +465,7 @@ final class SupplierHealthSentinelService
         }
 
         return preg_match(
-            '/ITEM_NOT_FOUND|PRODUCT_NOT_FOUND|PRODUCT_OFFLINE|ITEM_OFFLINE|PRODUCT_DELETED|ITEM_NOT_EXIST|NOT_EXIST|INVALID_ITEM|INVALID_PRODUCT|PRODUCT_NOT_AVAILABLE|ITEM_NOT_AVAILABLE|NOT_AVAILABLE|CANNOT_BE_SOLD|CANNOT_SHIP|NO_VALID_SKU|PRODUCT_REMOVED|ITEM_REMOVED|DELISTED|UNAVAILABLE|SOLD_OUT|PAGE NOT FOUND|PÁGINA NÃO ENCONTRADA|PAGINA NAO ENCONTRADA|\bproduct\b.*\boffline\b|\bitem\b.*\boffline\b|\bproduct\b.*\bnot\s+available\b|\bitem\b.*\bnot\s+available\b|HTTP\s+404|\b404\s+not\s+found\b/i',
+            '/ITEM_ID_NOT_FOUND|ITEM_NOT_FOUND|PRODUCT_NOT_FOUND|PRODUCT_OFFLINE|ITEM_OFFLINE|PRODUCT_DELETED|ITEM_NOT_EXIST|NOT_EXIST|INVALID_ITEM|INVALID_PRODUCT|PRODUCT_NOT_AVAILABLE|ITEM_NOT_AVAILABLE|NOT_AVAILABLE|CANNOT_BE_SOLD|CANNOT_SHIP|NO_VALID_SKU|PRODUCT_REMOVED|ITEM_REMOVED|DELISTED|UNAVAILABLE|SOLD_OUT|ALL\s+SKU\s+UNSALEABLE|ITEM\s+IS\s+NOT\s+ALLOWED\s+TO\s+THIS\s+COUNTRY|SHIP_TO_COUNTRY_PROHIBITED|DELIVERY_NOT_AVAILABLE_TO_YOUR_ADDRESS|DELIVERY_INFO_EMPTY|PAGE NOT FOUND|PÁGINA NÃO ENCONTRADA|PAGINA NAO ENCONTRADA|\bproduct\b.*\boffline\b|\bitem\b.*\boffline\b|\bproduct\b.*\bnot\s+available\b|\bitem\b.*\bnot\s+available\b|HTTP\s+404|\b404\s+not\s+found\b/i',
             $errorText
         ) === 1;
     }

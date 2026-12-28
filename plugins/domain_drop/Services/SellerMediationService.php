@@ -59,7 +59,10 @@ class SellerMediationService
                 ? '[售后订单协助] 订单 ' . (string)($order['order_ref'] ?? '') . ' 客户反馈处理'
                 : '[Mediação de Pedido] ' . (string)($order['order_ref'] ?? '') . ' - Reclamação de Cliente';
             try {
-                $this->mailer->send($sellerEmail, $subject, $message);
+                $htmlMessage = '<div style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Arial, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b;">'
+                    . nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'))
+                    . '</div>';
+                $this->mailer->send($sellerEmail, $subject, $htmlMessage);
                 $channel = 'email';
                 $emailDispatched = true;
                 $deliveryStatus = self::STATUS_EMAIL_SENT;

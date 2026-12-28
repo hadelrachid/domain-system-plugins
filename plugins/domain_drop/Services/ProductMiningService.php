@@ -2444,20 +2444,27 @@ class ProductMiningService implements ProductMiningServiceInterface
                         $root = $unwrapped['result'] ?? $unwrapped;
                         $baseInfo = $root['ae_item_base_info_dto'] ?? [];
                         $skuDtos = $root['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o'] ?? ($root['ae_item_sku_info_dtos'] ?? []);
-                        $remoteCurrency = strtoupper(trim((string)($baseInfo['currency_code'] ?? '')));
+                        $remoteCurrency = '';
                         $minSkuCost = null;
                         if (is_array($skuDtos)) {
                             $skuList = (isset($skuDtos['sku_id']) || isset($skuDtos['id']) || isset($skuDtos['offer_sale_price'])) ? [$skuDtos] : $skuDtos;
                             foreach ($skuList as $sku) {
                                 if (is_array($sku)) {
-                                    if ($remoteCurrency === '' && !empty($sku['currency_code'])) {
-                                        $remoteCurrency = strtoupper(trim((string)$sku['currency_code']));
-                                    }
                                     $p = \DomainSystem\Plugins\domain_drop\Helpers\LocalePriceParser::parse($sku['offer_sale_price'] ?? ($sku['sku_price'] ?? 0.0));
                                     if ($p > 0.0 && ($minSkuCost === null || $p < $minSkuCost)) {
                                         $minSkuCost = $p;
+                                        if (!empty($sku['currency_code'])) {
+                                            $remoteCurrency = strtoupper(trim((string)$sku['currency_code']));
+                                        }
                                     }
                                 }
+                            }
+                        }
+                        if ($remoteCurrency === '' && !empty($baseInfo['currency_code'])) {
+                            $baseCurr = strtoupper(trim((string)$baseInfo['currency_code']));
+                            // Nunca deixar CNY de listagem sobrescrever moeda BRL da loja se não veio moeda no SKU
+                            if ($baseCurr !== 'CNY') {
+                                $remoteCurrency = $baseCurr;
                             }
                         }
                         $remotePrice = 0.0;
@@ -2782,6 +2789,7 @@ class ProductMiningService implements ProductMiningServiceInterface
             try {
                 if ($this->isProductLinkConfirmedNotFound($aeId)) {
                     if ($this->repository->delete((int)$prod->id)) {
+                        (new DeletedProductBlocklist())->block($aeId);
                         $deleted++;
                     }
                 }
