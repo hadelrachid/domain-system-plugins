@@ -302,6 +302,45 @@ class MarkdownRendererService implements MarkdownRendererInterface
         // Converte apenas quebras de linha HTML explícitas (<br>, <br/>, <br />) em <br> real (comum em tabelas e textos colados)
         $text = preg_replace('/&lt;br\s*\/?&gt;/i', '<br>', $text) ?? $text;
 
+        // Protege imagens ![alt](url) e links [texto](url) ANTES de negrito/itálico para não corromper URLs com "_" ou "*"
+        $inlineTokens = [];
+
+        // Imagens ![alt](url) seguras e responsivas (com referrerpolicy="no-referrer" para CDN AliExpress)
+        $text = preg_replace_callback('/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/', function ($m) use (&$inlineTokens) {
+            $alt = trim($m[1]);
+            $url = trim(htmlspecialchars_decode($m[2], ENT_QUOTES));
+            $isSafeUrl = (preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false)
+                || (str_starts_with($url, '/') && !str_starts_with($url, '//'));
+            if (!$isSafeUrl) {
+                return $alt;
+            }
+            $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+            $captionHtml = $alt !== ''
+                ? '<figcaption style="margin-top: 6px; font-size: 12px; color: #94a3b8; text-align: center;">' . $alt . '</figcaption>'
+                : '';
+            $key = '@@INLINETOKEN' . count($inlineTokens) . '@@';
+            $inlineTokens[$key] = '<figure class="ds-markdown-figure" style="margin: 16px 0; text-align: center;">'
+                . '<img src="' . $safeUrl . '" alt="' . $alt . '" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="ds-markdown-img" style="max-width: 100%; height: auto; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 6px 24px rgba(0,0,0,0.35); display: block; margin: 0 auto;">'
+                . $captionHtml
+                . '</figure>';
+            return $key;
+        }, $text) ?? $text;
+
+        // Links [texto](url) seguros
+        $text = preg_replace_callback('/\[([^\]]+)\]\(([^)\s]+)\)/', function ($m) use (&$inlineTokens) {
+            $label = $m[1];
+            $url = trim(htmlspecialchars_decode($m[2], ENT_QUOTES));
+            $isSafeUrl = (preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false)
+                || (str_starts_with($url, '/') && !str_starts_with($url, '//'));
+            if (!$isSafeUrl) {
+                return $label;
+            }
+            $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+            $key = '@@INLINETOKEN' . count($inlineTokens) . '@@';
+            $inlineTokens[$key] = '<a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: underline;">' . $label . '</a>';
+            return $key;
+        }, $text) ?? $text;
+
         // Código inline (`código`)
         $text = preg_replace('/`([^`]+)`/', '<code style="background: rgba(255,255,255,0.08); color: #facc15; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 0.9em;">$1</code>', $text) ?? $text;
 
@@ -314,16 +353,9 @@ class MarkdownRendererService implements MarkdownRendererInterface
         // Tachado (~~texto~~)
         $text = preg_replace('/~~(.*?)~~/', '<del style="color: #64748b;">$1</del>', $text) ?? $text;
 
-        // Links [texto](url) seguros
-        $text = preg_replace_callback('/\[([^\]]+)\]\(([^)]+)\)/', function ($m) {
-            $label = $m[1];
-            $url = htmlspecialchars_decode($m[2], ENT_QUOTES);
-            if (!filter_var($url, FILTER_VALIDATE_URL) && !str_starts_with($url, '/')) {
-                return $label;
-            }
-            $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-            return '<a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: underline;">' . $label . '</a>';
-        }, $text) ?? $text;
+        if ($inlineTokens !== []) {
+            $text = strtr($text, $inlineTokens);
+        }
 
         return $text;
     }
