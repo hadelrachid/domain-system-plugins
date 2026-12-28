@@ -263,12 +263,17 @@ class DropshipAdminController
         $res = $sentinel->purgeOfflinePaused($this->orderRepo);
 
         $deleted = (int)$res['deleted'];
+        $deletedGhostDrafts = (int)($res['deleted_ghost_drafts'] ?? 0);
         $preservedOrders = (int)$res['preserved_orders'];
 
         $title = $deleted > 0 ? 'Limpeza concluída!' : 'Nenhum item elegível para exclusão';
-        $message = $deleted > 0
-            ? "Removemos {$deleted} produto(s) fora do ar ou esgotado(s) da fila do catálogo."
-            : 'Não há produtos pausados fora do ar sem pedidos para remover no momento.';
+        if ($deleted > 0) {
+            $message = $deletedGhostDrafts > 0
+                ? "Removemos {$deleted} produto(s) do catálogo (incluindo {$deletedGhostDrafts} rascunho(s) fantasma/sem estoque ou com capa genérica)."
+                : "Removemos {$deleted} produto(s) fora do ar ou esgotado(s) da fila do catálogo.";
+        } else {
+            $message = 'Não há produtos fora do ar ou rascunhos fantasmas/genéricos sem pedidos para remover no momento.';
+        }
         $hint = $preservedOrders > 0
             ? "{$preservedOrders} produto(s) com pedidos registrados foram preservados automaticamente para manter o histórico."
             : 'Produtos próprios (OWN_*) e pausados manualmente são sempre preservados.';

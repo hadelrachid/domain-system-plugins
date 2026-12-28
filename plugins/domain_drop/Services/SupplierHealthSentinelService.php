@@ -39,10 +39,11 @@ final class SupplierHealthSentinelService
     }
 
     /**
-     * Exclui em lote apenas produtos pausados pela Sentinela (`offline` ou `out_of_stock`),
-     * preservando automaticamente estoque próprio (`OWN_*`), pausados manualmente e itens com pedidos registrados.
+     * Exclui em lote produtos pausados pela Sentinela (`offline` ou `out_of_stock`) E rascunhos
+     * fantasmas/corrompidos (sem estoque/frete reais da API ou com capa de banco de imagem genérico como Unsplash),
+     * preservando automaticamente estoque próprio (`OWN_*`), pausados manualmente, rascunhos saudáveis e itens com pedidos registrados.
      *
-     * @return array{deleted: int, preserved_orders: int, preserved_own: int, preserved_manual: int}
+     * @return array{deleted: int, deleted_ghost_drafts: int, preserved_orders: int, preserved_own: int, preserved_manual: int}
      */
     public function purgeOfflinePaused(
         ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface $orderRepo = null,
@@ -63,14 +64,17 @@ final class SupplierHealthSentinelService
         }
 
         $deleted = 0;
+        $deletedGhostDrafts = 0;
         $preservedOrders = 0;
         $preservedOwn = 0;
         $preservedManual = 0;
 
         $toDeleteMap = [];
+        $ghostDraftIds = [];
         $offset = 0;
         $chunkSize = 100;
 
+        // Pass 1: Pausados pela Sentinela (offline / out_of_stock)
         while ($offset < $maxScan) {
             $chunk = $this->catalogRepo->list(['status' => 'paused'], $chunkSize, $offset);
             if ($chunk === []) {
@@ -101,10 +105,47 @@ final class SupplierHealthSentinelService
             $offset += $chunkSize;
         }
 
+        // Pass 2: Higiene inteligente na Fila de Supervisão (rascunhos fantasmas sem dados vivos da API ou com capa Unsplash)
+        $draftOffset = 0;
+        while ($draftOffset < $maxScan) {
+            $draftChunk = $this->catalogRepo->list(['status' => 'draft'], $chunkSize, $draftOffset);
+            if ($draftChunk === []) {
+                break;
+            }
+            foreach ($draftChunk as $product) {
+                if ($product->status !== 'draft') {
+                    continue;
+                }
+                if ($this->policy->isOwnInventory($product)) {
+                    $preservedOwn++;
+                    continue;
+                }
+                if (!self::isGhostOrPlaceholderDraft($product)) {
+                    continue;
+                }
+                $aeId = trim((string)$product->aliexpressId);
+                if ($aeId !== '' && isset($protectedAeIds[$aeId])) {
+                    $preservedOrders++;
+                    continue;
+                }
+                if ($product->id !== null && $product->id > 0 && !isset($toDeleteMap[(int)$product->id])) {
+                    $toDeleteMap[(int)$product->id] = $aeId;
+                    $ghostDraftIds[(int)$product->id] = true;
+                }
+            }
+            if (count($draftChunk) < $chunkSize) {
+                break;
+            }
+            $draftOffset += $chunkSize;
+        }
+
         $deletedAeIds = [];
         foreach ($toDeleteMap as $prodId => $aeId) {
             if ($this->catalogRepo->delete($prodId)) {
                 $deleted++;
+                if (isset($ghostDraftIds[$prodId])) {
+                    $deletedGhostDrafts++;
+                }
                 if ($aeId !== '') {
                     $deletedAeIds[] = $aeId;
                 }
@@ -115,11 +156,46 @@ final class SupplierHealthSentinelService
         }
 
         return [
-            'deleted'          => $deleted,
-            'preserved_orders' => $preservedOrders,
-            'preserved_own'    => $preservedOwn,
-            'preserved_manual' => $preservedManual,
+            'deleted'              => $deleted,
+            'deleted_ghost_drafts' => $deletedGhostDrafts,
+            'preserved_orders'     => $preservedOrders,
+            'preserved_own'        => $preservedOwn,
+            'preserved_manual'     => $preservedManual,
         ];
+    }
+
+    /**
+     * Identifica rascunhos fantasmas/legados na Fila de Supervisão:
+     * 1) Capa principal de banco de imagem genérico/placeholder (Unsplash, via.placeholder, etc.);
+     * 2) Marcado offline/esgotado pela Sentinela;
+     * 3) Sem estoque real, sem estimativa de frete, sem matriz de SKUs e com <= 1 foto (padrão típico de fallback offline).
+     */
+    public static function isGhostOrPlaceholderDraft(DropshipProductDto $product): bool
+    {
+        $attrs = is_array($product->attributes) ? $product->attributes : [];
+        $health = strtolower(trim((string)($attrs['supplier_health'] ?? ($attrs['supplier_health_status'] ?? ''))));
+        if (in_array($health, [self::HEALTH_OFFLINE, self::HEALTH_OUT_OF_STOCK], true)) {
+            return true;
+        }
+
+        $mainImage = trim((string)$product->mainImageUrl);
+        $host = strtolower((string)(parse_url($mainImage, PHP_URL_HOST) ?? ''));
+        foreach (['images.unsplash.com', 'unsplash.com', 'via.placeholder.com', 'placehold.co', 'picsum.photos'] as $blockedHost) {
+            if ($host === $blockedHost || ($host !== '' && str_ends_with($host, '.' . $blockedHost))) {
+                return true;
+            }
+        }
+
+        $hasStock = isset($attrs['stock_quantity']) && is_numeric($attrs['stock_quantity']) && (int)$attrs['stock_quantity'] > 0;
+        $hasFreight = trim((string)($attrs['delivery_estimate'] ?? ($attrs['shipping_estimate'] ?? ''))) !== '';
+        $hasSkus = !empty($attrs['skus']) || !empty($attrs['ae_item_sku_info_dtos']) || !empty($attrs['sku_variants']);
+        $imagesCount = is_array($product->images) ? count($product->images) : 0;
+
+        if (!$hasStock && !$hasFreight && !$hasSkus && $imagesCount <= 1) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
