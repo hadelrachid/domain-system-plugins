@@ -774,13 +774,16 @@ function dispatchOperationalToast(payload, fallbackSuccess) {
         window.DS.Notify(payload, fallbackSuccess ? 'success' : 'error');
         return;
     }
+    var msg = (payload && typeof payload === 'object')
+        ? ((payload.title ? payload.title + ' — ' : '') + (payload.message || ''))
+        : String(payload || '');
+    var lvl = (payload && typeof payload === 'object' && payload.level) ? payload.level : (fallbackSuccess ? 'success' : 'error');
     if (window.OS && typeof window.OS.notify === 'function') {
-        window.OS.notify(payload, fallbackSuccess ? 'success' : 'error');
+        window.OS.notify(msg, lvl);
         return;
     }
-    var msg = (payload && typeof payload === 'object') ? ((payload.title ? payload.title + ' — ' : '') + (payload.message || '')) : String(payload || '');
     if (window.MessageToast && typeof window.MessageToast.show === 'function') {
-        window.MessageToast.show(msg, fallbackSuccess ? 'success' : 'error');
+        window.MessageToast.show(msg, lvl);
     }
 }
 function submitOrderSdkCheckAjax(ev, form) {

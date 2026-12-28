@@ -243,27 +243,27 @@ class DropshipOrderAdminController
             if ($isAjax) {
                 return new JsonResponse([
                     'success'      => true,
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $notif['summary'],
+                    'notification' => $notif,
                     'stage'        => $stage,
                     'sent_at'      => $result['sent_at'],
                     'to'           => $result['to'],
                 ]);
             }
-            $this->session->setFlash('success', $notif->toPlainSummary());
+            $this->session->setFlash('success', $notif['summary']);
         } else {
             $errDetail = (string)($result['error'] ?? 'Erro desconhecido ao enviar SMTP.');
             $notif = OperationalMessageTranslator::emailFailed($stage, $errDetail, $baseUrl . '/admin/mail');
             if ($isAjax) {
                 return new JsonResponse([
                     'success'      => false,
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $notif['summary'],
+                    'notification' => $notif,
                     'error'        => $errDetail,
                     'stage'        => $stage,
                 ], 422);
             }
-            $this->session->setFlash('error', $notif->toPlainSummary());
+            $this->session->setFlash('error', $notif['summary']);
         }
 
         return Response::redirect($baseUrl . '/admin/dropship/orders/' . (int)($order['id'] ?? 0));
@@ -622,24 +622,24 @@ class DropshipOrderAdminController
                 if ($isAjax) {
                     return new JsonResponse([
                         'success'       => true,
-                        'message'       => $notif->toPlainSummary(),
-                        'notification'  => $notif->toArray(),
+                        'message'       => $notif['summary'],
+                        'notification'  => $notif,
                         'tracking_code' => $foundCode,
                         'status'        => $foundStatus,
                     ]);
                 }
-                $this->session->setFlash($notif->getLevel(), $notif->toPlainSummary());
+                $this->session->setFlash($notif['level'], $notif['summary']);
                 return Response::redirect($returnUrl);
             } catch (Throwable $e) {
                 $notif = OperationalMessageTranslator::trackingLookupError($orderRef, $e->getMessage());
                 if ($isAjax) {
                     return new JsonResponse([
                         'success'      => false,
-                        'message'      => $notif->toPlainSummary(),
-                        'notification' => $notif->toArray(),
+                        'message'      => $notif['summary'],
+                        'notification' => $notif,
                     ], 502);
                 }
-                $this->session->setFlash('error', $notif->toPlainSummary());
+                $this->session->setFlash('error', $notif['summary']);
                 return Response::redirect($returnUrl);
             }
         }
@@ -649,11 +649,11 @@ class DropshipOrderAdminController
             if ($isAjax) {
                 return new JsonResponse([
                     'success'      => false,
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $notif['summary'],
+                    'notification' => $notif,
                 ], 422);
             }
-            $this->session->setFlash('error', $notif->toPlainSummary());
+            $this->session->setFlash('error', $notif['summary']);
             return Response::redirect($returnUrl);
         }
 
@@ -692,22 +692,22 @@ class DropshipOrderAdminController
                 return new JsonResponse([
                     'success'      => true,
                     'delivered'    => $parsed['delivered'],
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $notif['summary'],
+                    'notification' => $notif,
                     'tracking'     => $parsed,
                 ]);
             }
-            $this->session->setFlash($notif->getLevel(), $notif->toPlainSummary());
+            $this->session->setFlash($notif['level'], $notif['summary']);
         } catch (Throwable $e) {
             $notif = OperationalMessageTranslator::trackingLookupError($orderRef, $e->getMessage());
             if ($isAjax) {
                 return new JsonResponse([
                     'success'      => false,
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $notif['summary'],
+                    'notification' => $notif,
                 ], 500);
             }
-            $this->session->setFlash('error', $notif->toPlainSummary());
+            $this->session->setFlash('error', $notif['summary']);
         }
 
         return Response::redirect($returnUrl);

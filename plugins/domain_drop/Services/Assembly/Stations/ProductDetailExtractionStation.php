@@ -53,12 +53,35 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                     ?? (isset($detailResponse['ae_item_base_info_dto']) || isset($detailResponse['ae_item_sku_info_dtos']) ? $detailResponse : null));
 
                 if (!$result) {
-                    // Se a API não retornou detalhes mas o produto já possui preço e imagem válidos (ex: fallback curado), prossegue sem abortar
-                    if ($price <= 0.0 || empty($mainImage)) {
-                        return $context->abort($this->getName(), "Produto {$id} não retornou detalhes ou foi removido (404)");
+                    // Se a API devolveu erro explícito (ex.: ITEM_ID_NOT_FOUND, OFFLINE, PRODUCT_NOT_FOUND), aborta sempre
+                    $errPayload = is_array($detailResponse['error_response'] ?? null)
+                        ? $detailResponse['error_response']
+                        : (is_array($detailResponse['aliexpress_ds_product_get_response'] ?? null)
+                            ? $detailResponse['aliexpress_ds_product_get_response']
+                            : $detailResponse);
+                    $rspCode = trim((string)($errPayload['rsp_code'] ?? ($errPayload['code'] ?? '')));
+                    $rspMsg = trim((string)($errPayload['rsp_msg'] ?? ($errPayload['msg'] ?? ($errPayload['sub_msg'] ?? ''))));
+                    $hasNotFoundErr = ($rspCode !== '' && $rspCode !== '0' && $rspCode !== '200')
+                        || preg_match('/ITEM_ID_NOT_FOUND|NOT_FOUND|NOT_EXIST|OFFLINE|INVALID_PRODUCT|REMOVED/i', $rspMsg) === 1;
+
+                    if ($hasNotFoundErr || $price <= 0.0 || empty($mainImage)) {
+                        return $context->abort($this->getName(), "Produto {$id} fora do ar, removido ou indisponível no fornecedor" . ($rspMsg !== '' ? " ({$rspMsg})" : '') . '.');
                     }
                 } else {
                     $baseInfo = is_array($result['ae_item_base_info_dto'] ?? null) ? $result['ae_item_base_info_dto'] : [];
+                    if ($baseInfo !== []) {
+                        $context->set('ae_item_base_info_dto', $baseInfo);
+                        $statusType = strtolower(trim((string)($baseInfo['product_status_type'] ?? '')));
+                        if ($statusType !== '' && $statusType !== 'onselling') {
+                            return $context->abort($this->getName(), "Produto {$id} inativo no fornecedor (product_status_type={$statusType}).");
+                        }
+                        if (!empty($baseInfo['ws_offline_date'])) {
+                            $offlineTs = strtotime((string)$baseInfo['ws_offline_date']);
+                            if ($offlineTs !== false && $offlineTs < time()) {
+                                return $context->abort($this->getName(), "Produto {$id} expirado no fornecedor (ws_offline_date={$baseInfo['ws_offline_date']}).");
+                            }
+                        }
+                    }
                     $multiMedia = is_array($result['ae_multimedia_info_dto'] ?? null) ? $result['ae_multimedia_info_dto'] : [];
 
                     $title = $result['item_title'] ?? $result['subject'] ?? $result['product_title'] ?? ($baseInfo['subject'] ?? $context->get('title'));
@@ -113,10 +136,16 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                     }
                     if (!empty($skuMatrix)) {
                         $parsedSkus = [];
+                        $totalStock = 0;
+                        $hasExplicitStockField = false;
                         foreach ($skuMatrix as $sku) {
                             if (!is_array($sku)) continue;
                             $skuPrice = (float)($sku['offer_sale_price'] ?? $sku['sku_price'] ?? 0.0);
+                            if (array_key_exists('sku_available_stock', $sku) || array_key_exists('ipm_sku_stock', $sku)) {
+                                $hasExplicitStockField = true;
+                            }
                             $skuStock = (int)($sku['sku_available_stock'] ?? $sku['ipm_sku_stock'] ?? 0);
+                            $totalStock += max(0, $skuStock);
                             $skuId = (string)($sku['sku_id'] ?? '');
 
                             $parsedSku = $sku;
@@ -132,6 +161,9 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                             if ($price <= 0.0 && $skuPrice > 0.0) {
                                 $price = $skuPrice;
                             }
+                        }
+                        if ($hasExplicitStockField && $totalStock <= 0) {
+                            return $context->abort($this->getName(), "Produto {$id} esgotado no fornecedor (estoque total = 0 em todos os SKUs).");
                         }
                         $context->set('skus', $parsedSkus);
                         $context->set('ae_item_sku_info_dtos', $result['ae_item_sku_info_dtos']);

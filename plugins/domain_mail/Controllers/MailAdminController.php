@@ -10,7 +10,6 @@ use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Responses\ViewResponse;
-use DomainSystem\Core\Support\OperationalNotification;
 use DomainSystem\Plugins\domain_mail\Contracts\MailConfigStoreInterface;
 use DomainSystem\Plugins\domain_mail\Contracts\MailLogRepositoryInterface;
 use DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface;
@@ -151,37 +150,43 @@ HTML;
 
         try {
             $this->mailer->send($to, $subject, $html);
-            $notif = OperationalNotification::success(
-                title: 'E-mail de teste entregue!',
-                message: "O servidor SMTP autenticou e enviou o teste para {$to}.",
-                hint: 'Confira a caixa de entrada e o Histórico Global abaixo.',
-                technical: "host={$cfg['smtp_host']}:{$portSafe} | to={$to}"
-            );
+            $notif = [
+                'level'     => 'success',
+                'title'     => 'E-mail de teste entregue!',
+                'message'   => "O servidor SMTP autenticou e enviou o teste para {$to}.",
+                'hint'      => 'Confira a caixa de entrada e o Histórico Global abaixo.',
+                'technical' => "host={$cfg['smtp_host']}:{$portSafe} | to={$to}",
+                'action'    => null,
+            ];
+            $summary = $notif['title'] . ' — ' . $notif['message'];
             if ($isAjax) {
                 return new JsonResponse([
                     'success'      => true,
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $summary,
+                    'notification' => $notif,
                 ]);
             }
-            $this->session->set('domain_mail_flash_success', $notif->toPlainSummary());
+            $this->session->set('domain_mail_flash_success', $summary);
         } catch (Throwable $e) {
             $err = $e->getMessage();
-            $notif = OperationalNotification::error(
-                title: 'Falha na entrega do e-mail de teste',
-                message: 'O servidor SMTP recusou a conexão ou as credenciais informadas.',
-                hint: 'Confira o host, a porta (465 SSL ou 587 TLS) e a senha da conta remetente.',
-                technical: "host={$cfg['smtp_host']}:{$portSafe} | error={$err}"
-            );
+            $notif = [
+                'level'     => 'error',
+                'title'     => 'Falha na entrega do e-mail de teste',
+                'message'   => 'O servidor SMTP recusou a conexão ou as credenciais informadas.',
+                'hint'      => 'Confira o host, a porta (465 SSL ou 587 TLS) e a senha da conta remetente.',
+                'technical' => "host={$cfg['smtp_host']}:{$portSafe} | error={$err}",
+                'action'    => null,
+            ];
+            $summary = $notif['title'] . ' — ' . $notif['message'];
             if ($isAjax) {
                 return new JsonResponse([
                     'success'      => false,
-                    'message'      => $notif->toPlainSummary(),
-                    'notification' => $notif->toArray(),
+                    'message'      => $summary,
+                    'notification' => $notif,
                     'error'        => $err,
                 ], 422);
             }
-            $this->session->set('domain_mail_flash_error', $notif->toPlainSummary());
+            $this->session->set('domain_mail_flash_error', $summary);
         }
 
         return Response::redirect($baseUrl . '/admin/mail');

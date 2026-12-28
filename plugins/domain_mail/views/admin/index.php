@@ -274,7 +274,7 @@ function sendDomainMailTest() {
         if (window.DS && typeof window.DS.Notify === 'function') {
             window.DS.Notify(notif, ok ? 'success' : 'error');
         } else if (window.OS && typeof window.OS.notify === 'function') {
-            window.OS.notify(notif, ok ? 'success' : 'error');
+            window.OS.notify((notif.title ? notif.title + ' — ' : '') + (notif.message || ''), notif.level || (ok ? 'success' : 'error'));
         }
         if (ok) {
             box.style.background = 'rgba(16,185,129,0.14)';

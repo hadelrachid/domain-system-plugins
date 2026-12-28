@@ -11,13 +11,18 @@ use DomainSystem\Core\Support\OperationalNotification;
  *
  * Converte respostas técnicas de API/rastreamento/SMTP em notificações claras,
  * humanas e acionáveis para quem opera a loja, isolando dados técnicos no bloco `technical`.
+ * 100% retrocompatível mesmo se o Core OS ainda não estiver na v2.9.21+.
  */
 final class OperationalMessageTranslator
 {
-    public static function trackingDiscovered(string $orderRef, string $trackingCode, string $status): OperationalNotification
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    public static function trackingDiscovered(string $orderRef, string $trackingCode, string $status): array
     {
         $humanStatus = self::humanizeTrackingStatus($status);
-        return OperationalNotification::success(
+        return self::build(
+            level: 'success',
             title: 'Código de rastreio localizado!',
             message: "A transportadora liberou o código {$trackingCode} para o pedido #{$orderRef} ({$humanStatus}).",
             hint: 'O cliente recebe automaticamente o e-mail da Etapa 3/4 com a barra "A Caminho".',
@@ -25,9 +30,13 @@ final class OperationalMessageTranslator
         );
     }
 
-    public static function trackingAwaitingCode(string $orderRef, string $aeOrderId, string $status): OperationalNotification
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    public static function trackingAwaitingCode(string $orderRef, string $aeOrderId, string $status): array
     {
-        return OperationalNotification::info(
+        return self::build(
+            level: 'info',
             title: 'Aguardando postagem do fornecedor',
             message: "O pedido #{$orderRef} já está confirmado no fornecedor, mas a transportadora ainda não liberou o código de rastreio.",
             hint: 'Prazo habitual de separação e postagem: 1 a 3 dias úteis. O sistema continua consultando automaticamente.',
@@ -35,12 +44,15 @@ final class OperationalMessageTranslator
         );
     }
 
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
     public static function trackingInTransit(
         string $orderRef,
         string $trackingCode,
         string $lastEvent = '',
         string $statusCode = ''
-    ): OperationalNotification {
+    ): array {
         $cleanEvent = trim($lastEvent);
         $isReadableEvent = $cleanEvent !== ''
             && preg_match('/^[A-Z0-9_\-\s]+$/', $cleanEvent) !== 1;
@@ -57,7 +69,8 @@ final class OperationalMessageTranslator
             $techParts[] = 'last_event=' . $cleanEvent;
         }
 
-        return OperationalNotification::info(
+        return self::build(
+            level: 'info',
             title: 'Encomenda em trânsito',
             message: $msg,
             hint: 'Nenhuma ação necessária agora — avisaremos automaticamente quando a entrega for confirmada.',
@@ -65,9 +78,13 @@ final class OperationalMessageTranslator
         );
     }
 
-    public static function trackingDelivered(string $orderRef, string $trackingCode): OperationalNotification
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    public static function trackingDelivered(string $orderRef, string $trackingCode): array
     {
-        return OperationalNotification::success(
+        return self::build(
+            level: 'success',
             title: 'Entrega confirmada pela transportadora!',
             message: "O pedido #{$orderRef} ({$trackingCode}) foi entregue no destino e atualizado para \"Entregue\".",
             hint: 'O e-mail final da Etapa 4/4 é disparado automaticamente para o comprador.',
@@ -75,9 +92,13 @@ final class OperationalMessageTranslator
         );
     }
 
-    public static function trackingLookupError(string $orderRef, string $rawError): OperationalNotification
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    public static function trackingLookupError(string $orderRef, string $rawError): array
     {
-        return OperationalNotification::error(
+        return self::build(
+            level: 'error',
             title: 'Não foi possível consultar o rastreio agora',
             message: 'A API do fornecedor não respondeu dentro do tempo esperado ou retornou uma instabilidade momentânea.',
             hint: 'Aguarde alguns instantes e tente consultar novamente.',
@@ -85,11 +106,15 @@ final class OperationalMessageTranslator
         );
     }
 
-    public static function emailSent(string $stage, string $to, string $trackingCode = ''): OperationalNotification
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    public static function emailSent(string $stage, string $to, string $trackingCode = ''): array
     {
         $stageName = self::humanizeEmailStage($stage);
         $extra = ($stage === 'shipped' && $trackingCode !== '') ? " com o código {$trackingCode}" : '';
-        return OperationalNotification::success(
+        return self::build(
+            level: 'success',
             title: 'Cliente notificado por e-mail',
             message: "Enviamos o aviso de {$stageName}{$extra} para {$to}.",
             hint: 'O disparo também foi registrado no Histórico Global do DomainMail.',
@@ -97,7 +122,10 @@ final class OperationalMessageTranslator
         );
     }
 
-    public static function emailFailed(string $stage, string $rawError, string $mailAdminUrl = '/admin/mail'): OperationalNotification
+    /**
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    public static function emailFailed(string $stage, string $rawError, string $mailAdminUrl = '/admin/mail'): array
     {
         $stageName = self::humanizeEmailStage($stage);
         $isAuth = stripos($rawError, '535') !== false || stripos($rawError, 'autentica') !== false;
@@ -109,13 +137,52 @@ final class OperationalMessageTranslator
             default         => "Não foi possível entregar o e-mail de {$stageName} pelo servidor SMTP neste momento.",
         };
 
-        return OperationalNotification::error(
+        return self::build(
+            level: 'error',
             title: 'Falha no envio do e-mail ao cliente',
             message: $msg,
             hint: 'Confira as credenciais no DomainMail e clique em tentar novamente.',
             technical: "stage={$stage} | smtp_error={$rawError}",
             action: ['label' => 'Abrir DomainMail', 'url' => $mailAdminUrl]
         );
+    }
+
+    /**
+     * @param array{label: string, url: string}|null $action
+     * @return array{level: string, title: string, message: string, hint: string, technical: string, action: ?array{label: string, url: string}, summary: string}
+     */
+    private static function build(
+        string $level,
+        string $title,
+        string $message,
+        string $hint = '',
+        string $technical = '',
+        ?array $action = null
+    ): array {
+        if (class_exists(OperationalNotification::class)) {
+            $dto = new OperationalNotification($level, $title, $message, $hint, $technical, $action);
+            $arr = $dto->toArray();
+            $arr['summary'] = $dto->toPlainSummary();
+            return $arr;
+        }
+
+        $safeAction = null;
+        if (is_array($action) && !empty($action['label']) && !empty($action['url'])) {
+            $rawUrl = trim((string)$action['url']);
+            if (preg_match('#^(/|https?://)#i', $rawUrl) === 1 && !str_starts_with($rawUrl, '//')) {
+                $safeAction = ['label' => trim((string)$action['label']), 'url' => $rawUrl];
+            }
+        }
+
+        return [
+            'level'     => in_array($level, ['success', 'info', 'warning', 'error'], true) ? $level : 'info',
+            'title'     => trim($title),
+            'message'   => trim($message),
+            'hint'      => trim($hint),
+            'technical' => trim($technical),
+            'action'    => $safeAction,
+            'summary'   => trim($title) . ' — ' . trim($message),
+        ];
     }
 
     private static function humanizeTrackingStatus(string $status): string
