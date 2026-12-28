@@ -303,8 +303,7 @@ class ProductMiningService implements ProductMiningServiceInterface
         $processingErrors = [];
 
         $blocklist = new DeletedProductBlocklist();
-        $cfgMining = $this->loadConfig();
-        $targetStatus = strtolower(trim((string)($cfgMining['auto_mining_publish_mode'] ?? 'published'))) === 'draft' ? 'draft' : 'published';
+        $targetStatus = $this->resolveMiningTargetStatus();
 
         $mined = [];
         foreach ($approvedItems as $assembledItem) {
@@ -317,25 +316,7 @@ class ProductMiningService implements ProductMiningServiceInterface
                     $itemId,
                     $assembledItem,
                     function (array $rawItem) use ($commercialCat, $autoPersist, $targetStatus) {
-                        $transformed = $this->transformRawItemToDto($rawItem, $commercialCat);
-                        if ($targetStatus === 'draft' && $transformed->status !== 'draft') {
-                            $transformed = new DropshipProductDto(
-                                aliexpressId: $transformed->aliexpressId,
-                                title: $transformed->title,
-                                slug: $transformed->slug,
-                                costPriceUsd: $transformed->costPriceUsd,
-                                salePriceBrl: $transformed->salePriceBrl,
-                                mainImageUrl: $transformed->mainImageUrl,
-                                images: $transformed->images,
-                                category: $transformed->category,
-                                description: $transformed->description,
-                                rating: $transformed->rating,
-                                ordersCount: $transformed->ordersCount,
-                                attributes: $transformed->attributes,
-                                id: $transformed->id,
-                                status: 'draft'
-                            );
-                        }
+                        $transformed = $this->withStatus($this->transformRawItemToDto($rawItem, $commercialCat), $targetStatus);
                         if ($autoPersist) {
                             $savedId = $this->repository->save($transformed);
                             return $this->repository->findById($savedId) ?? $transformed;
@@ -605,8 +586,7 @@ class ProductMiningService implements ProductMiningServiceInterface
         $approvedItems = array_slice($batchResult['approved'], 0, max(1, $limit));
 
         $blocklist = new DeletedProductBlocklist();
-        $cfgMining = $this->loadConfig();
-        $targetStatus = strtolower(trim((string)($cfgMining['auto_mining_publish_mode'] ?? 'published'))) === 'draft' ? 'draft' : 'published';
+        $targetStatus = $this->resolveMiningTargetStatus();
 
         $mined = [];
         foreach ($approvedItems as $assembledItem) {
@@ -619,25 +599,7 @@ class ProductMiningService implements ProductMiningServiceInterface
                     $itemId,
                     $assembledItem,
                     function (array $rawItem) use ($commercialCat, $autoPersist, $targetStatus) {
-                        $transformed = $this->transformRawItemToDto($rawItem, $commercialCat);
-                        if ($targetStatus === 'draft' && $transformed->status !== 'draft') {
-                            $transformed = new DropshipProductDto(
-                                aliexpressId: $transformed->aliexpressId,
-                                title: $transformed->title,
-                                slug: $transformed->slug,
-                                costPriceUsd: $transformed->costPriceUsd,
-                                salePriceBrl: $transformed->salePriceBrl,
-                                mainImageUrl: $transformed->mainImageUrl,
-                                images: $transformed->images,
-                                category: $transformed->category,
-                                description: $transformed->description,
-                                rating: $transformed->rating,
-                                ordersCount: $transformed->ordersCount,
-                                attributes: $transformed->attributes,
-                                id: $transformed->id,
-                                status: 'draft'
-                            );
-                        }
+                        $transformed = $this->withStatus($this->transformRawItemToDto($rawItem, $commercialCat), $targetStatus);
                         if ($autoPersist) {
                             $savedId = $this->repository->save($transformed);
                             return $this->repository->findById($savedId) ?? $transformed;
@@ -827,8 +789,10 @@ class ProductMiningService implements ProductMiningServiceInterface
             }
         }
 
+        $targetStatus = $this->resolveMiningTargetStatus();
+
         if (!empty($productData)) {
-            $dto = $this->transformRawItemToDto($productData);
+            $dto = $this->withStatus($this->transformRawItemToDto($productData), $targetStatus);
             $savedId = $this->repository->save($dto);
             return $this->repository->findById($savedId) ?? $dto;
         }
@@ -839,7 +803,7 @@ class ProductMiningService implements ProductMiningServiceInterface
         if ($numericId !== '') {
             $curatedItem = $this->findCuratedProductById($numericId);
             if ($curatedItem !== null) {
-                $dto = $this->transformRawItemToDto($curatedItem, (string)($curatedItem['category_name'] ?? 'Geral'));
+                $dto = $this->withStatus($this->transformRawItemToDto($curatedItem, (string)($curatedItem['category_name'] ?? 'Geral')), $targetStatus);
                 $savedId = $this->repository->save($dto);
                 return $this->repository->findById($savedId) ?? $dto;
             }
@@ -868,7 +832,7 @@ class ProductMiningService implements ProductMiningServiceInterface
 
         // 7. Fallback estruturado para testes com IDs sintéticos
         $productData = $this->createFallbackItemFromIdOrUrl($numericId, (string)$productIdOrUrl);
-        $dto = $this->transformRawItemToDto($productData);
+        $dto = $this->withStatus($this->transformRawItemToDto($productData), $targetStatus);
         $savedId = $this->repository->save($dto);
 
         return $this->repository->findById($savedId) ?? $dto;
@@ -1030,7 +994,7 @@ class ProductMiningService implements ProductMiningServiceInterface
             rating: $scraped->rating,
             ordersCount: $scraped->ordersCount,
             attributes: $scraped->attributes,
-            status: 'published'
+            status: $this->resolveMiningTargetStatus()
         );
 
         $savedId = $this->repository->save($dto);
@@ -2995,6 +2959,42 @@ class ProductMiningService implements ProductMiningServiceInterface
             return true;
         }
         return false;
+    }
+
+    /**
+     * Resolve o status inicial de todo produto minerado ou importado (manual ou em massa).
+     * Padrão seguro: 'draft' (Fila de Supervisão / oculto do site até aprovação manual).
+     */
+    private function resolveMiningTargetStatus(): string
+    {
+        $cfg = $this->loadConfig();
+        $mode = strtolower(trim((string)($cfg['auto_mining_publish_mode'] ?? 'draft')));
+        return $mode === 'published' ? 'published' : 'draft';
+    }
+
+    private function withStatus(DropshipProductDto $dto, string $status): DropshipProductDto
+    {
+        if ($dto->status === $status) {
+            return $dto;
+        }
+        return new DropshipProductDto(
+            aliexpressId: $dto->aliexpressId,
+            title: $dto->title,
+            slug: $dto->slug,
+            costPriceUsd: $dto->costPriceUsd,
+            salePriceBrl: $dto->salePriceBrl,
+            mainImageUrl: $dto->mainImageUrl,
+            images: $dto->images,
+            category: $dto->category,
+            description: $dto->description,
+            rating: $dto->rating,
+            ordersCount: $dto->ordersCount,
+            attributes: $dto->attributes,
+            status: $status,
+            id: $dto->id,
+            updatedAt: $dto->updatedAt,
+            createdAt: $dto->createdAt
+        );
     }
 
     private function loadConfig(): array

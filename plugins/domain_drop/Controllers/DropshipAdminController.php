@@ -330,8 +330,8 @@ class DropshipAdminController
                 $this->catalogRepo->clearAll(preserveOrdered: true);
             }
             $mined = $this->miningService->mineTrendingProducts($category, $limit, true, $sort, $warehouseOrigin);
-            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'published')));
-            if ($sendToQuarantine || $autoMiningMode === 'draft') {
+            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'draft')));
+            if ($sendToQuarantine || $autoMiningMode !== 'published') {
                 $minedIds = array_filter(array_map(fn($p) => (int)($p->id ?? 0), $mined));
                 if (!empty($minedIds)) {
                     $this->catalogRepo->batchUpdateStatus($minedIds, 'draft');
@@ -404,7 +404,8 @@ class DropshipAdminController
 
         try {
             $product = $this->miningService->importSingleProduct($urlOrId);
-            $this->session->setFlash('success', "✅ Produto '{$product->title}' importado com sucesso!");
+            $statusSuffix = $product->status === 'draft' ? ' (enviado para a Fila de Supervisão / Rascunho)' : '';
+            $this->session->setFlash('success', "✅ Produto '{$product->title}' importado com sucesso{$statusSuffix}!");
         } catch (Throwable $e) {
             $this->session->setFlash('error', "Falha na importação: " . $e->getMessage());
         }
@@ -432,7 +433,8 @@ class DropshipAdminController
 
         try {
             $product = $this->miningService->importFromBrowserSource($rawSource, $category);
-            $this->session->setFlash('success', "✅ Produto '{$product->title}' importado com sucesso a partir do navegador!");
+            $statusSuffix = $product->status === 'draft' ? ' (enviado para a Fila de Supervisão / Rascunho)' : '';
+            $this->session->setFlash('success', "✅ Produto '{$product->title}' importado com sucesso a partir do navegador{$statusSuffix}!");
         } catch (Throwable $e) {
             $this->session->setFlash('error', "Falha ao processar código do produto: " . $e->getMessage());
         }
@@ -1909,11 +1911,15 @@ class DropshipAdminController
 
             $result = $this->miningService->runDailyAutomatedRotation($itemsPerCategory, $warehouseOrigin);
 
-            // Garante que todos os produtos minerados estejam 100% ativos para venda
-            $this->catalogRepo->publishAll();
+            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'draft')));
+            if ($autoMiningMode === 'published') {
+                $this->catalogRepo->publishAll();
+            }
 
             $totalMined = (int)($result['total_mined'] ?? 0);
-            $msg = "🚀 Aquisição concluída com sucesso! {$totalMined} novos produtos oficiais ativos em venda para as próximas 24 horas.";
+            $msg = $autoMiningMode === 'published'
+                ? "🚀 Aquisição concluída com sucesso! {$totalMined} novos produtos oficiais ativos em venda para as próximas 24 horas."
+                : "📝 Aquisição concluída! {$totalMined} novos produtos enviados para a Fila de Supervisão (Rascunho/Ocultos) aguardando sua revisão.";
             if ($purgedCount > 0) {
                 $msg .= " ({$purgedCount} produtos antigos foram limpos previamente).";
             }
@@ -1960,8 +1966,8 @@ class DropshipAdminController
             );
             $count = count($mined);
 
-            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'published')));
-            if ($sendToQuarantine || $autoMiningMode === 'draft') {
+            $autoMiningMode = strtolower(trim((string)($this->loadConfig()['auto_mining_publish_mode'] ?? 'draft')));
+            if ($sendToQuarantine || $autoMiningMode !== 'published') {
                 $minedIds = array_filter(array_map(fn($p) => (int)($p->id ?? 0), $mined));
                 if (!empty($minedIds)) {
                     $this->catalogRepo->batchUpdateStatus($minedIds, 'draft');

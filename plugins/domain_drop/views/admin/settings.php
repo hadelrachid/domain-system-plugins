@@ -483,7 +483,7 @@
             </p>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start;">
                 <div>
-                    <label for="ddAutoMiningMode" style="display: block; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Destino da Mineração Automática</label>
+                    <label for="ddAutoMiningMode" style="display: block; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Destino de Toda Mineração (Manual e em Massa)</label>
                     <select id="ddAutoMiningMode" name="auto_mining_publish_mode" style="width: 100%; background: #0d1117; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 13px;">
                         <option value="draft" <?= $currentMiningMode === 'draft' ? 'selected' : '' ?>>📝 Fila de Supervisão / Rascunho (oculto do site até aprovar — Recomendado)</option>
                         <option value="published" <?= $currentMiningMode === 'published' ? 'selected' : '' ?>>🌐 Publicar automaticamente na vitrine</option>
