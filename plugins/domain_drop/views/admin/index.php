@@ -1070,9 +1070,16 @@
             <a href="<?= $baseUrl ?>/admin/dropship?status=supplier_alert<?= $catParam . $qParam ?>" style="padding: 7px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s ease; <?= ($currStatus === 'supplier_alert') ? 'background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.45);' : 'background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35);' ?>">
                 <i class="fas fa-exclamation-triangle"></i> 🔴 Atenção / Prontos para Excluir (<?= (int)($totalSupplierAlerts ?? 0) ?>)
             </a>
-            <button type="button" onclick="runSupplierHealthSweepNow(this)" style="margin-left: auto; padding: 7px 13px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; display: inline-flex; align-items: center; gap: 6px;" title="Verifica na API oficial do AliExpress se algum produto publicado saiu do ar ou zerou estoque">
-                <i class="fas fa-heartbeat"></i> 🩺 Verificar Fornecedores Agora
-            </button>
+            <div style="margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <?php if ((int)($totalSupplierAlerts ?? 0) > 0): ?>
+                <button type="button" onclick="purgeOfflineSupplierProductsNow(this)" style="padding: 7px 13px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(220, 38, 38, 0.22); border: 1px solid rgba(239, 68, 68, 0.55); color: #fecaca; display: inline-flex; align-items: center; gap: 6px;" title="Exclui da fila apenas os produtos marcados como fora do ar/esgotados pela Sentinela (preserva produtos próprios e itens com pedidos)">
+                    <i class="fas fa-trash-alt"></i> 🗑️ Limpar Fora do Ar (<?= (int)$totalSupplierAlerts ?>)
+                </button>
+                <?php endif; ?>
+                <button type="button" onclick="runSupplierHealthSweepNow(this)" style="padding: 7px 13px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; display: inline-flex; align-items: center; gap: 6px;" title="Verifica na API oficial do AliExpress se algum produto publicado saiu do ar ou zerou estoque">
+                    <i class="fas fa-heartbeat"></i> 🩺 Verificar Fornecedores Agora
+                </button>
+            </div>
         </div>
 
         <!-- Barra de Progresso em Tempo Real da Sentinela de Fornecedores -->
@@ -5518,6 +5525,57 @@
             _shSweepCancelled = true;
             var titleEl = document.getElementById('sh-progress-title');
             if (titleEl) titleEl.textContent = 'Interrompendo após o lote atual...';
+        };
+
+        window.purgeOfflineSupplierProductsNow = async function(btn) {
+            var confirmMsg = 'Excluir permanentemente da fila os produtos marcados como "Fora do Ar / Esgotado" pela Sentinela? Produtos próprios (OWN_*) e itens que já possuem pedidos são preservados automaticamente.';
+            var confirmed = false;
+            if (window.MessageToast && typeof window.MessageToast.confirm === 'function') {
+                confirmed = await window.MessageToast.confirm(confirmMsg, {
+                    title: 'Limpar produtos fora do ar',
+                    confirmText: 'Sim, limpar fora do ar'
+                });
+            } else {
+                confirmed = true;
+            }
+            if (!confirmed) return;
+
+            var origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Limpando...'; }
+
+            try {
+                var fd = new FormData();
+                fd.append('csrf_token', <?= json_encode((string)($csrfToken ?? '')) ?>);
+                var r = await fetch(<?= json_encode($baseUrl . '/admin/dropship/sentinel/purge-offline', JSON_UNESCAPED_SLASHES) ?>, {
+                    method: 'POST',
+                    body: fd,
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                var d = await r.json();
+                var ok = !!(r.ok && d && d.success);
+                var payload = (d && d.notification) ? d.notification : {
+                    level: ok ? 'success' : 'error',
+                    title: ok ? 'Limpeza concluída' : 'Falha na limpeza',
+                    message: (d && d.message) || (ok ? 'Produtos fora do ar removidos.' : 'Não foi possível concluir a limpeza.')
+                };
+                if (window.DS && typeof window.DS.Notify === 'function') {
+                    window.DS.Notify(payload, ok ? 'success' : 'error');
+                } else if (window.OS && typeof window.OS.notify === 'function') {
+                    window.OS.notify((payload.title ? payload.title + ' — ' : '') + (payload.message || ''), payload.level || (ok ? 'success' : 'error'));
+                }
+                if (ok && d.summary && d.summary.deleted > 0) {
+                    setTimeout(function() { window.location.reload(); }, 1800);
+                }
+            } catch (err) {
+                var errMsg = 'Erro de conexão ao limpar produtos fora do ar.';
+                if (window.DS && typeof window.DS.Notify === 'function') {
+                    window.DS.Notify({ level: 'error', title: 'Falha de conexão', message: errMsg, technical: err && err.message ? err.message : '' }, 'error');
+                } else if (window.OS && typeof window.OS.notify === 'function') {
+                    window.OS.notify(errMsg, 'error');
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+            }
         };
 
         window.runSupplierHealthSweepNow = async function(btn) {

@@ -244,6 +244,56 @@ class DropshipAdminController
         ], 200);
     }
 
+    /**
+     * Exclui em lote apenas produtos marcados como offline/esgotados pela Sentinela (sem pedidos e não OWN_*).
+     * POST /admin/dropship/sentinel/purge-offline
+     */
+    public function purgeOfflineSupplierProducts(Request $request): ResponseInterface
+    {
+        if (!$this->verifyCsrf($request)) {
+            return new JsonResponse(['success' => false, 'message' => 'Token de segurança expirado.'], 403);
+        }
+
+        $sentinel = new \DomainSystem\Plugins\domain_drop\Services\SupplierHealthSentinelService(
+            $this->catalogRepo,
+            $this->apiClient,
+            null,
+            $this->events
+        );
+        $res = $sentinel->purgeOfflinePaused($this->orderRepo);
+
+        $deleted = (int)$res['deleted'];
+        $preservedOrders = (int)$res['preserved_orders'];
+
+        $title = $deleted > 0 ? 'Limpeza concluída!' : 'Nenhum item elegível para exclusão';
+        $message = $deleted > 0
+            ? "Removemos {$deleted} produto(s) fora do ar ou esgotado(s) da fila do catálogo."
+            : 'Não há produtos pausados fora do ar sem pedidos para remover no momento.';
+        $hint = $preservedOrders > 0
+            ? "{$preservedOrders} produto(s) com pedidos registrados foram preservados automaticamente para manter o histórico."
+            : 'Produtos próprios (OWN_*) e pausados manualmente são sempre preservados.';
+
+        return new JsonResponse([
+            'success'      => true,
+            'summary'      => $res,
+            'message'      => $title . ' — ' . $message,
+            'notification' => [
+                'level'     => $deleted > 0 ? 'success' : 'info',
+                'title'     => $title,
+                'message'   => $message,
+                'hint'      => $hint,
+                'technical' => sprintf(
+                    'deleted=%d | preserved_orders=%d | preserved_own=%d | preserved_manual=%d',
+                    $deleted,
+                    $preservedOrders,
+                    (int)$res['preserved_own'],
+                    (int)$res['preserved_manual']
+                ),
+                'action'    => null,
+            ],
+        ], 200);
+    }
+
     public function mine(Request $request): ResponseInterface
     {
         $baseUrl = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '';

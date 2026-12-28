@@ -39,6 +39,83 @@ final class SupplierHealthSentinelService
     }
 
     /**
+     * Exclui em lote apenas produtos pausados pela Sentinela (`offline` ou `out_of_stock`),
+     * preservando automaticamente estoque próprio (`OWN_*`), pausados manualmente e itens com pedidos registrados.
+     *
+     * @return array{deleted: int, preserved_orders: int, preserved_own: int, preserved_manual: int}
+     */
+    public function purgeOfflinePaused(
+        ?\DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface $orderRepo = null,
+        int $maxScan = 2000
+    ): array {
+        $protectedAeIds = [];
+        if ($orderRepo !== null) {
+            try {
+                foreach ($orderRepo->list([], 2000, 0) as $ord) {
+                    $aeId = trim((string)($ord['aliexpress_product_id'] ?? ''));
+                    if ($aeId !== '') {
+                        $protectedAeIds[$aeId] = true;
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('[SupplierHealthSentinel] Falha ao consultar pedidos para guarda de exclusão: ' . $e->getMessage());
+            }
+        }
+
+        $deleted = 0;
+        $preservedOrders = 0;
+        $preservedOwn = 0;
+        $preservedManual = 0;
+
+        $toDeleteIds = [];
+        $offset = 0;
+        $chunkSize = 100;
+
+        while ($offset < $maxScan) {
+            $chunk = $this->catalogRepo->list(['status' => 'paused'], $chunkSize, $offset);
+            if ($chunk === []) {
+                break;
+            }
+            foreach ($chunk as $product) {
+                if ($this->policy->isOwnInventory($product)) {
+                    $preservedOwn++;
+                    continue;
+                }
+                $health = strtolower(trim((string)($product->attributes['supplier_health_status'] ?? '')));
+                if (!in_array($health, [self::HEALTH_OFFLINE, self::HEALTH_OUT_OF_STOCK], true)) {
+                    $preservedManual++;
+                    continue;
+                }
+                $aeId = trim((string)$product->aliexpressId);
+                if ($aeId !== '' && isset($protectedAeIds[$aeId])) {
+                    $preservedOrders++;
+                    continue;
+                }
+                if ($product->id !== null && $product->id > 0) {
+                    $toDeleteIds[] = (int)$product->id;
+                }
+            }
+            if (count($chunk) < $chunkSize) {
+                break;
+            }
+            $offset += $chunkSize;
+        }
+
+        foreach ($toDeleteIds as $prodId) {
+            if ($this->catalogRepo->delete($prodId)) {
+                $deleted++;
+            }
+        }
+
+        return [
+            'deleted'          => $deleted,
+            'preserved_orders' => $preservedOrders,
+            'preserved_own'    => $preservedOwn,
+            'preserved_manual' => $preservedManual,
+        ];
+    }
+
+    /**
      * Varre um lote de produtos publicados cuja última verificação passou do intervalo (padrão 12h).
      * Pagina a leitura em chunks para nunca deixar produtos além do 300º sem verificação.
      *
