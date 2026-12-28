@@ -34,7 +34,12 @@ final readonly class StoreBrandConfigDto
         public array $socialLinks = [],
         public array $customHeaderLinks = [],
         public string $footerAbout = 'Loja online com curadoria dedicada, checkout seguro e suporte humano.',
-        public string $footerLegalNotice = ''
+        public string $footerLegalNotice = '',
+        public string $businessHours = 'Segunda a Sexta, das 09h às 18h',
+        public string $aboutPageContent = '',
+        public string $privacyPageContent = '',
+        public string $termsPageContent = '',
+        public string $contactPageIntro = ''
     ) {
     }
 
@@ -122,7 +127,12 @@ final readonly class StoreBrandConfigDto
             socialLinks: $socialLinks,
             customHeaderLinks: array_slice($headerLinks, 0, 8),
             footerAbout: mb_substr(trim((string)($data['footer_about'] ?? $defaults->footerAbout)), 0, 400),
-            footerLegalNotice: mb_substr(trim((string)($data['footer_legal_notice'] ?? '')), 0, 220)
+            footerLegalNotice: mb_substr(trim((string)($data['footer_legal_notice'] ?? '')), 0, 220),
+            businessHours: mb_substr(trim((string)($data['business_hours'] ?? $defaults->businessHours)), 0, 120),
+            aboutPageContent: mb_substr(trim((string)($data['about_page_content'] ?? '')), 0, 8000),
+            privacyPageContent: mb_substr(trim((string)($data['privacy_page_content'] ?? '')), 0, 12000),
+            termsPageContent: mb_substr(trim((string)($data['terms_page_content'] ?? '')), 0, 12000),
+            contactPageIntro: mb_substr(trim((string)($data['contact_page_intro'] ?? '')), 0, 1200)
         );
     }
 
@@ -132,27 +142,68 @@ final readonly class StoreBrandConfigDto
     public function toArray(): array
     {
         return [
-            'store_name'          => $this->storeName,
-            'tagline'             => $this->tagline,
-            'logo_url'            => $this->logoUrl,
-            'favicon_url'         => $this->faviconUrl,
-            'og_image_url'        => $this->ogImageUrl,
-            'theme_mode'          => $this->themeMode,
-            'primary_color'       => $this->primaryColor,
-            'accent_color'        => $this->accentColor,
-            'top_bar_text'        => $this->topBarText,
-            'hero_title'          => $this->heroTitle,
-            'hero_subtitle'       => $this->heroSubtitle,
-            'hero_cta_label'      => $this->heroCtaLabel,
-            'hero_cta_url'        => $this->heroCtaUrl,
-            'support_email'       => $this->supportEmail,
-            'whatsapp_number'     => $this->whatsappNumber,
-            'gtm_id'              => $this->gtmId,
-            'social_links'        => $this->socialLinks,
-            'custom_header_links' => $this->customHeaderLinks,
-            'footer_about'        => $this->footerAbout,
-            'footer_legal_notice' => $this->footerLegalNotice,
+            'store_name'           => $this->storeName,
+            'tagline'              => $this->tagline,
+            'logo_url'             => $this->logoUrl,
+            'favicon_url'          => $this->faviconUrl,
+            'og_image_url'         => $this->ogImageUrl,
+            'theme_mode'           => $this->themeMode,
+            'primary_color'        => $this->primaryColor,
+            'accent_color'         => $this->accentColor,
+            'top_bar_text'         => $this->topBarText,
+            'hero_title'           => $this->heroTitle,
+            'hero_subtitle'        => $this->heroSubtitle,
+            'hero_cta_label'       => $this->heroCtaLabel,
+            'hero_cta_url'         => $this->heroCtaUrl,
+            'support_email'        => $this->supportEmail,
+            'whatsapp_number'      => $this->whatsappNumber,
+            'gtm_id'               => $this->gtmId,
+            'social_links'         => $this->socialLinks,
+            'custom_header_links'  => $this->customHeaderLinks,
+            'footer_about'         => $this->footerAbout,
+            'footer_legal_notice'  => $this->footerLegalNotice,
+            'business_hours'       => $this->businessHours,
+            'about_page_content'   => $this->aboutPageContent,
+            'privacy_page_content' => $this->privacyPageContent,
+            'terms_page_content'   => $this->termsPageContent,
+            'contact_page_intro'   => $this->contactPageIntro,
         ];
+    }
+
+    public function resolvedAboutContent(): string
+    {
+        if ($this->aboutPageContent !== '') {
+            return $this->aboutPageContent;
+        }
+        $legalLine = $this->footerLegalNotice !== '' ? "\n\nDados institucionais: {$this->footerLegalNotice}." : '';
+        return "A {$this->storeName} nasceu com o propósito de oferecer {$this->tagline}, combinando curadoria criteriosa de produtos, pagamento protegido e atendimento humano do pedido até a entrega.\n\n{$this->footerAbout}\n\nTrabalhamos com parceiros logísticos confiáveis e acompanhamento transparente por e-mail em cada etapa do envio.{$legalLine}";
+    }
+
+    public function resolvedPrivacyContent(): string
+    {
+        if ($this->privacyPageContent !== '') {
+            return $this->privacyPageContent;
+        }
+        $contact = $this->supportEmail !== '' ? $this->supportEmail : 'nosso canal oficial de atendimento';
+        $legal = $this->footerLegalNotice !== '' ? " ({$this->footerLegalNotice})" : '';
+        return "A {$this->storeName}{$legal} respeita a sua privacidade e trata todos os dados pessoais em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).\n\n1. Coleta de Dados\nColetamos apenas os dados estritamente necessários para processar pedidos, emitir comprovantes, acompanhar entregas e prestar suporte (nome, e-mail, endereço de entrega, telefone e CPF quando exigido pela transportadora ou gateway de pagamento).\n\n2. Segurança e Pagamentos\nTodas as páginas trafegam sob criptografia HTTPS/SSL. Dados financeiros de cartão ou Pix são processados diretamente por gateways certificados — não armazenamos dados completos de cartão de crédito em nossos servidores.\n\n3. Compartilhamento Estrito\nSeus dados são compartilhados somente com os parceiros indispensáveis para concluir sua compra (intermediadores de pagamento e transportadoras responsáveis pela entrega).\n\n4. Seus Direitos (LGPD)\nVocê pode solicitar acesso, correção ou exclusão dos seus dados pessoais a qualquer momento entrando em contato pelo e-mail {$contact}.";
+    }
+
+    public function resolvedTermsContent(): string
+    {
+        if ($this->termsPageContent !== '') {
+            return $this->termsPageContent;
+        }
+        $contact = $this->supportEmail !== '' ? $this->supportEmail : 'nosso canal oficial de atendimento';
+        return "Ao navegar e realizar compras na {$this->storeName}, você concorda com os termos e condições abaixo.\n\n1. Pedidos e Estoque\nOs preços e disponibilidades exibidos na loja são atualizados continuamente. A confirmação definitiva ocorre após a aprovação do pagamento pelo gateway selecionado.\n\n2. Prazos de Envio e Rastreamento\nTodos os pedidos possuem código de rastreamento e acompanhamento por e-mail. Os prazos estimados são exibidos na página de cada produto antes da compra.\n\n3. Direito de Arrependimento e Trocas (CDC)\nEm conformidade com o Código de Defesa do Consumidor (Art. 49), você tem até 7 (sete) dias corridos após o recebimento para solicitar devolução ou troca em caso de arrependimento, defeito ou divergência.\n\n4. Suporte ao Cliente\nEm caso de dúvidas sobre pedidos, prazos ou garantias, nossa equipe atende em {$this->businessHours} pelo e-mail {$contact}.";
+    }
+
+    public function resolvedContactIntro(): string
+    {
+        if ($this->contactPageIntro !== '') {
+            return $this->contactPageIntro;
+        }
+        return "Precisa de ajuda com um pedido, dúvida sobre medidas ou quer falar com a equipe da {$this->storeName}? Escolha um dos nossos canais abaixo ou envie uma mensagem pelo formulário.";
     }
 
     private static function sanitizeHexColor(string $color, string $fallback): string

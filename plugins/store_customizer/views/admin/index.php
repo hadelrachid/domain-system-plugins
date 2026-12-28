@@ -43,7 +43,7 @@ $headerLinksText = implode("\n", $headerLinksLines);
         </div>
     <?php endif; ?>
 
-    <form action="<?= $esc($baseUrl) ?>/admin/store-customizer" method="POST" style="display: grid; gap: 20px;">
+    <form action="<?= $esc($baseUrl) ?>/admin/store-customizer" method="POST" enctype="multipart/form-data" style="display: grid; gap: 20px;">
         <input type="hidden" name="csrf_token" value="<?= $esc($csrfToken) ?>">
 
         <!-- Card 1: Identidade & Logotipo -->
@@ -59,12 +59,21 @@ $headerLinksText = implode("\n", $headerLinksLines);
                     <input type="text" name="tagline" value="<?= $esc($brand->tagline) ?>" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
                 </div>
                 <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">URL do Logotipo (SVG/PNG/WebP)</label>
-                    <input type="text" name="logo_url" value="<?= $esc($brand->logoUrl) ?>" placeholder="/assets/img/logo.svg ou https://..." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Logotipo (Upload Direto ou URL)</label>
+                    <input type="text" name="logo_url" value="<?= $esc($brand->logoUrl) ?>" placeholder="/assets/img/logo.svg ou https://..." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box; margin-bottom: 6px;">
+                    <input type="file" name="logo_file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="width: 100%; font-size: 12px; color: #94a3b8;">
+                    <?php if ($brand->logoUrl !== ''): ?>
+                        <?php $previewLogo = preg_match('#^https?://#i', $brand->logoUrl) ? $brand->logoUrl : ($baseUrl . '/' . ltrim($brand->logoUrl, '/')); ?>
+                        <div style="margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; background: rgba(255,255,255,0.06); border-radius: 6px;">
+                            <img src="<?= $esc($previewLogo) ?>" alt="Prévia Logo" style="height: 28px; width: auto; max-width: 120px; object-fit: contain;">
+                            <span style="font-size: 11px; color: #94a3b8;">Logo atual</span>
+                        </div>
+                    <?php endif; ?>
                 </div>
                 <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">URL do Favicon</label>
-                    <input type="text" name="favicon_url" value="<?= $esc($brand->faviconUrl) ?>" placeholder="/assets/img/favicon.png" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Favicon (Upload Direto ou URL)</label>
+                    <input type="text" name="favicon_url" value="<?= $esc($brand->faviconUrl) ?>" placeholder="/assets/img/favicon.png" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box; margin-bottom: 6px;">
+                    <input type="file" name="favicon_file" accept="image/png,image/x-icon,image/svg+xml,image/webp" style="width: 100%; font-size: 12px; color: #94a3b8;">
                 </div>
                 <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Cartão Social OpenGraph (1200×630)</label>
@@ -160,6 +169,14 @@ $headerLinksText = implode("\n", $headerLinksLines);
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">YouTube</label>
                     <input type="url" name="social_youtube" value="<?= $esc($brand->socialLinks['youtube'] ?? '') ?>" placeholder="https://youtube.com/@sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
                 </div>
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Pinterest</label>
+                    <input type="url" name="social_pinterest" value="<?= $esc($brand->socialLinks['pinterest'] ?? '') ?>" placeholder="https://pinterest.com/sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Horário de Atendimento</label>
+                    <input type="text" name="business_hours" value="<?= $esc($brand->businessHours) ?>" placeholder="Segunda a Sexta, das 09h às 18h" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                </div>
             </div>
             <div style="display: grid; gap: 12px;">
                 <div>
@@ -169,6 +186,40 @@ $headerLinksText = implode("\n", $headerLinksLines);
                 <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Aviso Legal / CNPJ (Opcional)</label>
                     <input type="text" name="footer_legal_notice" value="<?= $esc($brand->footerLegalNotice) ?>" placeholder="Ex: Razão Social Ltda — CNPJ 00.000.000/0001-00" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
+                </div>
+            </div>
+        </section>
+
+        <!-- Card 5: Páginas Institucionais (Padrão Pronto & Editável) -->
+        <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                <h2 style="margin: 0; font-size: 16px; color: #a78bfa;">5. Páginas Institucionais (Sobre, Privacidade, Termos &amp; Contato)</h2>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px;">
+                    <a href="<?= $esc($baseUrl) ?>/sobre" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/sobre ↗</a>
+                    <a href="<?= $esc($baseUrl) ?>/privacidade" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/privacidade ↗</a>
+                    <a href="<?= $esc($baseUrl) ?>/termos" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/termos ↗</a>
+                    <a href="<?= $esc($baseUrl) ?>/contato" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/contato ↗</a>
+                </div>
+            </div>
+            <p style="margin: 0 0 14px 0; font-size: 12.5px; color: #94a3b8;">
+                Deixe qualquer campo em branco para usar automaticamente o modelo profissional padrão (LGPD &amp; Código de Defesa do Consumidor) preenchido com o nome, e-mail e CNPJ da sua loja — ou personalize o texto abaixo.
+            </p>
+            <div style="display: grid; gap: 14px;">
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Página Sobre Nós (<code>/sobre</code>)</label>
+                    <textarea name="about_page_content" rows="4" placeholder="Opcional — deixe em branco para usar o texto institucional automático." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->aboutPageContent) ?></textarea>
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Política de Privacidade LGPD (<code>/privacidade</code>)</label>
+                    <textarea name="privacy_page_content" rows="5" placeholder="Opcional — deixe em branco para usar a Política de Privacidade LGPD padrão pronta." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->privacyPageContent) ?></textarea>
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Termos de Uso &amp; Garantia (<code>/termos</code>)</label>
+                    <textarea name="terms_page_content" rows="5" placeholder="Opcional — deixe em branco para usar os Termos de Uso e Garantia (CDC 7 dias) padrão." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->termsPageContent) ?></textarea>
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Texto Introdutório da Página de Contato (<code>/contato</code>)</label>
+                    <textarea name="contact_page_intro" rows="2" placeholder="Opcional — deixe em branco para usar a saudação padrão de atendimento." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->contactPageIntro) ?></textarea>
                 </div>
             </div>
         </section>

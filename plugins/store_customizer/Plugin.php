@@ -9,11 +9,15 @@ use DomainSystem\Core\Contracts\OsExtensionInterface;
 use DomainSystem\Core\Contracts\OsRuntimeInterface;
 use DomainSystem\Core\Plugin\AbstractPlugin;
 use DomainSystem\Core\Routing\Router;
+use DomainSystem\Core\Contracts\SiteStateInterface;
+use DomainSystem\Core\Contracts\ThemePathResolverInterface;
 use DomainSystem\Plugins\store_customizer\Contracts\StoreBrandContextProviderInterface;
 use DomainSystem\Plugins\store_customizer\Contracts\StoreBrandRepositoryInterface;
 use DomainSystem\Plugins\store_customizer\Controllers\StoreCustomizerAdminController;
+use DomainSystem\Plugins\store_customizer\Controllers\StoreCustomizerPageController;
 use DomainSystem\Plugins\store_customizer\Repositories\AtomicJsonStoreBrandRepository;
 use DomainSystem\Plugins\store_customizer\Services\StoreBrandContextProvider;
+use DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface;
 use Throwable;
 
 /**
@@ -33,6 +37,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('theme.layout.data');
         $os->listenHook('theme.home.data');
+        $os->listenHook('seo.sitemap.collect');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -57,6 +62,33 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             );
         });
 
+        $runtime->singleton(StoreCustomizerPageController::class, static function () use ($runtime): StoreCustomizerPageController {
+            $siteState = null;
+            $themeResolver = null;
+            $emailSender = null;
+            try {
+                $siteState = $runtime->make(SiteStateInterface::class);
+            } catch (Throwable) {
+            }
+            try {
+                $themeResolver = $runtime->make(ThemePathResolverInterface::class);
+            } catch (Throwable) {
+            }
+            try {
+                if (interface_exists(EmailSenderInterface::class)) {
+                    $emailSender = $runtime->make(EmailSenderInterface::class);
+                }
+            } catch (Throwable) {
+            }
+            return new StoreCustomizerPageController(
+                brandProvider: $runtime->make(StoreBrandContextProviderInterface::class),
+                session: $runtime->getLink('core.session'),
+                siteState: $siteState,
+                themeResolver: $themeResolver,
+                emailSender: $emailSender
+            );
+        });
+
         $runtime->onHook('admin.menu', static function (array $menus, string $role = 'guest'): array {
             if ($role === 'admin') {
                 $menus[] = [
@@ -71,6 +103,28 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $runtime->onHook('router.register', static function (Router $router): void {
             $router->addRoute('GET', '/admin/store-customizer', [StoreCustomizerAdminController::class, 'index'], 'store_customizer', ['admin']);
             $router->addRoute('POST', '/admin/store-customizer', [StoreCustomizerAdminController::class, 'save'], 'store_customizer', ['admin']);
+
+            // Páginas institucionais White-Label prontas out-of-the-box (editáveis no Store Customizer)
+            $router->addRoute('GET', '/sobre', [StoreCustomizerPageController::class, 'about']);
+            $router->addRoute('GET', '/privacidade', [StoreCustomizerPageController::class, 'privacy']);
+            $router->addRoute('GET', '/termos', [StoreCustomizerPageController::class, 'terms']);
+            $router->addRoute('GET', '/contato', [StoreCustomizerPageController::class, 'contact']);
+            $router->addRoute('POST', '/contato', [StoreCustomizerPageController::class, 'submitContact']);
+        });
+
+        $runtime->onHook('seo.sitemap.collect', static function (array $entries, string $baseUrl = ''): array {
+            $base = rtrim($baseUrl, '/');
+            if ($base === '') {
+                return $entries;
+            }
+            foreach (['/sobre', '/privacidade', '/termos', '/contato'] as $path) {
+                $entries[] = [
+                    'loc'        => $base . $path,
+                    'changefreq' => 'monthly',
+                    'priority'   => '0.5',
+                ];
+            }
+            return $entries;
         });
 
         $injectBrand = static function (array $data, string $themeName = '', mixed $context = '') use ($runtime): array {

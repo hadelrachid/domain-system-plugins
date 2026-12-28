@@ -35,6 +35,10 @@ final class StoreBrandContextProvider implements StoreBrandContextProviderInterf
         $payload['whatsapp_url'] = $brand->whatsappNumber !== ''
             ? 'https://wa.me/' . $brand->whatsappNumber
             : '';
+        $payload['about_page_content_resolved'] = $brand->resolvedAboutContent();
+        $payload['privacy_page_content_resolved'] = $brand->resolvedPrivacyContent();
+        $payload['terms_page_content_resolved'] = $brand->resolvedTermsContent();
+        $payload['contact_page_intro_resolved'] = $brand->resolvedContactIntro();
 
         return $payload;
     }

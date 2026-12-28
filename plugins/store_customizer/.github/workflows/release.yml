@@ -1,0 +1,28 @@
+name: Release Store Customizer Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package store_customizer.zip
+        run: |
+          mkdir -p dist/store_customizer
+          rsync -av --exclude='.git' --exclude='.github' --exclude='dist' --exclude='tests' ./ dist/store_customizer/
+          cd dist
+          zip -r ../store_customizer.zip store_customizer
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: store_customizer.zip
+          generate_release_notes: true
