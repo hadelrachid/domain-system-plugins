@@ -65,7 +65,9 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                         || ($rspCode === '200' && is_array($detailResponse['aliexpress_ds_product_get_response'] ?? null) && empty($detailResponse['aliexpress_ds_product_get_response']['result']))
                         || preg_match('/ITEM_ID_NOT_FOUND|ITEM_NOT_FOUND|NOT_FOUND|NOT_EXIST|OFFLINE|INVALID_PRODUCT|REMOVED|NOT\s+ALLOWED\s+TO\s+THIS\s+COUNTRY|SHIP_TO_COUNTRY_PROHIBITED|ALL\s+SKU\s+UNSALEABLE/i', $rspMsg) === 1;
 
-                    if ($hasNotFoundErr || $price <= 0.0 || empty($mainImage)) {
+                    $shared = $context->getSharedOptions();
+                    $requireLiveDetail = !empty($shared['require_live_api_detail']);
+                    if ($hasNotFoundErr || $requireLiveDetail || $price <= 0.0 || empty($mainImage)) {
                         return $context->abort($this->getName(), "Produto {$id} fora do ar, removido ou indisponível no fornecedor" . ($rspMsg !== '' ? " ({$rspMsg})" : '') . '.');
                     }
                 } else {
@@ -101,20 +103,24 @@ class ProductDetailExtractionStation implements AssemblyStationInterface
                         $context->set('currency', $detailCurrency);
                     }
 
-                    // Imagem principal e galeria
+                    // Imagem principal e galeria (atômicas com o título retornado por aliexpress.ds.product.get)
+                    $explicitDetailMainImage = '';
                     if (!empty($result['item_main_image_url'])) {
-                        $mainImage = (string)$result['item_main_image_url'];
+                        $explicitDetailMainImage = (string)$result['item_main_image_url'];
                     } elseif (!empty($result['product_main_image_url'])) {
-                        $mainImage = (string)$result['product_main_image_url'];
+                        $explicitDetailMainImage = (string)$result['product_main_image_url'];
                     } elseif (!empty($result['image_url'])) {
-                        $mainImage = (string)$result['image_url'];
+                        $explicitDetailMainImage = (string)$result['image_url'];
                     }
                     $rawGallery = $result['item_image_urls'] ?? ($multiMedia['image_urls'] ?? null);
                     if (!empty($rawGallery)) {
-                        $images = is_array($rawGallery) ? $rawGallery : array_filter(array_map('trim', explode(';', (string)$rawGallery)));
-                        if ($mainImage === '' && !empty($images[0])) {
-                            $mainImage = (string)$images[0];
-                        }
+                        $images = array_values(is_array($rawGallery) ? $rawGallery : array_filter(array_map('trim', explode(';', (string)$rawGallery))));
+                    }
+                    if ($explicitDetailMainImage !== '') {
+                        $mainImage = $explicitDetailMainImage;
+                    } elseif (!empty($images[0]) && is_string($images[0])) {
+                        // Sempre sincroniza a imagem principal com a galeria oficial deste ID para evitar mistura título/imagem
+                        $mainImage = (string)$images[0];
                     }
 
                     // Preço bruto vindo da resposta do detalhe

@@ -214,9 +214,22 @@ class ProductMiningService implements ProductMiningServiceInterface
         }
 
         $hadApiProducts = !empty($rawProducts);
+        $allowCuratedFallback = $this->shouldAllowCuratedFallback();
 
-        // Se a API remota oficial não estiver conectada (ou em modo Test), utiliza catálogo curado e verificado
+        // Se a API remota oficial não estiver conectada (ou em modo Test), utiliza catálogo curado somente quando permitido
         if (empty($rawProducts)) {
+            if (!$allowCuratedFallback) {
+                $this->lastBatchDiagnostics = [
+                    'approved_count'           => 0,
+                    'rejected_count'           => 0,
+                    'quarantined_count'        => 0,
+                    'rejected'                 => [],
+                    'telemetry'                => [],
+                    'processing_errors'        => [],
+                    'curated_fallback_blocked' => true,
+                ];
+                return [];
+            }
             $rawProducts = $this->getCuratedTrendingFallback($commercialCat, $candidateTarget, $sort, $warehouseOrigin);
         } else {
             $rawProducts = self::scoreAndSortByReputation($rawProducts, $sort, 4.0, 10, $candidateTarget, $warehouseOrigin);
@@ -236,8 +249,8 @@ class ProductMiningService implements ProductMiningServiceInterface
         $validatedBatch = $this->validationHub->ingestAndValidateBatch($rawProducts);
         $rawProducts = array_values($validatedBatch['valid_items']);
 
-        // Se os produtos externos descartados deixarem a cota abaixo do solicitado e NÃO veio de busca externa pela API, complementa com o pool curado oficial
-        if (!$hadApiProducts && count($rawProducts) < $limit) {
+        // Se os produtos externos descartados deixarem a cota abaixo do solicitado e NÃO veio de busca externa pela API, complementa com o pool curado oficial apenas quando permitido
+        if (!$hadApiProducts && $allowCuratedFallback && count($rawProducts) < $limit) {
             $needed = $limit - count($rawProducts);
             $curatedFallback = $this->getCuratedTrendingFallback($commercialCat, $needed + 5, $sort, $warehouseOrigin);
             foreach ($curatedFallback as &$curatedRef) {
@@ -258,10 +271,12 @@ class ProductMiningService implements ProductMiningServiceInterface
 
         // Execução da Linha de Montagem de Produtos (ProductAssemblyLine - 6 Estações Independentes com Isolamento de Falhas)
         $assemblyOptions = [
-            'warehouse'       => $warehouseOrigin,
-            'warehouseOrigin' => $warehouseOrigin,
-            'category'        => $commercialCat,
-            'category_name'   => $commercialCat,
+            'warehouse'                => $warehouseOrigin,
+            'warehouseOrigin'          => $warehouseOrigin,
+            'category'                 => $commercialCat,
+            'category_name'            => $commercialCat,
+            'block_stock_placeholders' => !$allowCuratedFallback,
+            'require_live_api_detail'  => !$allowCuratedFallback,
         ];
 
         $batchResult = $this->assemblyLine->runBatch($rawProducts, $assemblyOptions);
@@ -269,8 +284,8 @@ class ProductMiningService implements ProductMiningServiceInterface
         $rejectedItems = $batchResult['rejected'] ?? [];
         $telemetry = $batchResult['telemetry'] ?? [];
 
-        // Se produtos rejeitados pelas estações deixarem a cota abaixo do limite e NÃO veio de busca direta pela API, complementa com fallback passando também pela esteira
-        if (!$hadApiProducts && count($approvedItems) < $limit) {
+        // Se produtos rejeitados pelas estações deixarem a cota abaixo do limite e NÃO veio de busca direta pela API, complementa com fallback apenas quando permitido
+        if (!$hadApiProducts && $allowCuratedFallback && count($approvedItems) < $limit) {
             $needed = $limit - count($approvedItems);
             $curatedFallback = $this->getCuratedTrendingFallback($commercialCat, $needed + 5, $sort, $warehouseOrigin);
             $validatedCurated = $this->validationHub->ingestAndValidateBatch($curatedFallback);
@@ -531,8 +546,13 @@ class ProductMiningService implements ProductMiningServiceInterface
             }
         }
 
-        // Se o AliExpress devolveu apenas anúncios patrocinados de outras categorias, aciona contingência curada da categoria
+        $allowCuratedFallback = $this->shouldAllowCuratedFallback();
+
+        // Se o AliExpress devolveu apenas anúncios patrocinados de outras categorias, só aciona contingência curada fora de produção
         if (empty($cleanItems)) {
+            if (!$allowCuratedFallback) {
+                return [];
+            }
             $cleanItems = $this->catalogProvider->getCatalog()[$commercialCat] 
                 ?? ($this->catalogProvider->getCatalog()[$canonicalCat] ?? []);
         }
@@ -573,10 +593,12 @@ class ProductMiningService implements ProductMiningServiceInterface
         }
 
         $assemblyOptions = [
-            'warehouse'       => $warehouseOrigin,
-            'warehouseOrigin' => $warehouseOrigin,
-            'category'        => $commercialCat,
-            'category_name'   => $commercialCat,
+            'warehouse'                => $warehouseOrigin,
+            'warehouseOrigin'          => $warehouseOrigin,
+            'category'                 => $commercialCat,
+            'category_name'            => $commercialCat,
+            'block_stock_placeholders' => !$allowCuratedFallback,
+            'require_live_api_detail'  => !$allowCuratedFallback,
         ];
 
         $batchResult = $this->assemblyLine->runBatch($candidateList, $assemblyOptions);
@@ -2946,6 +2968,33 @@ class ProductMiningService implements ProductMiningServiceInterface
         }
         $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
         return $root . '/config/plugins/domain_drop.json';
+    }
+
+    /**
+     * Indica se o fallback para o catálogo curado estático está autorizado.
+     * Em produção (API AliExpress configurada com credenciais reais), retorna false por padrão
+     * para impedir que itens estáticos legados (com fotos Unsplash ou imagens reaproveitadas)
+     * contaminem a mineração em massa.
+     */
+    private function shouldAllowCuratedFallback(): bool
+    {
+        $cfg = $this->loadConfig();
+        if (array_key_exists('allow_curated_fallback', $cfg)) {
+            return (bool)$cfg['allow_curated_fallback'];
+        }
+        if ($this->configFilePath === null && get_class($this->apiClient) !== AliExpressApiClient::class) {
+            return true;
+        }
+        $appKey = trim((string)($cfg['app_key'] ?? ($cfg['aliexpress_app_key'] ?? '')));
+        $appSecret = trim((string)($cfg['app_secret'] ?? ($cfg['aliexpress_app_secret'] ?? '')));
+        if ($appKey === '' || $appSecret === '') {
+            return true;
+        }
+        $lowerKey = strtolower($appKey);
+        if (in_array($lowerKey, ['test', 'demo', 'dummy', 'fake', 'mock'], true)) {
+            return true;
+        }
+        return false;
     }
 
     private function loadConfig(): array

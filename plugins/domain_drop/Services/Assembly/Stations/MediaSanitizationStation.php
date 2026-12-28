@@ -66,8 +66,14 @@ class MediaSanitizationStation implements AssemblyStationInterface
             return $context->abort($this->getName(), 'Imagem sintética/placeholder rejeitada pelo controle de qualidade');
         }
 
-        // Verificação de Resposta HTTP Real (Elimina URLs que retornam 404, 403 ou conteúdo inacessível)
+        // Em mineração ao vivo (produção), rejeita bancos de imagem genéricos/placeholders (ex: Unsplash)
         $shared = $context->getSharedOptions();
+        $blockStockPlaceholders = !empty($shared['block_stock_placeholders']);
+        if ($blockStockPlaceholders && self::isStockPlaceholderUrl($mainImage)) {
+            return $context->abort($this->getName(), "Imagem genérica/stock placeholder rejeitada na mineração ao vivo: {$mainImage}");
+        }
+
+        // Verificação de Resposta HTTP Real (Elimina URLs que retornam 404, 403 ou conteúdo inacessível)
         $shouldVerifyHttp = $this->verifyHttpReachability 
             || !empty($shared['verify_http']) 
             || !empty($shared['verify_media_reachability']);
@@ -90,6 +96,9 @@ class MediaSanitizationStation implements AssemblyStationInterface
                     $imgUrl = 'https:' . $imgUrl;
                 }
                 $imgScheme = strtolower((string)parse_url($imgUrl, PHP_URL_SCHEME));
+                if ($blockStockPlaceholders && self::isStockPlaceholderUrl($imgUrl)) {
+                    continue;
+                }
                 if ($imgUrl !== '' && $imgUrl !== $mainImage && in_array($imgScheme, ['https', 'http'], true) && filter_var($imgUrl, FILTER_VALIDATE_URL)) {
                     $validImages[] = $imgUrl;
                 }
@@ -104,6 +113,23 @@ class MediaSanitizationStation implements AssemblyStationInterface
             'total_valid_images' => count($validImages),
             'main_image' => $mainImage
         ]);
+    }
+
+    /**
+     * Identifica URLs de bancos de imagem genéricos/placeholders que não representam o produto real do fornecedor.
+     */
+    private static function isStockPlaceholderUrl(string $url): bool
+    {
+        $host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
+        if ($host === '') {
+            return false;
+        }
+        foreach (['images.unsplash.com', 'unsplash.com', 'via.placeholder.com', 'placehold.co', 'picsum.photos'] as $blockedHost) {
+            if ($host === $blockedHost || str_ends_with($host, '.' . $blockedHost)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
