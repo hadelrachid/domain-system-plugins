@@ -223,9 +223,10 @@ if (strlen($whatsDigits) >= 10 && !str_starts_with($whatsDigits, '55')) {
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11.5px; color: #94a3b8;">
                     <span>Decorridos: <?= (int)($sla['days_elapsed'] ?? 0) ?>d / <?= (int)($sla['expected_days'] ?? 25) ?>d</span>
                     <?php if (!empty($o['tracking_code'])): ?>
-                        <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= $orderId ?>/check-sdk" method="POST" style="margin: 0;">
+                        <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= $orderId ?>/check-sdk" method="POST" style="margin: 0;" onsubmit="return submitOrderSdkCheckAjax(event, this);">
                             <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
                             <input type="hidden" name="order_ref" value="<?= $e($orderRef) ?>">
+                            <input type="hidden" name="return_to" value="detail">
                             <button type="submit" style="background: rgba(59,130,246,0.16); border: 1px solid rgba(59,130,246,0.4); color: #93c5fd; padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">🔄 Sincronizar SDK</button>
                         </form>
                     <?php endif; ?>
@@ -238,7 +239,7 @@ if (strlen($whatsDigits) >= 10 && !str_starts_with($whatsDigits, '55')) {
                     <span>✅ Pedido AliExpress: <strong style="color: #fff; font-family: monospace;">#<?= $e((string)$o['aliexpress_order_id']) ?></strong></span>
                     <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                         <button type="button" onclick="if(navigator.clipboard){navigator.clipboard.writeText('<?= $e((string)$o['aliexpress_order_id']) ?>');this.textContent='✅ ID Copiado';}" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #e2e8f0; padding: 5px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer;">📋 Copiar ID</button>
-                        <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= $orderId ?>/check-sdk" method="POST" style="margin: 0;">
+                        <form action="<?= $e($baseUrl) ?>/admin/dropship/orders/<?= $orderId ?>/check-sdk" method="POST" style="margin: 0;" onsubmit="return submitOrderSdkCheckAjax(event, this);">
                             <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
                             <input type="hidden" name="order_ref" value="<?= $e($orderRef) ?>">
                             <input type="hidden" name="return_to" value="detail">
@@ -791,6 +792,43 @@ function showOrderEmailToast(message, isSuccess) {
         toast.style.opacity = '0';
         setTimeout(function() { toast.style.display = 'none'; }, 260);
     }, 5000);
+}
+function submitOrderSdkCheckAjax(ev, form) {
+    ev.preventDefault();
+    var btn = form.querySelector('button[type="submit"]');
+    var origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Consultando API...';
+    }
+    var body = new URLSearchParams(new FormData(form));
+    fetch(form.action, {
+        method: 'POST',
+        headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+        },
+        body: body.toString()
+    })
+    .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, data: j }; }); })
+    .then(function(res) {
+        var msg = (res.data && res.data.message) || (res.ok ? 'Status atualizado com sucesso!' : 'Falha ao consultar API.');
+        showOrderEmailToast(msg, !!(res.ok && res.data && res.data.success));
+        if (res.ok && res.data && res.data.success && (res.data.delivered || res.data.tracking_code)) {
+            setTimeout(function() { window.location.reload(); }, 1800);
+        }
+    })
+    .catch(function(err) {
+        showOrderEmailToast('Erro de rede ao consultar API: ' + (err && err.message ? err.message : 'desconhecido'), false);
+    })
+    .finally(function() {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    });
+    return false;
 }
 function triggerManualOrderEmail(btn, orderId, orderRef, stage, trackingCode) {
     if (!btn || btn.disabled) return;

@@ -685,7 +685,7 @@ class DropshipOrderAdminController
             $this->session->setFlash('error', $msg);
         }
 
-        return Response::redirect($baseUrl . '/admin/dropship/orders');
+        return Response::redirect($returnUrl);
     }
 
     /**
