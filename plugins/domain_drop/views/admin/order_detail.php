@@ -769,29 +769,19 @@ function copyDossierClipboard(btn, text) {
     btn.innerHTML = '✅ Copiado com Sucesso!';
     setTimeout(function() { btn.innerHTML = orig; }, 2200);
 }
-function showOrderEmailToast(message, isSuccess) {
-    if (window.MessageToast && typeof window.MessageToast.show === 'function') {
-        window.MessageToast.show(message, isSuccess ? 'success' : 'error');
+function dispatchOperationalToast(payload, fallbackSuccess) {
+    if (window.DS && typeof window.DS.Notify === 'function') {
+        window.DS.Notify(payload, fallbackSuccess ? 'success' : 'error');
         return;
     }
-    var toast = document.getElementById('dsOrderEmailToast');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'dsOrderEmailToast';
-        toast.style.cssText = 'position:fixed;bottom:22px;right:22px;z-index:10050;max-width:420px;padding:12px 16px;border-radius:8px;font-size:13px;font-weight:700;box-shadow:0 14px 40px rgba(0,0,0,0.55);transition:opacity .25s ease;';
-        document.body.appendChild(toast);
+    if (window.OS && typeof window.OS.notify === 'function') {
+        window.OS.notify(payload, fallbackSuccess ? 'success' : 'error');
+        return;
     }
-    toast.style.background = isSuccess ? '#064e3b' : '#7f1d1d';
-    toast.style.border = isSuccess ? '1px solid #10b981' : '1px solid #ef4444';
-    toast.style.color = '#f8fafc';
-    toast.textContent = message;
-    toast.style.opacity = '1';
-    toast.style.display = 'block';
-    clearTimeout(toast._hideTimer);
-    toast._hideTimer = setTimeout(function() {
-        toast.style.opacity = '0';
-        setTimeout(function() { toast.style.display = 'none'; }, 260);
-    }, 5000);
+    var msg = (payload && typeof payload === 'object') ? ((payload.title ? payload.title + ' — ' : '') + (payload.message || '')) : String(payload || '');
+    if (window.MessageToast && typeof window.MessageToast.show === 'function') {
+        window.MessageToast.show(msg, fallbackSuccess ? 'success' : 'error');
+    }
 }
 function submitOrderSdkCheckAjax(ev, form) {
     ev.preventDefault();
@@ -799,7 +789,7 @@ function submitOrderSdkCheckAjax(ev, form) {
     var origHtml = btn ? btn.innerHTML : '';
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '⏳ Consultando API...';
+        btn.innerHTML = '⏳ Consultando...';
     }
     var body = new URLSearchParams(new FormData(form));
     fetch(form.action, {
@@ -813,14 +803,24 @@ function submitOrderSdkCheckAjax(ev, form) {
     })
     .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, data: j }; }); })
     .then(function(res) {
-        var msg = (res.data && res.data.message) || (res.ok ? 'Status atualizado com sucesso!' : 'Falha ao consultar API.');
-        showOrderEmailToast(msg, !!(res.ok && res.data && res.data.success));
-        if (res.ok && res.data && res.data.success && (res.data.delivered || res.data.tracking_code)) {
-            setTimeout(function() { window.location.reload(); }, 1800);
+        var ok = !!(res.ok && res.data && res.data.success);
+        var payload = (res.data && res.data.notification) ? res.data.notification : {
+            level: ok ? 'info' : 'error',
+            title: ok ? 'Rastreio consultado' : 'Não foi possível consultar o rastreio',
+            message: (res.data && res.data.message) || (ok ? 'Status verificado com sucesso.' : 'Tente novamente em alguns instantes.')
+        };
+        dispatchOperationalToast(payload, ok);
+        if (ok && res.data && (res.data.delivered || res.data.tracking_code)) {
+            setTimeout(function() { window.location.reload(); }, 2200);
         }
     })
     .catch(function(err) {
-        showOrderEmailToast('Erro de rede ao consultar API: ' + (err && err.message ? err.message : 'desconhecido'), false);
+        dispatchOperationalToast({
+            level: 'error',
+            title: 'Falha de conexão',
+            message: 'Não foi possível contatar o servidor para verificar o rastreio.',
+            technical: err && err.message ? err.message : 'network_error'
+        }, false);
     })
     .finally(function() {
         if (btn) {
@@ -834,7 +834,7 @@ function triggerManualOrderEmail(btn, orderId, orderRef, stage, trackingCode) {
     if (!btn || btn.disabled) return;
     var origHtml = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = '⏳ Enviando via SMTP...';
+    btn.innerHTML = '⏳ Enviando...';
 
     var body = new URLSearchParams();
     body.append('csrf_token', <?= json_encode($csrfToken ?? '') ?>);
@@ -864,7 +864,7 @@ function triggerManualOrderEmail(btn, orderId, orderRef, stage, trackingCode) {
             }
             if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
             btn.innerHTML = '🔄 Reenviar E-mail';
-            showOrderEmailToast(res.data.message || 'E-mail enviado com sucesso!', true);
+            dispatchOperationalToast(res.data.notification || { level: 'success', title: 'Cliente notificado por e-mail', message: res.data.message || 'E-mail enviado com sucesso!' }, true);
         } else {
             var errMsg = (res.data && (res.data.error || res.data.message)) || 'Falha ao enviar e-mail via SMTP.';
             if (badge) {
@@ -878,12 +878,17 @@ function triggerManualOrderEmail(btn, orderId, orderRef, stage, trackingCode) {
                 errBox.textContent = '⚠️ ' + errMsg;
             }
             btn.innerHTML = '📧 Tentar Novamente';
-            showOrderEmailToast(errMsg, false);
+            dispatchOperationalToast((res.data && res.data.notification) || { level: 'error', title: 'Falha no envio do e-mail', message: errMsg }, false);
         }
     })
     .catch(function(err) {
         btn.innerHTML = origHtml;
-        showOrderEmailToast('Erro de rede ao disparar e-mail: ' + (err && err.message ? err.message : 'desconhecido'), false);
+        dispatchOperationalToast({
+            level: 'error',
+            title: 'Falha de conexão',
+            message: 'Não foi possível acionar o disparo de e-mail.',
+            technical: err && err.message ? err.message : 'network_error'
+        }, false);
     })
     .finally(function() {
         btn.disabled = false;

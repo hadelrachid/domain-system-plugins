@@ -265,16 +265,27 @@ function sendDomainMailTest() {
     .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, data: j }; }); })
     .then(function(res) {
         box.style.display = 'block';
-        if (res.ok && res.data && res.data.success) {
+        var ok = !!(res.ok && res.data && res.data.success);
+        var notif = (res.data && res.data.notification) ? res.data.notification : {
+            level: ok ? 'success' : 'error',
+            title: ok ? 'E-mail de teste entregue!' : 'Falha no envio SMTP',
+            message: (res.data && res.data.message) || (ok ? 'Enviado com sucesso.' : 'Falha ao enviar e-mail de teste.')
+        };
+        if (window.DS && typeof window.DS.Notify === 'function') {
+            window.DS.Notify(notif, ok ? 'success' : 'error');
+        } else if (window.OS && typeof window.OS.notify === 'function') {
+            window.OS.notify(notif, ok ? 'success' : 'error');
+        }
+        if (ok) {
             box.style.background = 'rgba(16,185,129,0.14)';
             box.style.border = '1px solid rgba(16,185,129,0.45)';
             box.style.color = '#6ee7b7';
-            box.textContent = res.data.message || 'E-mail de teste enviado com sucesso!';
+            box.textContent = notif.title + ' — ' + notif.message;
         } else {
             box.style.background = 'rgba(239,68,68,0.14)';
             box.style.border = '1px solid rgba(239,68,68,0.45)';
             box.style.color = '#fca5a5';
-            box.textContent = (res.data && res.data.message) || 'Falha ao enviar e-mail de teste.';
+            box.textContent = notif.title + ' — ' + notif.message;
         }
     })
     .catch(function(err) {

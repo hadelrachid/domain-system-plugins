@@ -10,6 +10,7 @@ use DomainSystem\Core\Http\Request;
 use DomainSystem\Core\Http\Response;
 use DomainSystem\Core\Http\Responses\JsonResponse;
 use DomainSystem\Core\Http\Responses\ViewResponse;
+use DomainSystem\Core\Support\OperationalNotification;
 use DomainSystem\Plugins\domain_mail\Contracts\MailConfigStoreInterface;
 use DomainSystem\Plugins\domain_mail\Contracts\MailLogRepositoryInterface;
 use DomainSystem\SystemApps\auth\Contracts\EmailSenderInterface;
@@ -150,18 +151,37 @@ HTML;
 
         try {
             $this->mailer->send($to, $subject, $html);
-            $msg = "✅ E-mail de teste enviado com sucesso via SMTP para {$to}! Confira sua caixa de entrada.";
+            $notif = OperationalNotification::success(
+                title: 'E-mail de teste entregue!',
+                message: "O servidor SMTP autenticou e enviou o teste para {$to}.",
+                hint: 'Confira a caixa de entrada e o Histórico Global abaixo.',
+                technical: "host={$cfg['smtp_host']}:{$portSafe} | to={$to}"
+            );
             if ($isAjax) {
-                return new JsonResponse(['success' => true, 'message' => $msg]);
+                return new JsonResponse([
+                    'success'      => true,
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                ]);
             }
-            $this->session->set('domain_mail_flash_success', $msg);
+            $this->session->set('domain_mail_flash_success', $notif->toPlainSummary());
         } catch (Throwable $e) {
             $err = $e->getMessage();
-            $msg = "❌ Falha no SMTP: {$err}";
+            $notif = OperationalNotification::error(
+                title: 'Falha na entrega do e-mail de teste',
+                message: 'O servidor SMTP recusou a conexão ou as credenciais informadas.',
+                hint: 'Confira o host, a porta (465 SSL ou 587 TLS) e a senha da conta remetente.',
+                technical: "host={$cfg['smtp_host']}:{$portSafe} | error={$err}"
+            );
             if ($isAjax) {
-                return new JsonResponse(['success' => false, 'message' => $msg, 'error' => $err], 422);
+                return new JsonResponse([
+                    'success'      => false,
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                    'error'        => $err,
+                ], 422);
             }
-            $this->session->set('domain_mail_flash_error', $msg);
+            $this->session->set('domain_mail_flash_error', $notif->toPlainSummary());
         }
 
         return Response::redirect($baseUrl . '/admin/mail');

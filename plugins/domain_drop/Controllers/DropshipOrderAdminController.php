@@ -18,6 +18,7 @@ use DomainSystem\Plugins\domain_drop\Contracts\DropshipCustomerRepositoryInterfa
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipDisputeRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Contracts\DropshipOrderRepositoryInterface;
 use DomainSystem\Plugins\domain_drop\Services\DropshipCustomerNotificationService;
+use DomainSystem\Plugins\domain_drop\Services\OperationalMessageTranslator;
 use DomainSystem\Plugins\domain_drop\Services\OrderSlaProgressService;
 use DomainSystem\Plugins\domain_drop\Services\SellerMediationService;
 use Throwable;
@@ -236,38 +237,33 @@ class DropshipOrderAdminController
         $trackingCode = trim((string)$request->input('tracking_code', (string)($order['tracking_code'] ?? '')));
 
         $result = $this->notificationService->sendStageManual($order, $stage, $trackingCode);
-        $stageLabels = [
-            'paid'               => 'Etapa 1 (Pagamento Aprovado)',
-            'supplier_confirmed' => 'Etapa 2 (Em Separação)',
-            'shipped'            => 'Etapa 3 (A Caminho / Rastreio)',
-            'delivered'          => 'Etapa 4 (Pedido Entregue)',
-        ];
-        $stageLabel = $stageLabels[$stage] ?? $stage;
 
         if ($result['ok']) {
-            $msg = "✅ E-mail de {$stageLabel} enviado com sucesso para {$result['to']}!";
+            $notif = OperationalMessageTranslator::emailSent($stage, (string)$result['to'], $trackingCode);
             if ($isAjax) {
                 return new JsonResponse([
-                    'success' => true,
-                    'message' => $msg,
-                    'stage'   => $stage,
-                    'sent_at' => $result['sent_at'],
-                    'to'      => $result['to'],
+                    'success'      => true,
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                    'stage'        => $stage,
+                    'sent_at'      => $result['sent_at'],
+                    'to'           => $result['to'],
                 ]);
             }
-            $this->session->setFlash('success', $msg);
+            $this->session->setFlash('success', $notif->toPlainSummary());
         } else {
             $errDetail = (string)($result['error'] ?? 'Erro desconhecido ao enviar SMTP.');
-            $msg = "❌ Falha ao disparar e-mail de {$stageLabel}: {$errDetail}";
+            $notif = OperationalMessageTranslator::emailFailed($stage, $errDetail, $baseUrl . '/admin/mail');
             if ($isAjax) {
                 return new JsonResponse([
-                    'success' => false,
-                    'message' => $msg,
-                    'error'   => $errDetail,
-                    'stage'   => $stage,
+                    'success'      => false,
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                    'error'        => $errDetail,
+                    'stage'        => $stage,
                 ], 422);
             }
-            $this->session->setFlash('error', $msg);
+            $this->session->setFlash('error', $notif->toPlainSummary());
         }
 
         return Response::redirect($baseUrl . '/admin/dropship/orders/' . (int)($order['id'] ?? 0));
@@ -614,36 +610,50 @@ class DropshipOrderAdminController
             ? ($baseUrl . '/admin/dropship/orders/' . (int)$id)
             : ($baseUrl . '/admin/dropship/orders');
 
-        // Se ainda não há código de rastreio, mas já existe ID do pedido no AliExpress, sincroniza via TrackingContainer (aliexpress.ds.order.get)
+        // Se ainda não há código de rastreio, mas já existe ID do pedido no AliExpress, sincroniza via TrackingContainer
         if ($trackingCode === '' && $aeOrderId !== '' && $this->trackingContainer !== null) {
             try {
                 $synced = $this->trackingContainer->syncShipment($orderRef);
                 $foundCode = trim((string)($synced['tracking_code'] ?? ''));
                 $foundStatus = trim((string)($synced['status'] ?? 'awaiting_code'));
-                $msg = $foundCode !== ''
-                    ? "✅ Rastreio localizado na API AliExpress para {$orderRef}: {$foundCode} (status: {$foundStatus})."
-                    : "🛰️ Pedido #{$aeOrderId} consultado na API AliExpress (status: {$foundStatus}). O fornecedor ainda não postou o código de rastreio.";
+                $notif = $foundCode !== ''
+                    ? OperationalMessageTranslator::trackingDiscovered($orderRef, $foundCode, $foundStatus)
+                    : OperationalMessageTranslator::trackingAwaitingCode($orderRef, $aeOrderId, $foundStatus);
                 if ($isAjax) {
-                    return new JsonResponse(['success' => true, 'message' => $msg, 'tracking_code' => $foundCode, 'status' => $foundStatus]);
+                    return new JsonResponse([
+                        'success'       => true,
+                        'message'       => $notif->toPlainSummary(),
+                        'notification'  => $notif->toArray(),
+                        'tracking_code' => $foundCode,
+                        'status'        => $foundStatus,
+                    ]);
                 }
-                $this->session->setFlash('success', $msg);
+                $this->session->setFlash($notif->getLevel(), $notif->toPlainSummary());
                 return Response::redirect($returnUrl);
             } catch (Throwable $e) {
-                $errMsg = 'Falha ao consultar status do pedido na API AliExpress: ' . $e->getMessage();
+                $notif = OperationalMessageTranslator::trackingLookupError($orderRef, $e->getMessage());
                 if ($isAjax) {
-                    return new JsonResponse(['success' => false, 'message' => $errMsg], 502);
+                    return new JsonResponse([
+                        'success'      => false,
+                        'message'      => $notif->toPlainSummary(),
+                        'notification' => $notif->toArray(),
+                    ], 502);
                 }
-                $this->session->setFlash('error', $errMsg);
+                $this->session->setFlash('error', $notif->toPlainSummary());
                 return Response::redirect($returnUrl);
             }
         }
 
         if ($trackingCode === '' || $this->apiClient === null) {
-            $msg = 'Informe o código de rastreio ou o ID do pedido no AliExpress antes de consultar a API logística.';
+            $notif = OperationalMessageTranslator::trackingLookupError($orderRef, 'Pedido sem código de rastreio ou ID AliExpress configurado.');
             if ($isAjax) {
-                return new JsonResponse(['success' => false, 'message' => $msg], 422);
+                return new JsonResponse([
+                    'success'      => false,
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                ], 422);
             }
-            $this->session->setFlash('error', $msg);
+            $this->session->setFlash('error', $notif->toPlainSummary());
             return Response::redirect($returnUrl);
         }
 
@@ -667,22 +677,37 @@ class DropshipOrderAdminController
                     $summaryJson,
                     'delivered'
                 );
-                $msg = 'SDK AliExpress confirmou: item entregue no local! Pedido atualizado para "Tudo Ok".';
+                $notif = OperationalMessageTranslator::trackingDelivered($orderRef, $trackingCode);
             } else {
                 $this->orderRepo->updateSdkTracking($orderRef, null, $summaryJson, null);
-                $msg = 'SDK consultado: encomenda ainda em trânsito (' . ($parsed['last_event'] !== '' ? $parsed['last_event'] : $parsed['status_code']) . ').';
+                $notif = OperationalMessageTranslator::trackingInTransit(
+                    $orderRef,
+                    $trackingCode,
+                    (string)($parsed['last_event'] ?? ''),
+                    (string)($parsed['status_code'] ?? '')
+                );
             }
 
             if ($isAjax) {
-                return new JsonResponse(['success' => true, 'delivered' => $parsed['delivered'], 'message' => $msg, 'tracking' => $parsed]);
+                return new JsonResponse([
+                    'success'      => true,
+                    'delivered'    => $parsed['delivered'],
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                    'tracking'     => $parsed,
+                ]);
             }
-            $this->session->setFlash('success', $msg);
+            $this->session->setFlash($notif->getLevel(), $notif->toPlainSummary());
         } catch (Throwable $e) {
-            $msg = 'Falha ao consultar SDK logístico: ' . $e->getMessage();
+            $notif = OperationalMessageTranslator::trackingLookupError($orderRef, $e->getMessage());
             if ($isAjax) {
-                return new JsonResponse(['success' => false, 'message' => $msg], 500);
+                return new JsonResponse([
+                    'success'      => false,
+                    'message'      => $notif->toPlainSummary(),
+                    'notification' => $notif->toArray(),
+                ], 500);
             }
-            $this->session->setFlash('error', $msg);
+            $this->session->setFlash('error', $notif->toPlainSummary());
         }
 
         return Response::redirect($returnUrl);
