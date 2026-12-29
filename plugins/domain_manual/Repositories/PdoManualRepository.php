@@ -184,85 +184,28 @@ SQL;
     public function seedDefaultsIfEmpty(): void
     {
         $this->ensureSchema();
-        $count = (int)$this->pdo->query('SELECT COUNT(*) FROM manual_articles')->fetchColumn();
-        if ($count > 0) {
-            return;
+        $this->syncMissingOfficialManuals();
+    }
+
+    /**
+     * Sincroniza manuais oficiais que ainda não existem no banco (não destrutivo:
+     * jamais sobrescreve manuais já criados ou editados pelo administrador).
+     */
+    public function syncMissingOfficialManuals(): int
+    {
+        $this->ensureSchema();
+        $inserted = 0;
+
+        foreach (\DomainSystem\Plugins\domain_manual\Services\OfficialManualsCatalog::all() as $item) {
+            $slug = ManualArticleDto::normalizeSlug((string)($item['slug'] ?? ''));
+            if ($slug === '' || $this->findBySlug($slug) !== null) {
+                continue;
+            }
+            $this->save(ManualArticleDto::fromRow($item));
+            $inserted++;
         }
 
-        $this->save(ManualArticleDto::fromRow([
-            'slug'        => 'primeiros-passos',
-            'plugin_slug' => '',
-            'category'    => 'core',
-            'title'       => 'Primeiros Passos no DomainSystem OS',
-            'subtitle'    => 'Como organizar sua plataforma, ativar temas/plugins e publicar sua loja em minutos.',
-            'icon'        => '🚀',
-            'admin_url'   => '/admin',
-            'status'      => 'published',
-            'sort_order'  => 1,
-            'blocks_json' => [
-                [
-                    'type'    => 'markdown',
-                    'heading' => 'Bem-vindo à Central de Manuais',
-                    'content' => "Esta central organiza os tutoriais do **Sistema Base (Core OS)** e de **cada Plugin instalado** de forma limpa e editável.\n\nVocê pode editar qualquer guia clicando em **Editar Manual** no topo direito para incluir:\n- Textos e instruções em Markdown\n- Prints de tela e diagramas\n- Vídeos tutoriais do YouTube\n- Caixas de dica/atenção e checklists passo a passo",
-                ],
-                [
-                    'type'    => 'callout',
-                    'tone'    => 'tip',
-                    'title'   => 'Ordem recomendada de configuração',
-                    'content' => "1. Escolha e ative seu tema em `/admin/themes` (ex.: **DropStore Theme**).\n2. Personalize logo, cores e páginas legais no **Store Customizer**.\n3. Configure o envio de e-mails no **DomainMail (SMTP)**.\n4. Conecte pagamentos (**DomainCommerce**) e catálogo (**DomainDrop** / **DomainBlog**).",
-                ],
-                [
-                    'type'  => 'checklist',
-                    'title' => 'Checklist Inicial da Plataforma',
-                    'items' => [
-                        'Ativar o tema da vitrine em /admin/themes',
-                        'Definir logotipo, paleta e páginas LGPD/Termos no Store Customizer',
-                        'Configurar e testar o envio SMTP no DomainMail',
-                        'Publicar os primeiros produtos ou artigos no Blog',
-                    ],
-                ],
-            ],
-        ]));
-
-        $this->save(ManualArticleDto::fromRow([
-            'slug'        => 'store_customizer',
-            'plugin_slug' => 'store_customizer',
-            'category'    => 'plugin',
-            'title'       => 'Store Customizer — Identidade Visual & Páginas Institucionais',
-            'subtitle'    => 'Personalize logo, favicon, paletas Claro/Escuro, animações, redes sociais e páginas LGPD/Termos/Contato.',
-            'icon'        => '🎨',
-            'admin_url'   => '/admin/store-customizer',
-            'status'      => 'published',
-            'sort_order'  => 10,
-            'blocks_json' => [
-                [
-                    'type'    => 'markdown',
-                    'heading' => '1. Identidade da Marca & Paletas em 1 Clique',
-                    'content' => "O **Store Customizer** permite configurar toda a identidade visual do tema `dropstore_theme` sem tocar em código:\n- **Logo e Favicon:** envie PNG, JPG, WebP, SVG seguro ou ICO (até 2 MB).\n- **6 Paletas Prontas:** alterne entre Modo Claro e Modo Escuro com 1 clique ou escolha suas próprias cores Primária e de Destaque.\n- **Animações nos Cards:** ative ou desative o efeito suave ao passar o mouse nos cards de Produtos e Blog.",
-                ],
-                [
-                    'type'    => 'markdown',
-                    'heading' => '2. Redes Sociais & Páginas Legais',
-                    'content' => "Use o botão **+ Adicionar Rede** para conectar Instagram, YouTube, TikTok, WhatsApp, Facebook, X, LinkedIn e Pinterest com ícones SVG no rodapé.\n\nNas páginas `/sobre`, `/privacidade` (LGPD), `/termos` (CDC 7 dias) e `/contato`, use o editor multi-modo (**Texto**, **Markdown** ou **HTML Seguro**) com pré-visualização instantânea ou deixe em branco para usar os modelos jurídicos automáticos.",
-                ],
-                [
-                    'type'    => 'callout',
-                    'tone'    => 'info',
-                    'title'   => 'Dica: adicione aqui seu vídeo tutorial do YouTube!',
-                    'content' => 'Clique em **Editar Manual** no topo direito e adicione um bloco **🎬 Vídeo do YouTube** com o link da aula gravada sobre o Store Customizer.',
-                ],
-                [
-                    'type'  => 'checklist',
-                    'title' => 'Passo a Passo de Configuração',
-                    'items' => [
-                        'Enviar logotipo e favicon oficiais em /admin/store-customizer',
-                        'Selecionar uma paleta Claro ou Escuro e salvar',
-                        'Adicionar suas redes sociais com o botão "+ Adicionar Rede"',
-                        'Revisar /sobre, /privacidade, /termos e testar o formulário /contato',
-                    ],
-                ],
-            ],
-        ]));
+        return $inserted;
     }
 
     public function exportAll(): array
