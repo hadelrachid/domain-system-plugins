@@ -25,7 +25,8 @@ final class StoreCustomizerPageController
         private readonly SessionManagerInterface $session,
         private readonly ?SiteStateInterface $siteState = null,
         private readonly ?ThemePathResolverInterface $themeResolver = null,
-        private readonly ?EmailSenderInterface $emailSender = null
+        private readonly ?EmailSenderInterface $emailSender = null,
+        private readonly ?object $seoManager = null
     ) {
     }
 
@@ -66,9 +67,16 @@ final class StoreCustomizerPageController
             return Response::redirect($baseUrl . '/contato');
         }
 
-        $name = trim((string)$request->input('name', ''));
-        $email = trim((string)$request->input('email', ''));
-        $subject = trim((string)$request->input('subject', 'Contato pela Loja'));
+        // Cooldown anti-flood por sessão (30s)
+        $lastSentAt = (int)$this->session->get('contact_last_sent_at', 0);
+        if ($lastSentAt > 0 && (time() - $lastSentAt) < 30) {
+            $this->session->set('contact_flash_error', 'Aguarde alguns segundos antes de enviar outra mensagem.');
+            return Response::redirect($baseUrl . '/contato');
+        }
+
+        $name = trim((string)preg_replace('/[\r\n]+/', ' ', (string)$request->input('name', '')));
+        $email = trim((string)preg_replace('/[\r\n]+/', '', (string)$request->input('email', '')));
+        $subject = trim((string)preg_replace('/[\r\n]+/', ' ', (string)$request->input('subject', 'Contato pela Loja')));
         $message = trim((string)$request->input('message', ''));
 
         if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($message) < 10) {
@@ -99,8 +107,10 @@ final class StoreCustomizerPageController
                 . "<div style=\"line-height:1.6;color:#334155;\">{$safeBody}</div>"
                 . "</div>";
 
-            $mailSubject = "[{$brand->storeName}] " . mb_substr($subject !== '' ? $subject : 'Contato', 0, 120);
+            $cleanStoreName = trim((string)preg_replace('/[\r\n]+/', ' ', $brand->storeName));
+            $mailSubject = "[{$cleanStoreName}] " . mb_substr($subject !== '' ? $subject : 'Contato', 0, 120);
             $this->emailSender->send($destEmail, $mailSubject, $html);
+            $this->session->set('contact_last_sent_at', time());
             $this->session->set('contact_flash_success', '✅ Mensagem enviada com sucesso! Nossa equipe responderá em breve.');
         } catch (Throwable $e) {
             error_log('[StoreCustomizer][Contact] Falha ao enviar e-mail de contato: ' . $e->getMessage());
@@ -115,6 +125,23 @@ final class StoreCustomizerPageController
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
         $brand = $this->brandProvider->buildThemePayload($baseUrl);
         $layoutData = ['brand' => $brand];
+
+        $storeName = (string)($brand['store_name'] ?? 'Minha Loja Oficial');
+        if ($this->seoManager !== null && method_exists($this->seoManager, 'setTitle')) {
+            $this->seoManager->setTitle($fallbackTitle . ' | ' . $storeName);
+            if (method_exists($this->seoManager, 'setDescription')) {
+                $descSource = match ($slug) {
+                    'privacidade' => (string)($brand['privacy_page_content_resolved'] ?? ''),
+                    'termos'      => (string)($brand['terms_page_content_resolved'] ?? ''),
+                    'contato'     => (string)($brand['contact_page_intro_resolved'] ?? ''),
+                    default       => (string)($brand['about_page_content_resolved'] ?? ''),
+                };
+                $cleanDesc = trim((string)preg_replace('/\s+/', ' ', strip_tags(str_replace(['#', '*', '`'], '', $descSource))));
+                if ($cleanDesc !== '') {
+                    $this->seoManager->setDescription(mb_substr($cleanDesc, 0, 155));
+                }
+            }
+        }
 
         $csrfToken = (string)$this->session->getCsrfToken();
         $contactFlashSuccess = $this->session->get('contact_flash_success');
@@ -135,17 +162,16 @@ final class StoreCustomizerPageController
         }
 
         $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $contentKey = match ($slug) {
-            'privacidade' => 'privacy_page_content_resolved',
-            'termos'      => 'terms_page_content_resolved',
-            'contato'     => 'contact_page_intro_resolved',
-            default       => 'about_page_content_resolved',
+        $htmlKey = match ($slug) {
+            'privacidade' => 'privacy_page_html',
+            'termos'      => 'terms_page_html',
+            'contato'     => 'contact_page_html',
+            default       => 'about_page_html',
         };
-        $body = trim((string)($brand[$contentKey] ?? ''));
-        $storeName = (string)($brand['store_name'] ?? 'Minha Loja Oficial');
-        $html = '<section style="max-width:820px;margin:40px auto;padding:0 18px;line-height:1.7;">'
+        $bodyHtml = trim((string)($brand[$htmlKey] ?? ''));
+        $html = '<section style="max-width:820px;margin:40px auto;padding:0 18px;line-height:1.75;">'
             . '<h1>' . $esc($fallbackTitle . ' — ' . $storeName) . '</h1>'
-            . '<div>' . nl2br($esc($body)) . '</div>'
+            . '<div class="ds-prose">' . $bodyHtml . '</div>'
             . '</section>';
 
         return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
@@ -156,17 +182,29 @@ final class StoreCustomizerPageController
         if (!preg_match('/^[a-z0-9_-]+$/', $slug)) {
             return null;
         }
-        if ($this->siteState !== null && $this->themeResolver !== null) {
-            $themeName = trim($this->siteState->getActiveTheme());
-            if ($themeName !== '' && $this->themeResolver->themeExists($themeName)) {
-                $candidate = rtrim($this->themeResolver->resolveThemePath($themeName), '/\\') . '/templates/' . $slug . '.php';
+        $activeTheme = '';
+        if ($this->siteState !== null) {
+            $activeTheme = trim($this->siteState->getActiveTheme());
+            if ($this->themeResolver !== null && $activeTheme !== '' && $this->themeResolver->themeExists($activeTheme)) {
+                $candidate = rtrim($this->themeResolver->resolveThemePath($activeTheme), '/\\') . '/templates/' . $slug . '.php';
                 if (is_file($candidate)) {
                     return $candidate;
                 }
             }
         }
+        // Só usa fallback de dropstore_theme se o tema ativo for dropstore_theme ou não estiver definido (evita vazar .ds-* em outros temas)
+        if ($activeTheme !== '' && $activeTheme !== 'dropstore_theme') {
+            return null;
+        }
         $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
-        $fallback = $root . '/src/Plugins/flextheme/themes/dropstore_theme/templates/' . $slug . '.php';
-        return is_file($fallback) ? $fallback : null;
+        foreach ([
+            $root . '/themes/dropstore_theme/templates/' . $slug . '.php',
+            $root . '/src/Plugins/flextheme/themes/dropstore_theme/templates/' . $slug . '.php',
+        ] as $fallback) {
+            if (is_file($fallback)) {
+                return $fallback;
+            }
+        }
+        return null;
     }
 }

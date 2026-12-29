@@ -33,6 +33,10 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
     public function osRegister(OsConnectorInterface $os): void
     {
         $os->requireLink('core.session');
+        $os->optionalLink('core.site.state');
+        $os->optionalLink('core.theme.resolver');
+        $os->optionalLink('core.mailer');
+        $os->optionalLink('core.seo');
         $os->listenHook('admin.menu');
         $os->listenHook('router.register');
         $os->listenHook('theme.layout.data');
@@ -66,17 +70,32 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             $siteState = null;
             $themeResolver = null;
             $emailSender = null;
+            $seoManager = null;
             try {
-                $siteState = $runtime->make(SiteStateInterface::class);
+                $candidate = $runtime->getLink('core.site.state');
+                if ($candidate instanceof SiteStateInterface) {
+                    $siteState = $candidate;
+                }
             } catch (Throwable) {
             }
             try {
-                $themeResolver = $runtime->make(ThemePathResolverInterface::class);
+                $candidate = $runtime->getLink('core.theme.resolver');
+                if ($candidate instanceof ThemePathResolverInterface) {
+                    $themeResolver = $candidate;
+                }
             } catch (Throwable) {
             }
             try {
-                if (interface_exists(EmailSenderInterface::class)) {
-                    $emailSender = $runtime->make(EmailSenderInterface::class);
+                $candidate = $runtime->getLink('core.mailer');
+                if ($candidate instanceof EmailSenderInterface) {
+                    $emailSender = $candidate;
+                }
+            } catch (Throwable) {
+            }
+            try {
+                $candidate = $runtime->getLink('core.seo');
+                if (is_object($candidate) && method_exists($candidate, 'setTitle')) {
+                    $seoManager = $candidate;
                 }
             } catch (Throwable) {
             }
@@ -85,7 +104,8 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 session: $runtime->getLink('core.session'),
                 siteState: $siteState,
                 themeResolver: $themeResolver,
-                emailSender: $emailSender
+                emailSender: $emailSender,
+                seoManager: $seoManager
             );
         });
 
@@ -117,9 +137,19 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
             if ($base === '') {
                 return $entries;
             }
+            $existingLocs = [];
+            foreach ($entries as $entry) {
+                if (is_array($entry) && !empty($entry['loc'])) {
+                    $existingLocs[(string)$entry['loc']] = true;
+                }
+            }
             foreach (['/sobre', '/privacidade', '/termos', '/contato'] as $path) {
+                $loc = $base . $path;
+                if (isset($existingLocs[$loc])) {
+                    continue;
+                }
                 $entries[] = [
-                    'loc'        => $base . $path,
+                    'loc'        => $loc,
                     'changefreq' => 'monthly',
                     'priority'   => '0.5',
                 ];

@@ -58,6 +58,7 @@ final class StoreCustomizerAdminController
         }
 
         try {
+            $previousBrand = $this->brandRepo->load();
             $logoUrl = (string)$request->input('logo_url', '');
             $faviconUrl = (string)$request->input('favicon_url', '');
 
@@ -113,6 +114,8 @@ final class StoreCustomizerAdminController
             ]);
 
             $this->brandRepo->save($config);
+            $this->cleanupReplacedBrandAsset($previousBrand->logoUrl, $config->logoUrl);
+            $this->cleanupReplacedBrandAsset($previousBrand->faviconUrl, $config->faviconUrl);
             $this->session->set('flash_success', '✅ Identidade visual e páginas institucionais salvas! As alterações já estão ativas na vitrine.');
         } catch (Throwable $e) {
             $this->session->set('flash_error', 'Erro ao salvar identidade visual: ' . $e->getMessage());
@@ -164,17 +167,18 @@ final class StoreCustomizerAdminController
 
         if ($ext === 'svg') {
             $svgRaw = (string)@file_get_contents($tmpPath);
-            if ($svgRaw === '' || stripos($svgRaw, '<svg') === false) {
-                throw new \RuntimeException("Arquivo SVG de {$prefix} inválido.");
-            }
-            if (preg_match('/<script\b|javascript:|on[a-z]+\s*=/i', $svgRaw) === 1) {
-                throw new \RuntimeException("Arquivo SVG de {$prefix} rejeitado por conter código ativo não permitido.");
-            }
+            $this->assertSafeSvg($svgRaw, $prefix);
             if (@file_put_contents($destPath, $svgRaw, LOCK_EX) === false) {
                 throw new \RuntimeException("Falha ao gravar arquivo SVG de {$prefix}.");
             }
         } else {
-            if ($ext !== 'ico' && @getimagesize($tmpPath) === false) {
+            if ($ext === 'ico') {
+                $head = (string)@file_get_contents($tmpPath, false, null, 0, 8);
+                $isIco = str_starts_with($head, "\x00\x00\x01\x00") || str_starts_with($head, "\x89PNG\r\n\x1a\n");
+                if (!$isIco) {
+                    throw new \RuntimeException("Arquivo ICO de {$prefix} inválido.");
+                }
+            } elseif (@getimagesize($tmpPath) === false) {
                 throw new \RuntimeException("O arquivo enviado para {$prefix} não é uma imagem válida.");
             }
             if (!@move_uploaded_file($tmpPath, $destPath)) {
@@ -183,5 +187,64 @@ final class StoreCustomizerAdminController
         }
 
         return '/assets/uploads/store_brand/' . $fileName;
+    }
+
+    private function assertSafeSvg(string $svgRaw, string $prefix): void
+    {
+        if ($svgRaw === '' || stripos($svgRaw, '<svg') === false) {
+            throw new \RuntimeException("Arquivo SVG de {$prefix} inválido.");
+        }
+        if (!class_exists(\DOMDocument::class)) {
+            throw new \RuntimeException("Validação segura de SVG indisponível no servidor.");
+        }
+        $prev = libxml_use_internal_errors(true);
+        $dom = new \DOMDocument();
+        $loaded = $dom->loadXML($svgRaw, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+
+        if (!$loaded || $dom->documentElement === null || strtolower($dom->documentElement->localName) !== 'svg') {
+            throw new \RuntimeException("Arquivo SVG de {$prefix} malformado.");
+        }
+
+        $forbiddenTags = ['script', 'foreignobject', 'iframe', 'object', 'embed', 'animate', 'set', 'handler', 'use'];
+        $xpath = new \DOMXPath($dom);
+        foreach ($xpath->query('//*') ?: [] as $el) {
+            if (!$el instanceof \DOMElement) {
+                continue;
+            }
+            if (in_array(strtolower($el->localName), $forbiddenTags, true)) {
+                throw new \RuntimeException("SVG de {$prefix} rejeitado por conter elemento ativo não permitido (<{$el->localName}>).");
+            }
+            foreach ($el->attributes as $attr) {
+                $attrName = strtolower($attr->name);
+                $attrVal = trim(html_entity_decode($attr->value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if (str_starts_with($attrName, 'on')) {
+                    throw new \RuntimeException("SVG de {$prefix} rejeitado por conter handler de evento ({$attrName}).");
+                }
+                if (in_array($attrName, ['href', 'xlink:href'], true) && !str_starts_with($attrVal, '#')) {
+                    throw new \RuntimeException("SVG de {$prefix} rejeitado por referência externa/ativa em {$attrName}.");
+                }
+                if (preg_match('/javascript:|vbscript:|data:/i', $attrVal) === 1) {
+                    throw new \RuntimeException("SVG de {$prefix} rejeitado por protocolo inseguro.");
+                }
+            }
+        }
+    }
+
+    private function cleanupReplacedBrandAsset(string $oldUrl, string $newUrl): void
+    {
+        if ($oldUrl === '' || $oldUrl === $newUrl || !str_starts_with($oldUrl, '/assets/uploads/store_brand/')) {
+            return;
+        }
+        $baseName = basename($oldUrl);
+        if ($baseName === '' || str_contains($baseName, '..')) {
+            return;
+        }
+        $root = defined('DOMAIN_SYSTEM_ROOT') ? DOMAIN_SYSTEM_ROOT : dirname(__DIR__, 4);
+        $path = $root . '/public/assets/uploads/store_brand/' . $baseName;
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 }

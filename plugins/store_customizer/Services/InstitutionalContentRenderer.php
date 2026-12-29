@@ -129,31 +129,116 @@ final class InstitutionalContentRenderer
 
     public static function sanitizeHtml(string $html): string
     {
-        // Remove blocos perigosos inteiros com seu conteúdo
-        $clean = preg_replace('/<(script|style|iframe|object|embed|form)\b[^>]*>.*?<\/\1>/is', '', $html) ?? $html;
-        $clean = preg_replace('/<(script|style|iframe|object|embed|meta|link|base)\b[^>]*\/?>/is', '', $clean) ?? $clean;
+        $html = trim($html);
+        if ($html === '') {
+            return '';
+        }
 
-        $allowedTags = '<p><br><h2><h3><h4><strong><b><em><i><u><ul><ol><li><blockquote><a><hr><div><span><table><thead><tbody><tr><th><td>';
-        $clean = strip_tags($clean, $allowedTags);
+        if (!class_exists(\DOMDocument::class)) {
+            return self::renderPlainText(strip_tags($html));
+        }
 
-        // Remove event handlers inline (onclick, onerror, onload, etc.)
-        $clean = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
+        $allowedTags = [
+            'p' => [], 'br' => [], 'hr' => [],
+            'h2' => [], 'h3' => [], 'h4' => [],
+            'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [], 'code' => [],
+            'ul' => [], 'ol' => [], 'li' => [], 'blockquote' => [],
+            'div' => [], 'span' => [],
+            'table' => [], 'thead' => [], 'tbody' => [], 'tr' => [],
+            'th' => ['colspan', 'rowspan'], 'td' => ['colspan', 'rowspan'],
+            'a' => ['href', 'title', 'target', 'rel'],
+        ];
+        $dropWithContent = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'template', 'noscript'];
 
-        // Bloqueia javascript:, vbscript: e data: em href/src
-        $clean = preg_replace_callback(
-            '/\b(href|src)\s*=\s*(["\'])(.*?)\2/i',
-            static function (array $m): string {
-                $attr = strtolower($m[1]);
-                $url = trim(html_entity_decode($m[3], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-                if (preg_match('/^(https?:\/\/|mailto:|\/(?!\/)|#)/i', $url) !== 1) {
-                    return $attr . '="#"';
+        $prevUseErrors = libxml_use_internal_errors(true);
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $wrapped = '<!DOCTYPE html><html><body><div id="__sc_root__">' . $html . '</div></body></html>';
+        $dom->loadHTML('<?xml encoding="UTF-8">' . $wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevUseErrors);
+
+        $root = $dom->getElementById('__sc_root__');
+        if ($root === null) {
+            return '';
+        }
+
+        self::sanitizeDomNode($root, $allowedTags, $dropWithContent);
+
+        $result = '';
+        foreach ($root->childNodes as $child) {
+            $result .= $dom->saveHTML($child);
+        }
+        return trim($result);
+    }
+
+    /**
+     * @param array<string, list<string>> $allowedTags
+     * @param list<string> $dropWithContent
+     */
+    private static function sanitizeDomNode(\DOMNode $node, array $allowedTags, array $dropWithContent): void
+    {
+        $children = [];
+        foreach ($node->childNodes as $child) {
+            $children[] = $child;
+        }
+
+        foreach ($children as $child) {
+            if ($child instanceof \DOMComment) {
+                $node->removeChild($child);
+                continue;
+            }
+            if (!$child instanceof \DOMElement) {
+                continue;
+            }
+            $tag = strtolower($child->tagName);
+            if (in_array($tag, $dropWithContent, true)) {
+                $node->removeChild($child);
+                continue;
+            }
+
+            self::sanitizeDomNode($child, $allowedTags, $dropWithContent);
+
+            if (!array_key_exists($tag, $allowedTags)) {
+                // Unwrap disallowed tag preserving safe text/children
+                while ($child->firstChild !== null) {
+                    $node->insertBefore($child->firstChild, $child);
                 }
-                return $attr . '="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '"';
-            },
-            $clean
-        ) ?? $clean;
+                $node->removeChild($child);
+                continue;
+            }
 
-        return trim($clean);
+            $allowedAttrs = $allowedTags[$tag];
+            $attrNames = [];
+            foreach ($child->attributes as $attr) {
+                $attrNames[] = $attr->name;
+            }
+            foreach ($attrNames as $attrName) {
+                $lowerAttr = strtolower($attrName);
+                if (!in_array($lowerAttr, $allowedAttrs, true)) {
+                    $child->removeAttribute($attrName);
+                    continue;
+                }
+                $val = trim($child->getAttribute($attrName));
+                if ($lowerAttr === 'href') {
+                    $decoded = trim(html_entity_decode($val, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                    if (preg_match('/^(https?:\/\/|mailto:|\/(?!\/)|#)/i', $decoded) !== 1) {
+                        $child->setAttribute('href', '#');
+                    } else {
+                        $child->setAttribute('href', $decoded);
+                    }
+                } elseif ($lowerAttr === 'target') {
+                    if ($val === '_blank') {
+                        $child->setAttribute('target', '_blank');
+                        $child->setAttribute('rel', 'noopener noreferrer');
+                    } else {
+                        $child->removeAttribute('target');
+                    }
+                } elseif ($lowerAttr === 'colspan' || $lowerAttr === 'rowspan') {
+                    $intVal = max(1, min(20, (int)$val));
+                    $child->setAttribute($lowerAttr, (string)$intVal);
+                }
+            }
+        }
     }
 
     private static function formatInline(string $text): string

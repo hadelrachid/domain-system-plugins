@@ -478,10 +478,34 @@ $headerLinksText = implode("\n", $headerLinksLines);
                 return html.join('');
             }
             function sanitizeHtmlPreview(raw) {
-                var clean = String(raw).replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
-                clean = clean.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-                clean = clean.replace(/javascript:/gi, '#');
-                return clean;
+                var allowed = { P:1, BR:1, HR:1, H2:1, H3:1, H4:1, STRONG:1, B:1, EM:1, I:1, U:1, CODE:1, UL:1, OL:1, LI:1, BLOCKQUOTE:1, DIV:1, SPAN:1, TABLE:1, THEAD:1, TBODY:1, TR:1, TH:1, TD:1, A:1 };
+                var drop = { SCRIPT:1, STYLE:1, IFRAME:1, OBJECT:1, EMBED:1, FORM:1, SVG:1, MATH:1 };
+                var doc = (new DOMParser()).parseFromString(String(raw), 'text/html');
+                (function walk(node) {
+                    Array.prototype.slice.call(node.childNodes).forEach(function(ch) {
+                        if (ch.nodeType === 8) { node.removeChild(ch); return; }
+                        if (ch.nodeType !== 1) return;
+                        var tag = ch.tagName.toUpperCase();
+                        if (drop[tag]) { node.removeChild(ch); return; }
+                        walk(ch);
+                        if (!allowed[tag]) {
+                            while (ch.firstChild) node.insertBefore(ch.firstChild, ch);
+                            node.removeChild(ch);
+                            return;
+                        }
+                        Array.prototype.slice.call(ch.attributes).forEach(function(at) {
+                            var n = at.name.toLowerCase();
+                            if (tag === 'A' && (n === 'href' || n === 'title')) {
+                                if (n === 'href' && !/^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(at.value.trim())) {
+                                    ch.setAttribute('href', '#');
+                                }
+                            } else {
+                                ch.removeAttribute(at.name);
+                            }
+                        });
+                    });
+                })(doc.body);
+                return doc.body.innerHTML;
             }
             function renderCardPreview(card) {
                 var ta = card.querySelector('.sc-editor-textarea');
