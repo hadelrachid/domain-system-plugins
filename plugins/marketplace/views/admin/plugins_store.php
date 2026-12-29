@@ -124,7 +124,7 @@ $categoryLabels = [
                         <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 700; color: #fff;">
                             <?= htmlspecialchars($item->title, ENT_QUOTES, 'UTF-8') ?>
                         </h3>
-                        <p style="margin: 0 0 10px 0; font-size: 13px; color: #94a3b8; line-height: 1.5;">
+                        <p title="<?= htmlspecialchars($item->description ?: 'Plugin oficial do ecossistema Domain-System.', ENT_QUOTES, 'UTF-8') ?>" style="margin: 0 0 12px 0; font-size: 13px; color: #94a3b8; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 58.5px;">
                             <?= htmlspecialchars($item->description ?: 'Plugin oficial do ecossistema Domain-System.', ENT_QUOTES, 'UTF-8') ?>
                         </p>
 
