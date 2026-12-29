@@ -49,9 +49,8 @@ jobs:
           mkdir -p src/Plugins themes
           for plugin_dir in _ci_pillars/plugins_hub/plugins/*; do
             slug=$(basename "$plugin_dir")
-            if [ ! -d "src/Plugins/$slug" ]; then
-              cp -r "$plugin_dir" "src/Plugins/$slug"
-            fi
+            rm -rf "src/Plugins/$slug"
+            cp -r "$plugin_dir" "src/Plugins/$slug"
           done
           for theme_dir in _ci_pillars/themes_hub/themes/*; do
             slug=$(basename "$theme_dir")
