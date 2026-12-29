@@ -141,7 +141,9 @@ final class BotUserAgentDetector
     }
 
     /**
-     * Faixas oficiais IPv4 de crawlers (Googlebot, Bingbot, Applebot).
+     * Faixas oficiais IPv4 de crawlers e datacenters de nuvem usados por scrapers
+     * (Googlebot, Bingbot, Applebot, Tencent Cloud, Alibaba Cloud, Huawei Cloud, IBM, Hetzner, DigitalOcean).
+     * Nunca inclui faixas residenciais brasileiras (177.*, 179.*, 187.*, 189.*, 191.*, 200.*, 201.*).
      */
     private static function isKnownCrawlerIpv4(string $ip): bool
     {
@@ -175,8 +177,37 @@ final class BotUserAgentDetector
         ) {
             return true;
         }
-        // Applebot 17.0.0.0/8
-        if ($o1 === 17) {
+        // Applebot 17.0.0.0/8 & IBM Datacenter 9.0.0.0/8
+        if ($o1 === 17 || $o1 === 9) {
+            return true;
+        }
+        // Tencent Cloud (43.128.0.0/11, 129.226.0.0/16, 119.28.0.0/15, 150.109.0.0/16, 49.51.0.0/16)
+        if (
+            ($o1 === 43 && $o2 >= 128 && $o2 <= 159)
+            || ($o1 === 129 && $o2 === 226)
+            || ($o1 === 119 && ($o2 === 28 || $o2 === 29))
+            || ($o1 === 150 && $o2 === 109)
+            || ($o1 === 49 && $o2 === 51)
+        ) {
+            return true;
+        }
+        // Alibaba Cloud (47.74.0.0/15, 47.88.0.0/13, 47.235.0.0/16, 8.208.0.0/12)
+        if (
+            ($o1 === 47 && (($o2 >= 74 && $o2 <= 75) || ($o2 >= 88 && $o2 <= 95) || $o2 === 235))
+            || ($o1 === 8 && $o2 >= 208 && $o2 <= 223)
+        ) {
+            return true;
+        }
+        // Huawei Cloud / PetalBot (114.119.0.0/16, 159.138.0.0/16, 119.8.0.0/16)
+        if (
+            ($o1 === 114 && $o2 === 119)
+            || ($o1 === 159 && $o2 === 138)
+            || ($o1 === 119 && $o2 === 8)
+        ) {
+            return true;
+        }
+        // Hetzner / DigitalOcean scraper-heavy blocks (136.243.0.0/16, 167.99.0.0/16)
+        if (($o1 === 136 && $o2 === 243) || ($o1 === 167 && $o2 === 99)) {
             return true;
         }
 
