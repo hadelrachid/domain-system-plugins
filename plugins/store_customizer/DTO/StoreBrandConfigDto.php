@@ -43,7 +43,8 @@ final readonly class StoreBrandConfigDto
         public string $aboutPageFormat = 'markdown',
         public string $privacyPageFormat = 'markdown',
         public string $termsPageFormat = 'markdown',
-        public string $contactPageFormat = 'markdown'
+        public string $contactPageFormat = 'markdown',
+        public bool $enableCardAnimations = true
     ) {
     }
 
@@ -140,7 +141,8 @@ final readonly class StoreBrandConfigDto
             aboutPageFormat: self::sanitizeFormat((string)($data['about_page_format'] ?? 'markdown')),
             privacyPageFormat: self::sanitizeFormat((string)($data['privacy_page_format'] ?? 'markdown')),
             termsPageFormat: self::sanitizeFormat((string)($data['terms_page_format'] ?? 'markdown')),
-            contactPageFormat: self::sanitizeFormat((string)($data['contact_page_format'] ?? 'markdown'))
+            contactPageFormat: self::sanitizeFormat((string)($data['contact_page_format'] ?? 'markdown')),
+            enableCardAnimations: array_key_exists('enable_card_animations', $data) ? (bool)$data['enable_card_animations'] : true
         );
     }
 
@@ -177,8 +179,9 @@ final readonly class StoreBrandConfigDto
             'contact_page_intro'   => $this->contactPageIntro,
             'about_page_format'    => $this->aboutPageFormat,
             'privacy_page_format'  => $this->privacyPageFormat,
-            'terms_page_format'    => $this->termsPageFormat,
-            'contact_page_format'  => $this->contactPageFormat,
+            'terms_page_format'      => $this->termsPageFormat,
+            'contact_page_format'    => $this->contactPageFormat,
+            'enable_card_animations' => $this->enableCardAnimations,
         ];
     }
 

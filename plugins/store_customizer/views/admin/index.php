@@ -141,6 +141,12 @@ $headerLinksText = implode("\n", $headerLinksLines);
                     <input type="color" name="accent_color" value="<?= $esc($brand->accentColor) ?>" style="width: 100%; height: 40px; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; cursor: pointer;">
                 </div>
             </div>
+            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                <label style="display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 13px; color: #e2e8f0; font-weight: 600;">
+                    <input type="checkbox" name="enable_card_animations" value="1" <?= $brand->enableCardAnimations ? 'checked' : '' ?> style="width: 16px; height: 16px; accent-color: #38bdf8; cursor: pointer;">
+                    <span>✨ Ativar animações suaves nos cards de Produtos e Blog ao passar o mouse (Padrão Recomendado)</span>
+                </label>
+            </div>
         </section>
 
         <!-- Card 3: Cabeçalho, Menus & Banner Hero -->
