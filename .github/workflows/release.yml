@@ -43,3 +43,15 @@ jobs:
             dist/*.zip.sha256
             marketplace.json
           generate_release_notes: true
+
+      - name: Keep Only Latest 4 Releases
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          KEEP=4
+          TAGS=$(gh release list --limit 200 --json tagName,isDraft --jq "[.[] | select(.isDraft == false) | .tagName] | .[$KEEP:] | .[]")
+          for tag in $TAGS; do
+            echo "Removing old release & tag: $tag"
+            gh release delete "$tag" --yes --cleanup-tag || true
+          done
