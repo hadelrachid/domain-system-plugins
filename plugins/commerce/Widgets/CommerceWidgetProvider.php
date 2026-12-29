@@ -58,11 +58,14 @@ final class CommerceWidgetProvider implements DashboardWidgetProviderInterface
         $baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
         $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
+        $ctaStyle = 'display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 10px; border-radius:7px; text-decoration:none; font-size:12px; font-weight:700; color:#ecfdf5; background:linear-gradient(135deg, rgba(16,185,129,0.22), rgba(5,150,105,0.38)); border:1px solid rgba(16,185,129,0.55); white-space:nowrap; box-sizing:border-box;';
+        $linkStyle = 'display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 10px; border-radius:7px; text-decoration:none; font-size:12px; font-weight:600; color:#e2e8f0; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.32); white-space:nowrap; box-sizing:border-box;';
+
         return <<<HTML
-<div style="display:flex; flex-direction:column; gap:14px;">
+<div style="display:flex; flex-direction:column; gap:12px;">
     <div style="text-align:center; background:rgba(0,210,132,0.08); border:1px solid rgba(0,210,132,0.28); border-radius:8px; padding:12px;">
-        <div style="font-size:24px; font-weight:800; color:#00d284;">{$e($revFmt)}</div>
-        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Faturamento Pago (Mês)</div>
+        <div style="font-size:23px; font-weight:800; color:#00d284; line-height:1.15;">{$e($revFmt)}</div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Faturamento Pago (Mês)</div>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:center;">
         <div style="background:rgba(255,255,255,0.04); border:1px solid var(--border); border-radius:6px; padding:8px;">
@@ -74,9 +77,9 @@ final class CommerceWidgetProvider implements DashboardWidgetProviderInterface
             <div style="font-size:11px; color:var(--text-muted);">Pendentes</div>
         </div>
     </div>
-    <div style="display:flex; gap:8px;">
-        <a href="{$e($baseUrl . '/admin/commerce')}" class="btn btn-activate" style="flex:1; font-size:11px !important; padding:6px 10px !important;">💳 Painel Vendas</a>
-        <a href="{$e($baseUrl . '/admin/commerce/settings')}" class="btn" style="flex:1; font-size:11px !important; padding:6px 10px !important;">⚙️ Gateways</a>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <a href="{$e($baseUrl . '/admin/commerce')}" style="{$ctaStyle}">💳 Vendas</a>
+        <a href="{$e($baseUrl . '/admin/commerce/settings')}" style="{$linkStyle}">⚙️ Gateways</a>
     </div>
 </div>
 HTML;
