@@ -79,16 +79,17 @@ final class BlogFrontController
             return new Response('', 204);
         }
 
-        $ua = trim((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
-        if (BlogTrafficBotFilter::isBot($ua)) {
+        $ua = trim((string)($request->server['HTTP_USER_AGENT'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? '')));
+        $ip = trim((string)($request->server['REMOTE_ADDR'] ?? ($_SERVER['REMOTE_ADDR'] ?? '')));
+        if (BlogTrafficBotFilter::isBot($ua, $ip)) {
             return new Response('', 204);
         }
 
-        // Ignora visitas de revisão feitas pelo próprio administrador logado
+        // Ignora visitas de revisão feitas pela equipe logada (admin/manager/editor/support)
         $sessionRole = $this->session !== null
             ? strtolower(trim((string)($this->session->get('role') ?? ($this->session->get('user_role') ?? ''))))
             : '';
-        if ($sessionRole === 'admin') {
+        if (in_array($sessionRole, ['admin', 'manager', 'editor', 'support'], true)) {
             return new Response('', 204);
         }
 
