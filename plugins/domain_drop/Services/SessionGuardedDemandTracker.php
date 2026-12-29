@@ -35,9 +35,17 @@ final class SessionGuardedDemandTracker implements DemandTrackerInterface
             return false;
         }
 
-        // Separa bots/crawlers (Googlebot, Bingbot, etc.) dos visitantes humanos:
-        // grava no log com user_type='bot_crawler' para auditoria SEO, sem inflar métricas nem ranking humano.
-        if ($event->actionType !== 'conversion' && BotUserAgentDetector::isBot(null, $event->ipAddress)) {
+        // Ignora navegações internas de administradores/gestores logados para não inflar leads humanos
+        if ($event->actionType !== 'conversion' && $this->isAdminSession()) {
+            return false;
+        }
+
+        // Separa bots/crawlers (Googlebot IPv4/IPv6, Bingbot, scrapers e rajadas distribuídas de proxy)
+        // dos visitantes humanos: grava com user_type='bot_crawler' sem inflar métricas humanas.
+        if (
+            $event->actionType !== 'conversion'
+            && (BotUserAgentDetector::isBot(null, $event->ipAddress) || $this->isDistributedBotBurst($event))
+        ) {
             if ($this->logStorage !== null) {
                 $botEvent = new DemandEvent(
                     productId: $event->productId,
@@ -132,5 +140,58 @@ final class SessionGuardedDemandTracker implements DemandTrackerInterface
 
         $this->session->set($sessionKey, $now);
         return false;
+    }
+
+    private function isAdminSession(): bool
+    {
+        if ($this->session === null || !$this->session->has('user_id')) {
+            return false;
+        }
+        $role = strtolower((string)$this->session->get('user_role', ''));
+        return in_array($role, ['admin', 'manager', 'editor', 'support'], true);
+    }
+
+    /**
+     * Detecta rajadas distribuídas de scrapers/proxies residenciais (>= 3 IPs distintos em 5s).
+     */
+    private function isDistributedBotBurst(DemandEvent $event): bool
+    {
+        if ($this->logStorage === null || $event->userType === 'cliente_logado') {
+            return false;
+        }
+
+        try {
+            $recent = $this->logStorage->getRecentInteractions(null, 8);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        if (count($recent) < 3) {
+            return false;
+        }
+
+        $now = time();
+        $distinctIps = [];
+        $currentIp = trim((string)($event->ipAddress ?? ''));
+        if ($currentIp !== '') {
+            $distinctIps[$currentIp] = true;
+        }
+
+        foreach ($recent as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $tsStr = (string)($row['timestamp'] ?? ($row['created_at'] ?? ''));
+            $ts = $tsStr !== '' ? strtotime($tsStr) : false;
+            if ($ts === false || abs($now - $ts) > 5) {
+                continue;
+            }
+            $rowIp = trim((string)($row['ip_address'] ?? ''));
+            if ($rowIp !== '') {
+                $distinctIps[$rowIp] = true;
+            }
+        }
+
+        return count($distinctIps) >= 4;
     }
 }
