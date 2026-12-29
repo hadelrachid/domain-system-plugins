@@ -88,7 +88,42 @@ $headerLinksText = implode("\n", $headerLinksLines);
 
         <!-- Card 2: Paleta de Cores & Aparência -->
         <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
-            <h2 style="margin: 0 0 14px 0; font-size: 16px; color: #38bdf8;">2. Paleta de Cores &amp; Modo da Vitrine</h2>
+            <h2 style="margin: 0 0 10px 0; font-size: 16px; color: #38bdf8;">2. Paleta de Cores &amp; Modo da Vitrine</h2>
+            <p style="margin: 0 0 12px 0; font-size: 12.5px; color: #94a3b8;">
+                Escolha uma paleta pronta em 1 clique ou personalize livremente o modo e as cores abaixo:
+            </p>
+            <?php
+            $presetPalettes = [
+                ['name' => 'Boutique Claro & Âmbar', 'mode' => 'light', 'primary' => '#111827', 'accent' => '#d97706', 'icon' => '☀️'],
+                ['name' => 'Tech Dark & Ciano',      'mode' => 'dark',  'primary' => '#0f172a', 'accent' => '#06b6d4', 'icon' => '🌙'],
+                ['name' => 'Luxo Preto & Ouro',      'mode' => 'dark',  'primary' => '#18181b', 'accent' => '#eab308', 'icon' => '👑'],
+                ['name' => 'Moda Rose Elegante',     'mode' => 'light', 'primary' => '#4c0519', 'accent' => '#e11d48', 'icon' => '🌸'],
+                ['name' => 'Esporte & Energia',      'mode' => 'dark',  'primary' => '#064e3b', 'accent' => '#10b981', 'icon' => '⚡'],
+                ['name' => 'Clean Azul Corporativo', 'mode' => 'light', 'primary' => '#1e3a8a', 'accent' => '#2563eb', 'icon' => '💎'],
+            ];
+            ?>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 16px;">
+                <?php foreach ($presetPalettes as $pal): ?>
+                    <?php
+                    $isSelectedPal = ($brand->themeMode === $pal['mode']
+                        && strtolower($brand->primaryColor) === strtolower($pal['primary'])
+                        && strtolower($brand->accentColor) === strtolower($pal['accent']));
+                    ?>
+                    <button type="button"
+                        class="sc-palette-btn"
+                        data-mode="<?= $esc($pal['mode']) ?>"
+                        data-primary="<?= $esc($pal['primary']) ?>"
+                        data-accent="<?= $esc($pal['accent']) ?>"
+                        onclick="(function(btn){var f=btn.closest('form');if(!f)return;var m=f.querySelector('select[name=theme_mode]');var p=f.querySelector('input[name=primary_color]');var a=f.querySelector('input[name=accent_color]');if(m)m.value=btn.dataset.mode;if(p)p.value=btn.dataset.primary;if(a)a.value=btn.dataset.accent;f.querySelectorAll('.sc-palette-btn').forEach(function(b){b.style.borderColor='rgba(255,255,255,0.14)';b.style.background='#0c1117';});btn.style.borderColor='#38bdf8';btn.style.background='rgba(56,189,248,0.12)';})(this)"
+                        style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid <?= $isSelectedPal ? '#38bdf8' : 'rgba(255,255,255,0.14)' ?>; background: <?= $isSelectedPal ? 'rgba(56,189,248,0.12)' : '#0c1117' ?>; color: #f8fafc; cursor: pointer; text-align: left; font-size: 12.5px; font-weight: 700;">
+                        <span><?= $pal['icon'] ?> <?= $esc($pal['name']) ?></span>
+                        <span style="display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                            <span style="width: 14px; height: 14px; border-radius: 50%; background: <?= $esc($pal['primary']) ?>; border: 1px solid rgba(255,255,255,0.35);"></span>
+                            <span style="width: 14px; height: 14px; border-radius: 50%; background: <?= $esc($pal['accent']) ?>; border: 1px solid rgba(255,255,255,0.35);"></span>
+                        </span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
                 <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Estilo Base</label>
