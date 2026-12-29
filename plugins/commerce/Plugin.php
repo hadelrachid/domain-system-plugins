@@ -71,6 +71,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('router.register');
         $os->listenHook('admin.menu');
         $os->listenHook('domain_mcp.register');
+        $os->listenHook('dashboard.register_widgets');
     }
 
     public function osBoot(OsRuntimeInterface $runtime): void
@@ -528,6 +529,14 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
                 );
             } catch (\Throwable $e) {
                 error_log('[Commerce][domain_mcp.register] ' . $e->getMessage());
+            }
+        });
+
+        $runtime->onHook('dashboard.register_widgets', static function ($registry) use ($runtime): void {
+            try {
+                $pdo = $runtime->getLink('core.db')->getPdo();
+                $registry->registerProvider(new \DomainSystem\Plugins\commerce\Widgets\CommerceWidgetProvider($pdo));
+            } catch (\Throwable) {
             }
         });
     }

@@ -51,6 +51,7 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('domain_mcp.register');
         $os->listenHook('domain_drop.product.unavailable');
         $os->listenHook('domain_drop.product.available');
+        $os->listenHook('dashboard.register_widgets');
         $os->provideHook('domain_blog.blocks.register');
     }
 
@@ -457,6 +458,14 @@ final class Plugin extends AbstractPlugin implements OsExtensionInterface
                 $sync->handleProductAvailable($productId);
             } catch (Throwable $e) {
                 error_log('[DomainBlog][product.available] ' . $e->getMessage());
+            }
+        });
+
+        $runtime->onHook('dashboard.register_widgets', static function ($registry) use ($runtime): void {
+            try {
+                $pdo = $runtime->getLink('core.db')->getPdo();
+                $registry->registerProvider(new \DomainSystem\Plugins\domain_blog\Widgets\BlogWidgetProvider($pdo));
+            } catch (Throwable) {
             }
         });
     }

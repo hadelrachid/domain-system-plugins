@@ -93,6 +93,7 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
         $os->listenHook('theme.blocks.register');
         $os->listenHook('flexbuilder.register_blocks');
         $os->listenHook('shortcodes.register');
+        $os->listenHook('dashboard.register_widgets');
         $os->listenHook('seo.sitemap.collect');
         $os->listenHook('seo.merchant_feed.collect');
         $os->listenHook('theme.home.data');
@@ -1690,6 +1691,15 @@ class Plugin extends AbstractPlugin implements OsExtensionInterface
             } catch (Throwable) {
             }
             return $items;
+        });
+
+        // 12. Widget de resumo e acesso rápido no Dashboard Principal (/admin)
+        $runtime->onHook('dashboard.register_widgets', static function ($registry) use ($runtime): void {
+            try {
+                $pdo = $runtime->getLink('core.db')->getPdo();
+                $registry->registerProvider(new \DomainSystem\Plugins\domain_drop\Widgets\DropshipWidgetProvider($pdo));
+            } catch (Throwable) {
+            }
         });
     }
 }
