@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DomainSystem\Plugins\domain_manual\Repositories;
 
+use DomainSystem\Core\Contracts\DatabaseConnectionInterface;
 use DomainSystem\Plugins\domain_manual\Contracts\ManualRepositoryInterface;
 use DomainSystem\Plugins\domain_manual\DTO\ManualArticleDto;
 use PDO;
@@ -11,9 +12,13 @@ use PDO;
 final class PdoManualRepository implements ManualRepositoryInterface
 {
     private bool $schemaEnsured = false;
+    private readonly PDO $pdo;
 
-    public function __construct(private readonly PDO $pdo)
+    public function __construct(DatabaseConnectionInterface|PDO $connection)
     {
+        $this->pdo = $connection instanceof DatabaseConnectionInterface
+            ? $connection->getPdo()
+            : $connection;
     }
 
     public function ensureSchema(): void

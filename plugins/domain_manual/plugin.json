@@ -1,7 +1,7 @@
 {
   "name": "domain_manual",
   "title": "DomainManual (Central de Manuais & Tutoriais)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "os_version": "2.9",
   "description": "Central profissional de manuais e tutoriais editáveis por blocos (Markdown, YouTube, Imagens, Destaques, Checklists e Código) em 2 colunas, integrada automaticamente a todos os plugins instalados com exportação/importação JSON.",
   "author": "Rachid",
