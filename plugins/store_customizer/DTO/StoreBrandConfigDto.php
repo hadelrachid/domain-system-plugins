@@ -65,13 +65,28 @@ final readonly class StoreBrandConfigDto
             $mode = 'light';
         }
 
-        $socialKeys = ['instagram', 'tiktok', 'facebook', 'youtube', 'pinterest'];
+        $socialKeys = ['instagram', 'tiktok', 'facebook', 'youtube', 'pinterest', 'x', 'linkedin', 'telegram'];
         $socialLinks = [];
         $rawSocial = is_array($data['social_links'] ?? null) ? $data['social_links'] : [];
         foreach ($socialKeys as $k) {
             $val = self::sanitizeUrl((string)($rawSocial[$k] ?? ($data['social_' . $k] ?? '')));
             if ($val !== '') {
                 $socialLinks[$k] = $val;
+            }
+        }
+        // Suporta formato dinâmico do painel (+ Adicionar Rede Social: social_network[] + social_url[])
+        if (is_array($data['social_network'] ?? null) && is_array($data['social_url'] ?? null)) {
+            $nets = $data['social_network'];
+            $urls = $data['social_url'];
+            foreach ($nets as $idx => $netKey) {
+                $k = strtolower(trim((string)$netKey));
+                if (!in_array($k, $socialKeys, true)) {
+                    continue;
+                }
+                $u = self::sanitizeUrl((string)($urls[$idx] ?? ''));
+                if ($u !== '') {
+                    $socialLinks[$k] = $u;
+                }
             }
         }
 

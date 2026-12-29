@@ -183,9 +183,21 @@ $headerLinksText = implode("\n", $headerLinksLines);
         </section>
 
         <!-- Card 4: Rodapé, Contato & Redes Sociais -->
+        <?php
+        $socialCatalog = [
+            'instagram' => ['label' => 'Instagram',   'placeholder' => 'https://instagram.com/sualoja'],
+            'youtube'   => ['label' => 'YouTube',     'placeholder' => 'https://youtube.com/@sualoja'],
+            'facebook'  => ['label' => 'Facebook',    'placeholder' => 'https://facebook.com/sualoja'],
+            'tiktok'    => ['label' => 'TikTok',      'placeholder' => 'https://tiktok.com/@sualoja'],
+            'pinterest' => ['label' => 'Pinterest',   'placeholder' => 'https://pinterest.com/sualoja'],
+            'x'         => ['label' => 'X (Twitter)', 'placeholder' => 'https://x.com/sualoja'],
+            'linkedin'  => ['label' => 'LinkedIn',    'placeholder' => 'https://linkedin.com/company/sualoja'],
+            'telegram'  => ['label' => 'Telegram',    'placeholder' => 'https://t.me/sualoja'],
+        ];
+        ?>
         <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
             <h2 style="margin: 0 0 14px 0; font-size: 16px; color: #f472b6;">4. Rodapé, Atendimento &amp; Redes Sociais</h2>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 14px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 16px;">
                 <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">E-mail de Atendimento</label>
                     <input type="email" name="support_email" value="<?= $esc($brand->supportEmail) ?>" placeholder="contato@sualoja.com.br" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
@@ -195,30 +207,71 @@ $headerLinksText = implode("\n", $headerLinksLines);
                     <input type="text" name="whatsapp_number" value="<?= $esc($brand->whatsappNumber) ?>" placeholder="5511999999999" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
                 </div>
                 <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Instagram</label>
-                    <input type="url" name="social_instagram" value="<?= $esc($brand->socialLinks['instagram'] ?? '') ?>" placeholder="https://instagram.com/sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">TikTok</label>
-                    <input type="url" name="social_tiktok" value="<?= $esc($brand->socialLinks['tiktok'] ?? '') ?>" placeholder="https://tiktok.com/@sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Facebook</label>
-                    <input type="url" name="social_facebook" value="<?= $esc($brand->socialLinks['facebook'] ?? '') ?>" placeholder="https://facebook.com/sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">YouTube</label>
-                    <input type="url" name="social_youtube" value="<?= $esc($brand->socialLinks['youtube'] ?? '') ?>" placeholder="https://youtube.com/@sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Pinterest</label>
-                    <input type="url" name="social_pinterest" value="<?= $esc($brand->socialLinks['pinterest'] ?? '') ?>" placeholder="https://pinterest.com/sualoja" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
-                </div>
-                <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Horário de Atendimento</label>
                     <input type="text" name="business_hours" value="<?= $esc($brand->businessHours) ?>" placeholder="Segunda a Sexta, das 09h às 18h" style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;">
                 </div>
             </div>
+
+            <!-- Gerenciador Dinâmico de Redes Sociais (+ Adicionar) -->
+            <div style="background: #0d131a; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                    <strong style="font-size: 13px; color: #f8fafc;">🌐 Redes Sociais (exibidas com ícones SVG no rodapé)</strong>
+                    <div style="display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                        <select id="scNewSocialType" style="background: #070a0f; border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px;">
+                            <?php foreach ($socialCatalog as $sKey => $sMeta): ?>
+                                <option value="<?= $esc($sKey) ?>"><?= $esc($sMeta['label']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="button" onclick="window.SC_SOCIAL && window.SC_SOCIAL.add()" style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.5); color: #7dd3fc; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                            + Adicionar Rede
+                        </button>
+                    </div>
+                </div>
+                <div id="scSocialRows" style="display: grid; gap: 8px;">
+                    <?php foreach ($brand->socialLinks as $sKey => $sUrl): ?>
+                        <div class="sc-social-row" style="display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; align-items: center;">
+                            <select name="social_network[]" style="background: #070a0f; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 12.5px;">
+                                <?php foreach ($socialCatalog as $optKey => $optMeta): ?>
+                                    <option value="<?= $esc($optKey) ?>" <?= $optKey === $sKey ? 'selected' : '' ?>><?= $esc($optMeta['label']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="url" name="social_url[]" value="<?= $esc((string)$sUrl) ?>" placeholder="<?= $esc($socialCatalog[$sKey]['placeholder'] ?? 'https://...') ?>" style="width: 100%; background: #070a0f; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                            <button type="button" onclick="this.closest('.sc-social-row').remove()" title="Remover rede social" style="background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 7px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">🗑️</button>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <p id="scSocialEmptyHint" style="margin: 6px 0 0 0; font-size: 12px; color: #64748b; <?= !empty($brand->socialLinks) ? 'display:none;' : '' ?>">
+                    Nenhuma rede social adicionada ainda. Escolha uma rede acima e clique em <strong>+ Adicionar Rede</strong>.
+                </p>
+            </div>
+            <script>
+            window.SC_SOCIAL = (function(){
+                var catalog = <?= json_encode($socialCatalog, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+                return {
+                    add: function() {
+                        var sel = document.getElementById('scNewSocialType');
+                        var container = document.getElementById('scSocialRows');
+                        var hint = document.getElementById('scSocialEmptyHint');
+                        if (!sel || !container) return;
+                        var chosen = sel.value || 'instagram';
+                        var row = document.createElement('div');
+                        row.className = 'sc-social-row';
+                        row.style.cssText = 'display:grid;grid-template-columns:150px 1fr auto;gap:8px;align-items:center;';
+                        var opts = Object.keys(catalog).map(function(k){
+                            return '<option value="' + k + '"' + (k === chosen ? ' selected' : '') + '>' + catalog[k].label + '</option>';
+                        }).join('');
+                        var ph = (catalog[chosen] && catalog[chosen].placeholder) ? catalog[chosen].placeholder : 'https://...';
+                        row.innerHTML = '<select name="social_network[]" style="background:#070a0f;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 10px;border-radius:6px;font-size:12.5px;">' + opts + '</select>'
+                            + '<input type="url" name="social_url[]" placeholder="' + ph + '" style="width:100%;background:#070a0f;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 12px;border-radius:6px;font-size:13px;box-sizing:border-box;">'
+                            + '<button type="button" onclick="this.closest(\'.sc-social-row\').remove()" title="Remover rede social" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;padding:7px 10px;border-radius:6px;font-size:12px;cursor:pointer;">🗑️</button>';
+                        container.appendChild(row);
+                        if (hint) hint.style.display = 'none';
+                        var inp = row.querySelector('input[type="url"]');
+                        if (inp) inp.focus();
+                    }
+                };
+            })();
+            </script>
             <div style="display: grid; gap: 12px;">
                 <div>
                     <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Texto Institucional no Rodapé (Sobre a Loja)</label>
