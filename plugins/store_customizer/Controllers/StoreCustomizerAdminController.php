@@ -100,6 +100,10 @@ final class StoreCustomizerAdminController
                 'privacy_page_content' => $request->input('privacy_page_content', ''),
                 'terms_page_content'   => $request->input('terms_page_content', ''),
                 'contact_page_intro'   => $request->input('contact_page_intro', ''),
+                'about_page_format'    => $request->input('about_page_format', 'markdown'),
+                'privacy_page_format'  => $request->input('privacy_page_format', 'markdown'),
+                'terms_page_format'    => $request->input('terms_page_format', 'markdown'),
+                'contact_page_format'  => $request->input('contact_page_format', 'markdown'),
             ]);
 
             $this->brandRepo->save($config);

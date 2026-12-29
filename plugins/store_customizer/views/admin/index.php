@@ -225,39 +225,302 @@ $headerLinksText = implode("\n", $headerLinksLines);
             </div>
         </section>
 
-        <!-- Card 5: Páginas Institucionais (Padrão Pronto & Editável) -->
+        <!-- Card 5: Páginas Institucionais (Editor Multi-Modo: Texto Normal, Markdown e HTML + Visualizador) -->
+        <?php
+        $instPages = [
+            [
+                'key'         => 'about',
+                'label'       => 'Página Sobre Nós',
+                'path'        => '/sobre',
+                'contentName' => 'about_page_content',
+                'formatName'  => 'about_page_format',
+                'content'     => $brand->aboutPageContent,
+                'format'      => $brand->aboutPageFormat,
+                'defaultText' => $brand->resolvedAboutContent(),
+                'rows'        => 6,
+                'placeholder' => 'Opcional — deixe em branco para usar o texto institucional automático ou clique em "Carregar Padrão".',
+            ],
+            [
+                'key'         => 'privacy',
+                'label'       => 'Política de Privacidade LGPD',
+                'path'        => '/privacidade',
+                'contentName' => 'privacy_page_content',
+                'formatName'  => 'privacy_page_format',
+                'content'     => $brand->privacyPageContent,
+                'format'      => $brand->privacyPageFormat,
+                'defaultText' => $brand->resolvedPrivacyContent(),
+                'rows'        => 7,
+                'placeholder' => 'Opcional — deixe em branco para usar a Política de Privacidade LGPD padrão pronta.',
+            ],
+            [
+                'key'         => 'terms',
+                'label'       => 'Termos de Uso & Garantia',
+                'path'        => '/termos',
+                'contentName' => 'terms_page_content',
+                'formatName'  => 'terms_page_format',
+                'content'     => $brand->termsPageContent,
+                'format'      => $brand->termsPageFormat,
+                'defaultText' => $brand->resolvedTermsContent(),
+                'rows'        => 7,
+                'placeholder' => 'Opcional — deixe em branco para usar os Termos de Uso e Garantia (CDC 7 dias) padrão.',
+            ],
+            [
+                'key'         => 'contact',
+                'label'       => 'Texto Introdutório da Página de Contato',
+                'path'        => '/contato',
+                'contentName' => 'contact_page_intro',
+                'formatName'  => 'contact_page_format',
+                'content'     => $brand->contactPageIntro,
+                'format'      => $brand->contactPageFormat,
+                'defaultText' => $brand->resolvedContactIntro(),
+                'rows'        => 3,
+                'placeholder' => 'Opcional — deixe em branco para usar a saudação padrão de atendimento.',
+            ],
+        ];
+        ?>
         <section style="background: #141a22; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
-                <h2 style="margin: 0; font-size: 16px; color: #a78bfa;">5. Páginas Institucionais (Sobre, Privacidade, Termos &amp; Contato)</h2>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px;">
+                <h2 style="margin: 0; font-size: 16px; color: #a78bfa;">5. Páginas Institucionais (Texto Normal, Markdown &amp; HTML + Visualizador)</h2>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px;">
                     <a href="<?= $esc($baseUrl) ?>/sobre" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/sobre ↗</a>
                     <a href="<?= $esc($baseUrl) ?>/privacidade" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/privacidade ↗</a>
                     <a href="<?= $esc($baseUrl) ?>/termos" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/termos ↗</a>
                     <a href="<?= $esc($baseUrl) ?>/contato" target="_blank" rel="noopener" style="color: #7dd3fc; text-decoration: none;">/contato ↗</a>
                 </div>
             </div>
-            <p style="margin: 0 0 14px 0; font-size: 12.5px; color: #94a3b8;">
-                Deixe qualquer campo em branco para usar automaticamente o modelo profissional padrão (LGPD &amp; Código de Defesa do Consumidor) preenchido com o nome, e-mail e CNPJ da sua loja — ou personalize o texto abaixo.
+            <p style="margin: 0 0 16px 0; font-size: 12.5px; color: #94a3b8;">
+                Escolha o formato de cada página (<strong>Texto Normal</strong>, <strong>Markdown</strong> ou <strong>HTML Seguro</strong>), use os botões rápidos ou clique em <strong>👁️ Visualizar</strong> para conferir o resultado antes de salvar. Campos vazios usam automaticamente o modelo profissional padrão (LGPD &amp; CDC).
             </p>
-            <div style="display: grid; gap: 14px;">
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Página Sobre Nós (<code>/sobre</code>)</label>
-                    <textarea name="about_page_content" rows="4" placeholder="Opcional — deixe em branco para usar o texto institucional automático." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->aboutPageContent) ?></textarea>
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Política de Privacidade LGPD (<code>/privacidade</code>)</label>
-                    <textarea name="privacy_page_content" rows="5" placeholder="Opcional — deixe em branco para usar a Política de Privacidade LGPD padrão pronta." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->privacyPageContent) ?></textarea>
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Termos de Uso &amp; Garantia (<code>/termos</code>)</label>
-                    <textarea name="terms_page_content" rows="5" placeholder="Opcional — deixe em branco para usar os Termos de Uso e Garantia (CDC 7 dias) padrão." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->termsPageContent) ?></textarea>
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; font-weight: 600;">Texto Introdutório da Página de Contato (<code>/contato</code>)</label>
-                    <textarea name="contact_page_intro" rows="2" placeholder="Opcional — deixe em branco para usar a saudação padrão de atendimento." style="width: 100%; background: #0c1117; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 12px; border-radius: 6px; box-sizing: border-box;"><?= $esc($brand->contactPageIntro) ?></textarea>
-                </div>
+            <div style="display: grid; gap: 18px;">
+                <?php foreach ($instPages as $pg): ?>
+                    <?php
+                    $k = $pg['key'];
+                    $curFmt = in_array($pg['format'], ['text', 'markdown', 'html'], true) ? $pg['format'] : 'markdown';
+                    ?>
+                    <div class="sc-editor-card" data-key="<?= $esc($k) ?>" style="background: #0d131a; border: 1px solid rgba(255,255,255,0.1); border-radius: 9px; padding: 14px;">
+                        <input type="hidden" name="<?= $esc($pg['formatName']) ?>" value="<?= $esc($curFmt) ?>" class="sc-format-input">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                            <label style="font-size: 13px; color: #f8fafc; font-weight: 700;">
+                                <?= $esc($pg['label']) ?> <code style="font-size: 11px; color: #34d399;"><?= $esc($pg['path']) ?></code>
+                            </label>
+                            <div style="display: inline-flex; gap: 4px; flex-wrap: wrap; background: #070a0f; padding: 3px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.1);">
+                                <?php foreach (['text' => '📝 Texto', 'markdown' => '✨ Markdown', 'html' => '🧩 HTML'] as $fVal => $fLbl): ?>
+                                    <button type="button"
+                                        class="sc-mode-btn"
+                                        data-mode="<?= $esc($fVal) ?>"
+                                        onclick="window.SC_EDITOR && window.SC_EDITOR.setMode(this, '<?= $esc($fVal) ?>')"
+                                        style="padding: 4px 10px; border-radius: 5px; border: none; cursor: pointer; font-size: 11.5px; font-weight: 700; color: <?= $curFmt === $fVal ? '#0f172a' : '#cbd5e1' ?>; background: <?= $curFmt === $fVal ? '#38bdf8' : 'transparent' ?>;">
+                                        <?= $fLbl ?>
+                                    </button>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+                            <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+                                <button type="button" onclick="window.SC_EDITOR && window.SC_EDITOR.insert(this, 'h2')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">H2</button>
+                                <button type="button" onclick="window.SC_EDITOR && window.SC_EDITOR.insert(this, 'bold')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 800; cursor: pointer;">B</button>
+                                <button type="button" onclick="window.SC_EDITOR && window.SC_EDITOR.insert(this, 'italic')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-style: italic; cursor: pointer;">I</button>
+                                <button type="button" onclick="window.SC_EDITOR && window.SC_EDITOR.insert(this, 'list')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; padding: 3px 8px; border-radius: 5px; font-size: 11px; cursor: pointer;">• Lista</button>
+                                <button type="button" onclick="window.SC_EDITOR && window.SC_EDITOR.insert(this, 'quote')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; padding: 3px 8px; border-radius: 5px; font-size: 11px; cursor: pointer;">❝ Citação</button>
+                                <button type="button" onclick="window.SC_EDITOR && window.SC_EDITOR.insert(this, 'link')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; padding: 3px 8px; border-radius: 5px; font-size: 11px; cursor: pointer;">🔗 Link</button>
+                            </div>
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                <button type="button"
+                                    data-default="<?= $esc($pg['defaultText']) ?>"
+                                    onclick="window.SC_EDITOR && window.SC_EDITOR.loadDefault(this)"
+                                    style="background: rgba(167,139,250,0.14); border: 1px solid rgba(167,139,250,0.4); color: #c4b5fd; padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                                    📄 Carregar Padrão
+                                </button>
+                                <button type="button"
+                                    onclick="window.SC_EDITOR && window.SC_EDITOR.togglePreview(this)"
+                                    class="sc-preview-toggle"
+                                    style="background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                                    👁️ Visualizar
+                                </button>
+                            </div>
+                        </div>
+
+                        <textarea name="<?= $esc($pg['contentName']) ?>"
+                            rows="<?= (int)$pg['rows'] ?>"
+                            class="sc-editor-textarea"
+                            data-default-preview="<?= $esc($pg['defaultText']) ?>"
+                            oninput="window.SC_EDITOR && window.SC_EDITOR.refreshPreviewIfOpen(this)"
+                            placeholder="<?= $esc($pg['placeholder']) ?>"
+                            style="width: 100%; background: #070a0f; border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; padding: 10px 12px; border-radius: 6px; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55;"><?= $esc($pg['content']) ?></textarea>
+
+                        <div class="sc-preview-box" style="display: none; margin-top: 10px; padding: 16px 18px; background: #111827; border: 1px dashed rgba(56,189,248,0.45); border-radius: 8px; color: #e2e8f0; font-size: 14px; line-height: 1.7;"></div>
+                    </div>
+                <?php endforeach; ?>
             </div>
         </section>
+
+        <script>
+        window.SC_EDITOR = (function() {
+            function escHtml(s) {
+                return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+            function renderInlineMd(s) {
+                var out = escHtml(s);
+                out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">$1</a>');
+                out = out.replace(/`([^`]+)`/g, '<code style="background:rgba(255,255,255,0.1);padding:1px 5px;border-radius:4px;">$1</code>');
+                out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+                out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+                return out;
+            }
+            function renderMd(md) {
+                var lines = String(md).replace(/\r\n?/g, '\n').split('\n');
+                var html = [], i = 0;
+                while (i < lines.length) {
+                    var t = lines[i].trim();
+                    if (!t) { i++; continue; }
+                    var hm = t.match(/^(#{1,4})\s+(.+)$/);
+                    if (hm) {
+                        var lv = Math.min(4, Math.max(2, hm[1].length));
+                        html.push('<h' + lv + ' style="margin:14px 0 6px;color:#fff;">' + renderInlineMd(hm[2]) + '</h' + lv + '>');
+                        i++; continue;
+                    }
+                    if (/^>/.test(t)) {
+                        var ql = [];
+                        while (i < lines.length && /^>/.test(lines[i].trim())) {
+                            ql.push(renderInlineMd(lines[i].trim().replace(/^>\s?/, '')));
+                            i++;
+                        }
+                        html.push('<blockquote style="border-left:3px solid #38bdf8;margin:10px 0;padding:6px 12px;background:rgba(56,189,248,0.08);border-radius:0 6px 6px 0;">' + ql.join('<br>') + '</blockquote>');
+                        continue;
+                    }
+                    if (/^[\*\-]\s+/.test(t)) {
+                        var ul = [];
+                        while (i < lines.length && /^[\*\-]\s+/.test(lines[i].trim())) {
+                            ul.push('<li>' + renderInlineMd(lines[i].trim().replace(/^[\*\-]\s+/, '')) + '</li>');
+                            i++;
+                        }
+                        html.push('<ul style="margin:8px 0;padding-left:20px;">' + ul.join('') + '</ul>');
+                        continue;
+                    }
+                    if (/^\d+\.\s+/.test(t)) {
+                        var ol = [];
+                        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+                            ol.push('<li>' + renderInlineMd(lines[i].trim().replace(/^\d+\.\s+/, '')) + '</li>');
+                            i++;
+                        }
+                        html.push('<ol style="margin:8px 0;padding-left:20px;">' + ol.join('') + '</ol>');
+                        continue;
+                    }
+                    var pl = [];
+                    while (i < lines.length) {
+                        var c = lines[i].trim();
+                        if (!c || /^(#{1,4}\s+|>|[\*\-]\s+|\d+\.\s+)/.test(c)) break;
+                        pl.push(renderInlineMd(c));
+                        i++;
+                    }
+                    if (pl.length) html.push('<p style="margin:8px 0;">' + pl.join('<br>') + '</p>');
+                }
+                return html.join('');
+            }
+            function sanitizeHtmlPreview(raw) {
+                var clean = String(raw).replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+                clean = clean.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+                clean = clean.replace(/javascript:/gi, '#');
+                return clean;
+            }
+            function renderCardPreview(card) {
+                var ta = card.querySelector('.sc-editor-textarea');
+                var box = card.querySelector('.sc-preview-box');
+                var fmtInput = card.querySelector('.sc-format-input');
+                if (!ta || !box || !fmtInput) return;
+                var raw = ta.value.trim();
+                var isDefault = raw === '';
+                var text = isDefault ? (ta.dataset.defaultPreview || '') : raw;
+                var fmt = isDefault ? 'markdown' : (fmtInput.value || 'markdown');
+                var badge = '<div style="font-size:11px;color:#38bdf8;font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Pré-visualização (' + escHtml(fmt) + (isDefault ? ' • modelo padrão' : '') + ')</div>';
+                if (fmt === 'text') {
+                    box.innerHTML = badge + '<p style="margin:0;white-space:pre-line;">' + escHtml(text) + '</p>';
+                } else if (fmt === 'html') {
+                    box.innerHTML = badge + sanitizeHtmlPreview(text);
+                } else {
+                    box.innerHTML = badge + renderMd(text);
+                }
+            }
+            return {
+                setMode: function(btn, mode) {
+                    var card = btn.closest('.sc-editor-card');
+                    if (!card) return;
+                    var fmtInput = card.querySelector('.sc-format-input');
+                    if (fmtInput) fmtInput.value = mode;
+                    card.querySelectorAll('.sc-mode-btn').forEach(function(b) {
+                        var active = b.dataset.mode === mode;
+                        b.style.background = active ? '#38bdf8' : 'transparent';
+                        b.style.color = active ? '#0f172a' : '#cbd5e1';
+                    });
+                    var box = card.querySelector('.sc-preview-box');
+                    if (box && box.style.display !== 'none') renderCardPreview(card);
+                },
+                insert: function(btn, kind) {
+                    var card = btn.closest('.sc-editor-card');
+                    if (!card) return;
+                    var ta = card.querySelector('.sc-editor-textarea');
+                    var fmt = (card.querySelector('.sc-format-input') || {}).value || 'markdown';
+                    if (!ta) return;
+                    var start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
+                    var sel = ta.value.substring(start, end) || 'Texto aqui';
+                    var snippet = sel;
+                    if (fmt === 'html') {
+                        if (kind === 'h2') snippet = '<h2>' + sel + '</h2>\n';
+                        else if (kind === 'bold') snippet = '<strong>' + sel + '</strong>';
+                        else if (kind === 'italic') snippet = '<em>' + sel + '</em>';
+                        else if (kind === 'list') snippet = '<ul>\n  <li>' + sel + '</li>\n</ul>\n';
+                        else if (kind === 'quote') snippet = '<blockquote>' + sel + '</blockquote>\n';
+                        else if (kind === 'link') snippet = '<a href="https://">' + sel + '</a>';
+                    } else if (fmt === 'markdown') {
+                        if (kind === 'h2') snippet = '## ' + sel + '\n';
+                        else if (kind === 'bold') snippet = '**' + sel + '**';
+                        else if (kind === 'italic') snippet = '*' + sel + '*';
+                        else if (kind === 'list') snippet = '- ' + sel + '\n';
+                        else if (kind === 'quote') snippet = '> ' + sel + '\n';
+                        else if (kind === 'link') snippet = '[' + sel + '](https://)';
+                    } else {
+                        if (kind === 'list') snippet = '- ' + sel + '\n';
+                    }
+                    ta.value = ta.value.substring(0, start) + snippet + ta.value.substring(end);
+                    ta.focus();
+                    var box = card.querySelector('.sc-preview-box');
+                    if (box && box.style.display !== 'none') renderCardPreview(card);
+                },
+                loadDefault: function(btn) {
+                    var card = btn.closest('.sc-editor-card');
+                    if (!card) return;
+                    var ta = card.querySelector('.sc-editor-textarea');
+                    if (!ta) return;
+                    ta.value = btn.dataset.default || '';
+                    var mdBtn = card.querySelector('.sc-mode-btn[data-mode="markdown"]');
+                    if (mdBtn) this.setMode(mdBtn, 'markdown');
+                    var box = card.querySelector('.sc-preview-box');
+                    if (box && box.style.display !== 'none') renderCardPreview(card);
+                },
+                togglePreview: function(btn) {
+                    var card = btn.closest('.sc-editor-card');
+                    if (!card) return;
+                    var box = card.querySelector('.sc-preview-box');
+                    if (!box) return;
+                    if (box.style.display === 'none') {
+                        renderCardPreview(card);
+                        box.style.display = 'block';
+                        btn.textContent = '🙈 Ocultar Visualização';
+                    } else {
+                        box.style.display = 'none';
+                        btn.textContent = '👁️ Visualizar';
+                    }
+                },
+                refreshPreviewIfOpen: function(ta) {
+                    var card = ta.closest('.sc-editor-card');
+                    if (!card) return;
+                    var box = card.querySelector('.sc-preview-box');
+                    if (box && box.style.display !== 'none') renderCardPreview(card);
+                }
+            };
+        })();
+        </script>
 
         <div style="display: flex; justify-content: flex-end;">
             <button type="submit" style="background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff; padding: 12px 26px; border-radius: 8px; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 18px rgba(16,185,129,0.28);">

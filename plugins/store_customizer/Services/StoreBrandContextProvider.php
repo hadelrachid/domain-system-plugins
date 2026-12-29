@@ -35,10 +35,33 @@ final class StoreBrandContextProvider implements StoreBrandContextProviderInterf
         $payload['whatsapp_url'] = $brand->whatsappNumber !== ''
             ? 'https://wa.me/' . $brand->whatsappNumber
             : '';
-        $payload['about_page_content_resolved'] = $brand->resolvedAboutContent();
-        $payload['privacy_page_content_resolved'] = $brand->resolvedPrivacyContent();
-        $payload['terms_page_content_resolved'] = $brand->resolvedTermsContent();
-        $payload['contact_page_intro_resolved'] = $brand->resolvedContactIntro();
+        $aboutResolved = $brand->resolvedAboutContent();
+        $privacyResolved = $brand->resolvedPrivacyContent();
+        $termsResolved = $brand->resolvedTermsContent();
+        $contactResolved = $brand->resolvedContactIntro();
+
+        $payload['about_page_content_resolved'] = $aboutResolved;
+        $payload['privacy_page_content_resolved'] = $privacyResolved;
+        $payload['terms_page_content_resolved'] = $termsResolved;
+        $payload['contact_page_intro_resolved'] = $contactResolved;
+
+        // Quando o conteúdo é padrão (campo customizado vazio), renderiza sempre como Markdown rico
+        $payload['about_page_html'] = InstitutionalContentRenderer::render(
+            $aboutResolved,
+            $brand->aboutPageContent !== '' ? $brand->aboutPageFormat : InstitutionalContentRenderer::FORMAT_MARKDOWN
+        );
+        $payload['privacy_page_html'] = InstitutionalContentRenderer::render(
+            $privacyResolved,
+            $brand->privacyPageContent !== '' ? $brand->privacyPageFormat : InstitutionalContentRenderer::FORMAT_MARKDOWN
+        );
+        $payload['terms_page_html'] = InstitutionalContentRenderer::render(
+            $termsResolved,
+            $brand->termsPageContent !== '' ? $brand->termsPageFormat : InstitutionalContentRenderer::FORMAT_MARKDOWN
+        );
+        $payload['contact_page_html'] = InstitutionalContentRenderer::render(
+            $contactResolved,
+            $brand->contactPageIntro !== '' ? $brand->contactPageFormat : InstitutionalContentRenderer::FORMAT_MARKDOWN
+        );
 
         return $payload;
     }

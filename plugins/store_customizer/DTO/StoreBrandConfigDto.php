@@ -39,7 +39,11 @@ final readonly class StoreBrandConfigDto
         public string $aboutPageContent = '',
         public string $privacyPageContent = '',
         public string $termsPageContent = '',
-        public string $contactPageIntro = ''
+        public string $contactPageIntro = '',
+        public string $aboutPageFormat = 'markdown',
+        public string $privacyPageFormat = 'markdown',
+        public string $termsPageFormat = 'markdown',
+        public string $contactPageFormat = 'markdown'
     ) {
     }
 
@@ -132,7 +136,11 @@ final readonly class StoreBrandConfigDto
             aboutPageContent: mb_substr(trim((string)($data['about_page_content'] ?? '')), 0, 8000),
             privacyPageContent: mb_substr(trim((string)($data['privacy_page_content'] ?? '')), 0, 12000),
             termsPageContent: mb_substr(trim((string)($data['terms_page_content'] ?? '')), 0, 12000),
-            contactPageIntro: mb_substr(trim((string)($data['contact_page_intro'] ?? '')), 0, 1200)
+            contactPageIntro: mb_substr(trim((string)($data['contact_page_intro'] ?? '')), 0, 1200),
+            aboutPageFormat: self::sanitizeFormat((string)($data['about_page_format'] ?? 'markdown')),
+            privacyPageFormat: self::sanitizeFormat((string)($data['privacy_page_format'] ?? 'markdown')),
+            termsPageFormat: self::sanitizeFormat((string)($data['terms_page_format'] ?? 'markdown')),
+            contactPageFormat: self::sanitizeFormat((string)($data['contact_page_format'] ?? 'markdown'))
         );
     }
 
@@ -167,6 +175,10 @@ final readonly class StoreBrandConfigDto
             'privacy_page_content' => $this->privacyPageContent,
             'terms_page_content'   => $this->termsPageContent,
             'contact_page_intro'   => $this->contactPageIntro,
+            'about_page_format'    => $this->aboutPageFormat,
+            'privacy_page_format'  => $this->privacyPageFormat,
+            'terms_page_format'    => $this->termsPageFormat,
+            'contact_page_format'  => $this->contactPageFormat,
         ];
     }
 
@@ -175,8 +187,8 @@ final readonly class StoreBrandConfigDto
         if ($this->aboutPageContent !== '') {
             return $this->aboutPageContent;
         }
-        $legalLine = $this->footerLegalNotice !== '' ? "\n\nDados institucionais: {$this->footerLegalNotice}." : '';
-        return "A {$this->storeName} nasceu com o propósito de oferecer {$this->tagline}, combinando curadoria criteriosa de produtos, pagamento protegido e atendimento humano do pedido até a entrega.\n\n{$this->footerAbout}\n\nTrabalhamos com parceiros logísticos confiáveis e acompanhamento transparente por e-mail em cada etapa do envio.{$legalLine}";
+        $legalLine = $this->footerLegalNotice !== '' ? "\n\n**Dados institucionais:** {$this->footerLegalNotice}." : '';
+        return "A **{$this->storeName}** nasceu com o propósito de oferecer **{$this->tagline}**, combinando curadoria criteriosa de produtos, pagamento protegido e atendimento humano do pedido até a entrega.\n\n{$this->footerAbout}\n\n## Nossos Pilares\n\n- **Curadoria de confiança:** seleção rigorosa de fornecedores e ofertas verificadas.\n- **Compra 100% protegida:** checkout criptografado com Pix e Cartão.\n- **Rastreio transparente:** acompanhamento por e-mail em cada etapa da entrega.{$legalLine}";
     }
 
     public function resolvedPrivacyContent(): string
@@ -186,7 +198,7 @@ final readonly class StoreBrandConfigDto
         }
         $contact = $this->supportEmail !== '' ? $this->supportEmail : 'nosso canal oficial de atendimento';
         $legal = $this->footerLegalNotice !== '' ? " ({$this->footerLegalNotice})" : '';
-        return "A {$this->storeName}{$legal} respeita a sua privacidade e trata todos os dados pessoais em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).\n\n1. Coleta de Dados\nColetamos apenas os dados estritamente necessários para processar pedidos, emitir comprovantes, acompanhar entregas e prestar suporte (nome, e-mail, endereço de entrega, telefone e CPF quando exigido pela transportadora ou gateway de pagamento).\n\n2. Segurança e Pagamentos\nTodas as páginas trafegam sob criptografia HTTPS/SSL. Dados financeiros de cartão ou Pix são processados diretamente por gateways certificados — não armazenamos dados completos de cartão de crédito em nossos servidores.\n\n3. Compartilhamento Estrito\nSeus dados são compartilhados somente com os parceiros indispensáveis para concluir sua compra (intermediadores de pagamento e transportadoras responsáveis pela entrega).\n\n4. Seus Direitos (LGPD)\nVocê pode solicitar acesso, correção ou exclusão dos seus dados pessoais a qualquer momento entrando em contato pelo e-mail {$contact}.";
+        return "A **{$this->storeName}**{$legal} respeita a sua privacidade e trata todos os dados pessoais em conformidade com a **Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018)**.\n\n## 1. Coleta de Dados\nColetamos apenas os dados estritamente necessários para processar pedidos, emitir comprovantes, acompanhar entregas e prestar suporte (nome, e-mail, endereço de entrega, telefone e CPF quando exigido pela transportadora ou gateway de pagamento).\n\n## 2. Segurança e Pagamentos\nTodas as páginas trafegam sob criptografia **HTTPS/SSL**. Dados financeiros de cartão ou Pix são processados diretamente por gateways certificados — não armazenamos dados completos de cartão de crédito em nossos servidores.\n\n## 3. Compartilhamento Estrito\nSeus dados são compartilhados somente com os parceiros indispensáveis para concluir sua compra (intermediadores de pagamento e transportadoras responsáveis pela entrega).\n\n## 4. Seus Direitos (LGPD)\nVocê pode solicitar acesso, correção ou exclusão dos seus dados pessoais a qualquer momento entrando em contato pelo e-mail **{$contact}**.";
     }
 
     public function resolvedTermsContent(): string
@@ -195,7 +207,7 @@ final readonly class StoreBrandConfigDto
             return $this->termsPageContent;
         }
         $contact = $this->supportEmail !== '' ? $this->supportEmail : 'nosso canal oficial de atendimento';
-        return "Ao navegar e realizar compras na {$this->storeName}, você concorda com os termos e condições abaixo.\n\n1. Pedidos e Estoque\nOs preços e disponibilidades exibidos na loja são atualizados continuamente. A confirmação definitiva ocorre após a aprovação do pagamento pelo gateway selecionado.\n\n2. Prazos de Envio e Rastreamento\nTodos os pedidos possuem código de rastreamento e acompanhamento por e-mail. Os prazos estimados são exibidos na página de cada produto antes da compra.\n\n3. Direito de Arrependimento e Trocas (CDC)\nEm conformidade com o Código de Defesa do Consumidor (Art. 49), você tem até 7 (sete) dias corridos após o recebimento para solicitar devolução ou troca em caso de arrependimento, defeito ou divergência.\n\n4. Suporte ao Cliente\nEm caso de dúvidas sobre pedidos, prazos ou garantias, nossa equipe atende em {$this->businessHours} pelo e-mail {$contact}.";
+        return "Ao navegar e realizar compras na **{$this->storeName}**, você concorda com os termos e condições abaixo.\n\n## 1. Pedidos e Estoque\nOs preços e disponibilidades exibidos na loja são atualizados continuamente. A confirmação definitiva ocorre após a aprovação do pagamento pelo gateway selecionado.\n\n## 2. Prazos de Envio e Rastreamento\nTodos os pedidos possuem código de rastreamento e acompanhamento por e-mail. Os prazos estimados são exibidos na página de cada produto antes da compra.\n\n## 3. Direito de Arrependimento e Trocas (CDC)\nEm conformidade com o **Código de Defesa do Consumidor (Art. 49)**, você tem até **7 (sete) dias corridos** após o recebimento para solicitar devolução ou troca em caso de arrependimento, defeito ou divergência.\n\n## 4. Suporte ao Cliente\nEm caso de dúvidas sobre pedidos, prazos ou garantias, nossa equipe atende em **{$this->businessHours}** pelo e-mail **{$contact}**.";
     }
 
     public function resolvedContactIntro(): string
@@ -203,7 +215,13 @@ final readonly class StoreBrandConfigDto
         if ($this->contactPageIntro !== '') {
             return $this->contactPageIntro;
         }
-        return "Precisa de ajuda com um pedido, dúvida sobre medidas ou quer falar com a equipe da {$this->storeName}? Escolha um dos nossos canais abaixo ou envie uma mensagem pelo formulário.";
+        return "Precisa de ajuda com um pedido, dúvida sobre medidas ou quer falar com a equipe da **{$this->storeName}**? Escolha um dos nossos canais abaixo ou envie uma mensagem pelo formulário.";
+    }
+
+    private static function sanitizeFormat(string $format): string
+    {
+        $f = strtolower(trim($format));
+        return in_array($f, ['text', 'markdown', 'html'], true) ? $f : 'markdown';
     }
 
     private static function sanitizeHexColor(string $color, string $fallback): string
