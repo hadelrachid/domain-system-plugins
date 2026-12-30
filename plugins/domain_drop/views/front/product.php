@@ -2174,23 +2174,51 @@ function trackProductAction(actionType) {
     }
 }
 
-// Dispara inicialização de variações e JS Human Beacon (apenas se não contabilizado no servidor como cliente_logado)
+// Dispara inicialização de variações e JS Human Beacon apenas mediante gesto físico real (isTrusted === true)
 document.addEventListener('DOMContentLoaded', function() {
     initProductVariants();
     if (!productTrackingData.server_tracked) {
         var _dsHumanSent = false;
-        function sendHumanViewBeacon() {
+        var _dsMouseStart = null;
+        function sendHumanViewBeacon(ev) {
             if (_dsHumanSent) return;
+            if (ev && ev.isTrusted === false) return;
             _dsHumanSent = true;
+            window.removeEventListener('scroll', onHumanScroll);
+            window.removeEventListener('mousemove', onHumanMouseMove);
+            window.removeEventListener('pointerdown', sendHumanViewBeacon);
+            window.removeEventListener('touchstart', sendHumanViewBeacon);
+            window.removeEventListener('keydown', sendHumanViewBeacon);
             trackProductAction('view_details');
         }
-        var _dsTimer = setTimeout(sendHumanViewBeacon, 1500);
-        ['scroll', 'pointerdown', 'keydown'].forEach(function(evt) {
-            window.addEventListener(evt, function() {
-                clearTimeout(_dsTimer);
-                sendHumanViewBeacon();
-            }, { once: true, passive: true });
-        });
+        function onHumanScroll(ev) {
+            if (ev && ev.isTrusted === false) return;
+            if ((window.scrollY || window.pageYOffset || 0) >= 40) {
+                sendHumanViewBeacon(ev);
+            }
+        }
+        function onHumanMouseMove(ev) {
+            if (!ev || ev.isTrusted === false) return;
+            if (_dsMouseStart === null) {
+                _dsMouseStart = { x: ev.clientX || 0, y: ev.clientY || 0 };
+                return;
+            }
+            var dx = Math.abs((ev.clientX || 0) - _dsMouseStart.x);
+            var dy = Math.abs((ev.clientY || 0) - _dsMouseStart.y);
+            if (dx + dy >= 25) {
+                sendHumanViewBeacon(ev);
+            }
+        }
+        if (typeof navigator !== 'undefined' && navigator.webdriver === true) {
+            // Automação headless (webdriver=true): sinaliza imediatamente para a aba Robôs / SEO
+            trackProductAction('view_details');
+        } else {
+            window.addEventListener('scroll', onHumanScroll, { passive: true });
+            window.addEventListener('mousemove', onHumanMouseMove, { passive: true });
+            window.addEventListener('pointerdown', sendHumanViewBeacon, { once: true, passive: true });
+            window.addEventListener('touchstart', sendHumanViewBeacon, { once: true, passive: true });
+            window.addEventListener('keydown', sendHumanViewBeacon, { once: true, passive: true });
+        }
     }
 
     // Recupera CEP previamente consultado

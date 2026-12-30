@@ -1139,6 +1139,22 @@ class DropshipOrderAdminController
             ? $this->logStorage->getPeriodStorageInfo($selectedPeriod)
             : ['is_compressed' => false, 'has_plain' => false, 'size_bytes' => 0, 'folder' => ''];
 
+        // Enriquecimento passivo de Cidade/País/Operadora por IP (com cache local de 30 dias, zero impacto no front-end)
+        $ipGeoMap = [];
+        try {
+            $ipsToResolve = [];
+            foreach ($recentActivities as $actRow) {
+                if (is_array($actRow) && !empty($actRow['ip_address'])) {
+                    $ipsToResolve[] = (string)$actRow['ip_address'];
+                }
+            }
+            if ($ipsToResolve !== []) {
+                $ipGeoMap = (new \DomainSystem\Plugins\domain_drop\Services\IpGeoLookupService())->resolveBatch($ipsToResolve);
+            }
+        } catch (\Throwable) {
+            $ipGeoMap = [];
+        }
+
         ob_start();
         include dirname(__DIR__) . '/views/admin/demand.php';
         $content = ob_get_clean();

@@ -11,6 +11,7 @@ $livePulse = $livePulse ?? [];
 $rankings = $rankings ?? [];
 $categoryProfile = $categoryProfile ?? [];
 $recentActivities = $recentActivities ?? [];
+$ipGeoMap = is_array($ipGeoMap ?? null) ? $ipGeoMap : [];
 $baseUrl = $baseUrl ?? '';
 
 $currentYear = (int)date('Y');
@@ -471,9 +472,15 @@ $monthsNames = [
                                                 </button>
                                             </div>
                                             <?php if (!empty($act['ip_address'])): ?>
+                                                <?php $geo = $ipGeoMap[$act['ip_address']] ?? null; ?>
                                                 <div style="font-size: 0.69rem; color: #94a3b8; font-family: monospace; margin-top: 3px; word-break: break-all;">
                                                     IP: <?= htmlspecialchars($act['ip_address']) ?>
                                                 </div>
+                                                <?php if (is_array($geo) && !empty($geo['label'])): ?>
+                                                    <div style="font-size: 0.7rem; color: <?= ($geo['country_code'] ?? '') === 'BR' ? '#34d399' : '#94a3b8' ?>; margin-top: 2px;">
+                                                        <?= htmlspecialchars((string)$geo['label'], ENT_QUOTES, 'UTF-8') ?>
+                                                    </div>
+                                                <?php endif; ?>
                                             <?php endif; ?>
                                         </div>
                                     <?php elseif ($isBot): ?>
@@ -481,18 +488,30 @@ $monthsNames = [
                                             🤖 Robô / Indexador SEO
                                         </span>
                                         <?php if (!empty($act['ip_address'])): ?>
+                                            <?php $geo = $ipGeoMap[$act['ip_address']] ?? null; ?>
                                             <div style="font-size: 0.7rem; color: #94a3b8; font-family: monospace; margin-top: 4px; word-break: break-all;">
                                                 IP: <?= htmlspecialchars($act['ip_address']) ?>
                                             </div>
+                                            <?php if (is_array($geo) && !empty($geo['label'])): ?>
+                                                <div style="font-size: 0.7rem; color: #c084fc; margin-top: 2px;">
+                                                    <?= htmlspecialchars((string)$geo['label'], ENT_QUOTES, 'UTF-8') ?>
+                                                </div>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     <?php else: ?>
                                         <span style="background: rgba(148,163,184,0.14); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.25); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; display: inline-block;">
                                             👤 Visitante Humano
                                         </span>
                                         <?php if (!empty($act['ip_address'])): ?>
+                                            <?php $geo = $ipGeoMap[$act['ip_address']] ?? null; ?>
                                             <div style="font-size: 0.7rem; color: #64748b; font-family: monospace; margin-top: 4px; word-break: break-all;">
                                                 IP: <?= htmlspecialchars($act['ip_address']) ?>
                                             </div>
+                                            <?php if (is_array($geo) && !empty($geo['label'])): ?>
+                                                <div style="font-size: 0.7rem; color: <?= ($geo['country_code'] ?? '') === 'BR' ? '#34d399' : '#fbbf24' ?>; margin-top: 2px;">
+                                                    <?= htmlspecialchars((string)$geo['label'], ENT_QUOTES, 'UTF-8') ?>
+                                                </div>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     <?php endif; ?>
                                 </td>
