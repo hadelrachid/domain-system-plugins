@@ -144,9 +144,34 @@ class DropshipFrontController
                 $payload['action'] = 'view_details';
                 $payload['event_type'] = 'view_details';
             }
-            // Bloqueia automação headless que sinaliza webdriver=1
+            // Automação headless (navigator.webdriver=true): registra na aba Robôs/SEO sem inflar métricas humanas
             if (!empty($payload['webdriver'])) {
+                $botEvent = new \DomainSystem\Plugins\domain_drop\DTO\DemandEvent(
+                    productId: trim((string)($payload['product_id'] ?? ($payload['ali_product_id'] ?? ''))),
+                    productTitle: trim(mb_substr((string)($payload['title'] ?? ($payload['product_title'] ?? '')), 0, 255)),
+                    categorySlug: trim(mb_substr((string)($payload['category'] ?? ($payload['category_slug'] ?? 'geral')), 0, 64)),
+                    actionType: $rawAct === 'buy_click' ? 'buy_click' : 'view_details',
+                    timestamp: (int)($payload['timestamp'] ?? time()),
+                    sessionId: $identity['sess_id'],
+                    customerId: null,
+                    customerName: null,
+                    customerEmail: null,
+                    userType: 'bot_crawler',
+                    ipAddress: \DomainSystem\Plugins\domain_drop\DTO\DemandEvent::resolveClientIp()
+                );
+                $this->demandTracker->recordInteraction($botEvent);
                 return Response::json(['success' => true, 'tracked' => false, 'user_type' => 'bot_crawler']);
+            }
+
+            // Rejeita explicitamente payloads que sinalizam js_verified=0/false (mantendo retrocompatibilidade com clientes legados)
+            $resolvedAction = in_array($rawAct, ['buy_click', 'click_buy', 'buy'], true) ? 'buy_click' : 'view_details';
+            if (
+                $resolvedAction === 'view_details'
+                && ($identity['user_type'] ?? 'externo') !== 'cliente_logado'
+                && array_key_exists('js_verified', $payload)
+                && empty($payload['js_verified'])
+            ) {
+                return Response::json(['success' => true, 'tracked' => false, 'user_type' => 'externo', 'reason' => 'js_unverified']);
             }
 
             $event = \DomainSystem\Plugins\domain_drop\DTO\DemandEvent::fromArray(
@@ -516,8 +541,8 @@ class DropshipFrontController
             return Response::redirect($baseUrl . '/produto/' . rawurlencode($canonicalSlug), 301);
         }
 
-        // Rastreamento Server-Side Garantido de 'Ver Detalhes'
-        $this->recordDemandForProduct($product, 'view_details');
+        // Rastreamento Server-Side Garantido de 'Ver Detalhes' (clientes logados e bots conhecidos)
+        $serverDemandTracked = $this->recordDemandForProduct($product, 'view_details');
 
         $checkoutUrl = $baseUrl . '/checkout/produto/' . (int)$product->id;
 
@@ -1309,10 +1334,10 @@ class DropshipFrontController
      * - Visitas anônimas (`externo` + `view_details`) aguardam o JS Human Beacon (`POST /api/drop/track-demand`)
      *   para filtrar proxies móveis/residenciais que fazem apenas GET HTTP seco sem executar JavaScript.
      */
-    private function recordDemandForProduct(object $product, string $actionType): void
+    private function recordDemandForProduct(object $product, string $actionType): bool
     {
         if ($this->demandTracker === null) {
-            return;
+            return false;
         }
 
         try {
@@ -1325,7 +1350,7 @@ class DropshipFrontController
                 && !\DomainSystem\Plugins\domain_drop\Services\BotUserAgentDetector::isBot(null, $clientIp)
             ) {
                 // Visitante anônimo ainda não verificado por JS: será confirmado via JS Human Beacon (/api/drop/track-demand)
-                return;
+                return false;
             }
 
             $productId = (string)($product->aliexpressId ?? ($product->aliProductId ?? ($product->id ?? '')));
@@ -1347,8 +1372,10 @@ class DropshipFrontController
             );
 
             $this->demandTracker->recordInteraction($event);
+            return ($identity['user_type'] ?? 'externo') === 'cliente_logado';
         } catch (\Throwable $e) {
             // Silencioso para não interromper navegação do usuário
+            return false;
         }
     }
 

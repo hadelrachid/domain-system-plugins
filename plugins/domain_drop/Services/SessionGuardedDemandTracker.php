@@ -44,7 +44,7 @@ final class SessionGuardedDemandTracker implements DemandTrackerInterface
         // dos visitantes humanos: grava com user_type='bot_crawler' sem inflar métricas humanas.
         if (
             $event->actionType !== 'conversion'
-            && (BotUserAgentDetector::isBot(null, $event->ipAddress) || $this->isDistributedBotBurst($event))
+            && ($event->userType === 'bot_crawler' || BotUserAgentDetector::isBot(null, $event->ipAddress) || $this->isDistributedBotBurst($event))
         ) {
             if ($this->logStorage !== null) {
                 $botEvent = new DemandEvent(

@@ -2131,12 +2131,13 @@ document.addEventListener('keydown', function(e) {
 var productTrackingData = {
     product_id: <?= json_encode((string)($product->aliexpressId ?: (string)$product->id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>,
     title: <?= json_encode((string)$product->title, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>,
-    category: <?= json_encode((string)$product->category, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>
+    category: <?= json_encode((string)$product->category, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>,
+    server_tracked: <?= !empty($serverDemandTracked) ? 'true' : 'false' ?>
 };
 
 function trackProductAction(actionType) {
     if (!productTrackingData.product_id) return;
-    if (typeof navigator !== 'undefined' && navigator.webdriver === true) return;
+    var isWebdriver = (typeof navigator !== 'undefined' && navigator.webdriver === true);
     var base = <?= json_encode($baseUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
     var endpoint = (base ? base.replace(/\/+$/, '') : '') + '/api/drop/track-demand';
     var payload = JSON.stringify({
@@ -2144,7 +2145,8 @@ function trackProductAction(actionType) {
         title: productTrackingData.title,
         category: productTrackingData.category,
         action: actionType,
-        js_verified: 1,
+        js_verified: isWebdriver ? 0 : 1,
+        webdriver: isWebdriver ? 1 : 0,
         timestamp: Math.floor(Date.now() / 1000)
     });
 
@@ -2172,22 +2174,24 @@ function trackProductAction(actionType) {
     }
 }
 
-// Dispara inicialização de variações e JS Human Beacon (após 1.5s ou interação real de scroll/ponteiro)
+// Dispara inicialização de variações e JS Human Beacon (apenas se não contabilizado no servidor como cliente_logado)
 document.addEventListener('DOMContentLoaded', function() {
     initProductVariants();
-    var _dsHumanSent = false;
-    function sendHumanViewBeacon() {
-        if (_dsHumanSent) return;
-        _dsHumanSent = true;
-        trackProductAction('view_details');
+    if (!productTrackingData.server_tracked) {
+        var _dsHumanSent = false;
+        function sendHumanViewBeacon() {
+            if (_dsHumanSent) return;
+            _dsHumanSent = true;
+            trackProductAction('view_details');
+        }
+        var _dsTimer = setTimeout(sendHumanViewBeacon, 1500);
+        ['scroll', 'pointerdown', 'keydown'].forEach(function(evt) {
+            window.addEventListener(evt, function() {
+                clearTimeout(_dsTimer);
+                sendHumanViewBeacon();
+            }, { once: true, passive: true });
+        });
     }
-    var _dsTimer = setTimeout(sendHumanViewBeacon, 1500);
-    ['scroll', 'pointerdown', 'keydown'].forEach(function(evt) {
-        window.addEventListener(evt, function() {
-            clearTimeout(_dsTimer);
-            sendHumanViewBeacon();
-        }, { once: true, passive: true });
-    });
 
     // Recupera CEP previamente consultado
     try {
