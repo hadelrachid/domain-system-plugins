@@ -144,6 +144,10 @@ class DropshipFrontController
                 $payload['action'] = 'view_details';
                 $payload['event_type'] = 'view_details';
             }
+            // Bloqueia automação headless que sinaliza webdriver=1
+            if (!empty($payload['webdriver'])) {
+                return Response::json(['success' => true, 'tracked' => false, 'user_type' => 'bot_crawler']);
+            }
 
             $event = \DomainSystem\Plugins\domain_drop\DTO\DemandEvent::fromArray(
                 payload: $payload,
@@ -1299,7 +1303,11 @@ class DropshipFrontController
     }
 
     /**
-     * Registra evento de demanda diretamente no servidor (resiliente a ad-blockers e navegadores sem JS).
+     * Registra evento de demanda no servidor:
+     * - Clientes logados (`cliente_logado`) e ações de conversão/compra são registrados imediatamente.
+     * - Bots/crawlers conhecidos são registrados como `bot_crawler` na aba Robôs/SEO.
+     * - Visitas anônimas (`externo` + `view_details`) aguardam o JS Human Beacon (`POST /api/drop/track-demand`)
+     *   para filtrar proxies móveis/residenciais que fazem apenas GET HTTP seco sem executar JavaScript.
      */
     private function recordDemandForProduct(object $product, string $actionType): void
     {
@@ -1309,6 +1317,17 @@ class DropshipFrontController
 
         try {
             $identity = $this->resolveSessionIdentity();
+            $clientIp = \DomainSystem\Plugins\domain_drop\DTO\DemandEvent::resolveClientIp();
+
+            if (
+                $actionType === 'view_details'
+                && ($identity['user_type'] ?? 'externo') !== 'cliente_logado'
+                && !\DomainSystem\Plugins\domain_drop\Services\BotUserAgentDetector::isBot(null, $clientIp)
+            ) {
+                // Visitante anônimo ainda não verificado por JS: será confirmado via JS Human Beacon (/api/drop/track-demand)
+                return;
+            }
+
             $productId = (string)($product->aliexpressId ?? ($product->aliProductId ?? ($product->id ?? '')));
             if ($productId === '') {
                 $productId = (string)($product->id ?? '');
@@ -1323,7 +1342,8 @@ class DropshipFrontController
                 customerId: $identity['id'],
                 customerName: $identity['name'],
                 customerEmail: $identity['email'],
-                userType: $identity['user_type']
+                userType: $identity['user_type'],
+                ipAddress: $clientIp
             );
 
             $this->demandTracker->recordInteraction($event);
