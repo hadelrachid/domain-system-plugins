@@ -187,7 +187,11 @@ class ThemeMarketplaceCatalog implements MarketplaceCatalogInterface
             }
         }
 
-        $body = $this->downloadJson($this->marketplaceUrl);
+        $fetchUrl = $this->marketplaceUrl;
+        if ($forceRefresh && $this->httpFetcher === null && preg_match('#^https?://#i', $fetchUrl)) {
+            $fetchUrl .= (str_contains($fetchUrl, '?') ? '&' : '?') . 't=' . time();
+        }
+        $body = $this->downloadJson($fetchUrl);
         if ($body !== null) {
             $decoded = json_decode($body, true);
             if (is_array($decoded) && !empty($decoded['themes'])) {

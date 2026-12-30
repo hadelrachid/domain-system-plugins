@@ -104,6 +104,11 @@ foreach ($entries as $entry) {
     $sha256 = hash_file('sha256', $zipPath);
     file_put_contents($zipPath . '.sha256', $sha256);
 
+    $releaseTag = trim((string)(getenv('GITHUB_REF_NAME') ?: ''));
+    $downloadBase = ($releaseTag !== '' && preg_match('/^v[0-9]+\.[0-9]+\.[0-9]+/i', $releaseTag))
+        ? "https://github.com/hadelrachid/domain-system-plugins/releases/download/{$releaseTag}"
+        : "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download";
+
     $entryData = [
         'slug' => $slug,
         'name' => $name,
@@ -112,7 +117,7 @@ foreach ($entries as $entry) {
         'os_version' => $osVersion,
         'description' => $description,
         'zip_filename' => $zipFilename,
-        'download_url' => "https://github.com/hadelrachid/domain-system-plugins/releases/latest/download/{$zipFilename}",
+        'download_url' => "{$downloadBase}/{$zipFilename}",
         'sha256' => $sha256,
         'size_bytes' => filesize($zipPath),
     ];

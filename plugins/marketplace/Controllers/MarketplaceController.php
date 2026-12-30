@@ -90,7 +90,7 @@ class MarketplaceController
             return $this->respondError($request, $baseUrl . '/admin/plugins/store', 'Slug de plugin inválido.', 422);
         }
 
-        $allItems = $this->pluginCatalog->listItems(false);
+        $allItems = $this->pluginCatalog->listItems(true);
         $catalogBySlug = [];
         foreach ($allItems as $it) {
             $catalogBySlug[$it->slug] = $it;
@@ -150,7 +150,7 @@ class MarketplaceController
             return $this->respondError($request, $baseUrl . '/admin/themes/store', 'Slug de tema inválido.', 422);
         }
 
-        $item = $this->themeCatalog->findBySlug($slug, false);
+        $item = $this->themeCatalog->findBySlug($slug, true);
         if ($item === null) {
             return $this->respondError($request, $baseUrl . '/admin/themes/store', "Tema '{$slug}' não encontrado no catálogo oficial.", 404);
         }
