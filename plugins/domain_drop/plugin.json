@@ -1,6 +1,6 @@
 {
     "name": "domain_drop",
-    "version": "2.25.11",
+    "version": "2.25.12",
     "author": "Rachid",
     "description": "Motor híbrido de Dropshipping AliExpress (OAuth2, Mineração com Fila de Supervisão, Rastreio e Despacho) + Estoque Próprio com precificação inteligente, Sentinela de Saúde e filtro anti-robôs.",
     "display_name": "DomainDrop",

@@ -158,6 +158,7 @@ final class ProductPriceSyncService
                 $detectedSkuCurrency = 'BRL';
             }
             $totalStock = 0;
+            $firstSkuId = '';
             /** @var array<string, int> $skuStockMap */
             $skuStockMap = [];
             /** @var array<string, float> $skuPriceMap */
@@ -168,6 +169,9 @@ final class ProductPriceSyncService
                 }
                 $stock = (int)($sku['sku_available_stock'] ?? ($sku['ipm_sku_stock'] ?? 0));
                 $skuIdStr = trim((string)($sku['sku_id'] ?? ($sku['id'] ?? '')));
+                if ($skuIdStr !== '' && $firstSkuId === '') {
+                    $firstSkuId = $skuIdStr;
+                }
                 if ($skuIdStr !== '' && $stock >= 0) {
                     $skuStockMap[$skuIdStr] = $stock;
                 }
@@ -188,7 +192,7 @@ final class ProductPriceSyncService
                 }
             }
 
-            // Extrai prazo estimado de entrega da resposta oficial da API (zero chamada HTTP extra)
+            // Extrai prazo estimado de entrega da resposta oficial da API (e fallback via aliexpress.ds.freight.query)
             $logisticsDto = is_array($result['ae_item_logistics_info_dto'] ?? null)
                 ? $result['ae_item_logistics_info_dto']
                 : (is_array($result['logistics_info_dto'] ?? null) ? $result['logistics_info_dto'] : []);
@@ -198,6 +202,9 @@ final class ProductPriceSyncService
                 $deliveryEstimate = $rawDeliveryDays === 1
                     ? 'Entrega estimada em 1 dia útil'
                     : "Entrega estimada em até {$rawDeliveryDays} dias";
+            }
+            if ($deliveryEstimate === '' && method_exists($this->apiClient, 'queryFreight')) {
+                $deliveryEstimate = $this->resolveDeliveryEstimateFromFreight($aeId, $firstSkuId);
             }
 
             // Se anúncio foi removido ou estoque zerou no fornecedor -> pausa (draft) automaticamente
@@ -379,6 +386,81 @@ final class ProductPriceSyncService
         } catch (Throwable $e) {
             return $this->result(false, $productId, $prod->title, 'error', $prod->salePriceBrl, $prod->salePriceBrl, 0.0, 0, 'Erro API AliExpress: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Consulta `aliexpress.ds.freight.query` para obter o prazo real de entrega ao país da loja
+     * quando `aliexpress.ds.product.get` não informar `delivery_time`. Isolado em try/catch.
+     */
+    private function resolveDeliveryEstimateFromFreight(string $aeId, string $selectedSkuId): string
+    {
+        try {
+            $storeCountry = \DomainSystem\Plugins\domain_drop\Helpers\StoreRegionResolver::resolveStoreCountry($this->apiClient);
+            $freightReq = [
+                'productId'     => $aeId,
+                'shipToCountry' => $storeCountry,
+                'quantity'      => 1,
+            ];
+            if ($selectedSkuId !== '') {
+                $freightReq['selectedSkuId'] = $selectedSkuId;
+            }
+
+            $freightRes = $this->apiClient->queryFreight($freightReq);
+            if (!is_array($freightRes) || $freightRes === []) {
+                return '';
+            }
+
+            $opts = $freightRes['delivery_options']['delivery_option_d_t_o']
+                ?? ($freightRes['delivery_options']
+                ?? ($freightRes['aeop_freight_calculate_result_for_buyer_d_t_o_list'] ?? []));
+            if (!is_array($opts) || $opts === []) {
+                return '';
+            }
+            if (!array_is_list($opts)) {
+                $opts = [$opts];
+            }
+
+            foreach ($opts as $opt) {
+                if (!is_array($opt)) {
+                    continue;
+                }
+                $minDays = (int)($opt['min_delivery_days'] ?? 0);
+                $maxDays = (int)($opt['max_delivery_days'] ?? ($opt['guaranteed_delivery_days'] ?? ($opt['delivery_time'] ?? 0)));
+
+                if ($minDays > 0 && $maxDays > $minDays && $maxDays <= 120) {
+                    return "Entrega estimada: {$minDays} a {$maxDays} dias";
+                }
+                if ($maxDays > 0 && $maxDays <= 120) {
+                    return $maxDays === 1
+                        ? 'Entrega estimada em 1 dia útil'
+                        : "Entrega estimada em até {$maxDays} dias";
+                }
+
+                $desc = trim(strip_tags((string)($opt['delivery_date_desc'] ?? ($opt['estimated_delivery_time'] ?? ''))));
+                if ($desc !== '') {
+                    if (preg_match('/(\d{1,3})\s*[-a–]\s*(\d{1,3})/u', $desc, $m)) {
+                        $d1 = (int)$m[1];
+                        $d2 = (int)$m[2];
+                        if ($d1 > 0 && $d2 > $d1 && $d2 <= 120) {
+                            return "Entrega estimada: {$d1} a {$d2} dias";
+                        }
+                    }
+                    if (preg_match('/^(\d{1,3})\s*(?:days?|dias?)/i', $desc, $m)) {
+                        $d = (int)$m[1];
+                        if ($d > 0 && $d <= 120) {
+                            return $d === 1
+                                ? 'Entrega estimada em 1 dia útil'
+                                : "Entrega estimada em até {$d} dias";
+                        }
+                    }
+                    return mb_substr($desc, 0, 60);
+                }
+            }
+        } catch (Throwable) {
+            // Falha silenciosa: preserva o prazo anterior sem interromper a sincronização de preço/estoque
+        }
+
+        return '';
     }
 
     /**
