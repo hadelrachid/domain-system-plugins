@@ -1,0 +1,13 @@
+{
+    "name": "domain_theme_studio",
+    "title": "DomainThemeStudio (AI Theme Builder)",
+    "version": "1.0.0",
+    "description": "Construtor de temas responsivos (Mobile + Desktop) assistido por IA via DomainMCP com arquitetura LEGO (Blueprint JSON), guarda anti-RCE (token_get_all + realpath jail), validação de preview e aprovação humana em 1 clique.",
+    "author": "Hadel Rachid",
+    "os_version": "2.9",
+    "category": "ai",
+    "ring": 3,
+    "dependencies": ["domain_mcp"],
+    "repository": "https://github.com/hadelrachid/domain_theme_studio",
+    "tags": ["ai", "mcp", "themes", "lego", "builder", "responsive"]
+}

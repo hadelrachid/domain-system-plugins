@@ -27,6 +27,8 @@ final class McpTokenStore implements McpTokenStoreInterface
         'blog:manage'      => 'Pausar ou reativar artigos existentes no Blog',
         'orders:read'      => 'Consultar status operacional de pedidos no Commerce (somente leitura, sem PII)',
         'fulfillment:read' => 'Consultar rastreios e fila de despacho no DomainDrop (somente leitura, sem Auto Pay)',
+        'themes:read'      => 'Ler catálogo LEGO de temas, listar temas instalados e validar previews (DomainThemeStudio)',
+        'themes:write'     => 'Criar e editar temas em rascunho via LEGO/MCP com proteção anti-RCE (nunca altera tema ativo)',
         'site:preview'     => 'Gerar previews de site com snapshot automático (Fase 2)',
     ];
 
